@@ -1,0 +1,65 @@
+[project]
+name = "decoy"
+version = "0.1.0"
+description = "Decoy control plane: adaptive deception platform (honeytokens and honeypots)."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]==0.165.0",
+    "uvicorn==0.55.0",
+    "sqlalchemy[asyncio]==2.1.9",
+    "asyncpg==0.32.0",
+    "alembic==1.20.1",
+    "alembic-postgresql-enum==1.11.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "orjson==3.13.0",
+    "loguru==0.8.0",
+    "redis==8.2.0",
+    "pyjwt==2.15.1",
+    "argon2-cffi==25.1.0",
+    "cryptography==50.0.2",
+    "uuid6==2025.0.1",
+    "httpx==0.29.0",
+    "pyyaml==6.0.4",
+    "networkx==3.7",
+    "anthropic==2.14.0",
+    "fastmcp==4.2.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "anyio==4.16.0",
+    "ruff==0.17.6",
+    "basedpyright==1.40.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["decoy"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["frontend", "sensors", "lab/runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["decoy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/smoke"]
+anyio_backends = ["asyncio"]
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+include = ["decoy", "scripts", "tests"]
