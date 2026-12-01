@@ -9,6 +9,8 @@ permissions:
 jobs:
   dependency-review:
     runs-on: ubuntu-latest
+    # The dependency graph API is only available on public repos (or with GHAS).
+    if: ${{ !github.event.repository.private }}
     permissions:
       contents: read
       pull-requests: write
