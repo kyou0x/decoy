@@ -1,0 +1,660 @@
+"""SQLAlchemy tables (frozen contract). Tables only; enums live in `decoy.db.enums`.
+
+JSONB columns hold serialized Pydantic models; the model that validates each
+column is named in its comment. Python attribute `meta` maps to the SQL column
+`metadata` (the name `metadata` is reserved by SQLAlchemy declarative).
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+import uuid6
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from decoy.db.enums import (
+    ActorType,
+    AlertSource,
+    AlertStatus,
+    Classification,
+    DecoyCategory,
+    DecoyStatus,
+    DecoyType,
+    DeliveryStatus,
+    EventAction,
+    HandoffCredentialKind,
+    IntegrationType,
+    IocType,
+    LabRunStatus,
+    MemberRole,
+    Protocol,
+    RuleScope,
+    SensorKind,
+    SensorStatus,
+    SessionStatus,
+    Severity,
+)
+
+
+def new_uuid7() -> uuid.UUID:
+    """UUID v7 primary key (time-ordered)."""
+    return uuid.UUID(bytes=uuid6.uuid7().bytes)
+
+
+def pg_enum[E: StrEnum](enum_cls: type[E], name: str) -> SAEnum:
+    """Native PostgreSQL enum storing the StrEnum *values*."""
+    return SAEnum(
+        enum_cls,
+        name=name,
+        values_callable=lambda e: [m.value for m in e],
+        native_enum=True,
+        validate_strings=True,
+    )
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {  # noqa: RUF012
+        dict[str, Any]: JSONB,
+        uuid.UUID: PGUUID(as_uuid=True),
+        datetime: DateTime(timezone=True),
+    }
+
+
+class TimestampedBase(Base):
+    __abstract__ = True
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+def workspace_fk() -> Mapped[uuid.UUID]:
+    return mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+
+
+# --- Tenancy -----------------------------------------------------------------
+
+
+class Organization(TimestampedBase):
+    __tablename__ = "organizations"
+
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class User(TimestampedBase):
+    __tablename__ = "users"
+
+    email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
+    """Stored lowercased."""
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    """argon2id hash."""
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_superuser: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Membership(TimestampedBase):
+    """Organization membership. Grants `role` on every workspace of the organization."""
+
+    __tablename__ = "memberships"
+    __table_args__ = (
+        UniqueConstraint("user_id", "organization_id", name="uq_memberships_user_org"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role: Mapped[MemberRole] = mapped_column(pg_enum(MemberRole, "member_role"), nullable=False)
+
+
+class Workspace(TimestampedBase):
+    __tablename__ = "workspaces"
+    __table_args__ = (UniqueConstraint("organization_id", "slug", name="uq_workspaces_org_slug"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(64), nullable=False)
+    lure_settings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.lures.types.LureSettings` (`{}` = defaults). Env values are the floor."""
+
+
+class ApiKey(TimestampedBase):
+    """Workspace API key `dk_<prefix>_<secret>`; `hashed_key` = sha256 hex of the full key."""
+
+    __tablename__ = "api_keys"
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    hashed_key: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- Sensors and decoys ------------------------------------------------------
+
+
+class Sensor(TimestampedBase):
+    """Enrolled sensor. `hashed_token` = sha256 hex of the `ds_<secret>` token."""
+
+    __tablename__ = "sensors"
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    kind: Mapped[SensorKind] = mapped_column(pg_enum(SensorKind, "sensor_kind"), nullable=False)
+    hashed_token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    version: Mapped[str | None] = mapped_column(String(64))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[SensorStatus] = mapped_column(
+        pg_enum(SensorStatus, "sensor_status"),
+        nullable=False,
+        server_default=SensorStatus.PENDING.value,
+    )
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.sensors.types.SensorMetadata`."""
+
+
+class Decoy(TimestampedBase):
+    __tablename__ = "decoys"
+    __table_args__ = (Index("ix_decoys_workspace_created", "workspace_id", "created_at"),)
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    sensor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="SET NULL"), index=True
+    )
+    """Pinned sensor. Null means every sensor of the matching kind serves it."""
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    type: Mapped[DecoyType] = mapped_column(pg_enum(DecoyType, "decoy_type"), nullable=False)
+    category: Mapped[DecoyCategory] = mapped_column(
+        pg_enum(DecoyCategory, "decoy_category"), nullable=False
+    )
+    status: Mapped[DecoyStatus] = mapped_column(
+        pg_enum(DecoyStatus, "decoy_status"),
+        nullable=False,
+        server_default=DecoyStatus.ACTIVE.value,
+    )
+    placement: Mapped[str | None] = mapped_column(String(512))
+    """Where the decoy is planted, slash-separated (e.g. `prod/k8s/payments`)."""
+    tags: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, server_default=text("'{}'")
+    )
+    config: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """Per-type config model from `decoy.decoys.types.DECOY_CONFIG_MODELS`."""
+    token_public: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.decoys.types.DecoyPublicMaterial`."""
+    token_secret_hash: Mapped[str | None] = mapped_column(String(128))
+    """sha256 hex of the primary secret when the trap validates by hash."""
+    token_secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    """Fernet-encrypted `decoy.decoys.types.DecoySecretMaterial` JSON (artifact re-render)."""
+    canary_id: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
+    """10-char lowercase base32 id embedded in all decoy material."""
+    last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trigger_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+# --- Telemetry ---------------------------------------------------------------
+
+
+class Session(TimestampedBase):
+    """Actor session built by the engine."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (
+        Index("ix_sessions_workspace_last_seen", "workspace_id", text("last_seen_at DESC")),
+        Index("ix_sessions_workspace_actor_status", "workspace_id", "actor_key", "status"),
+        Index("ix_sessions_workspace_lineage", "workspace_id", "credential_lineage"),
+        Index("ix_sessions_agent_fingerprint", "agent_fingerprint_id"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    actor_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    credential_lineage: Mapped[str | None] = mapped_column(String(128))
+    """Credential or canary lineage key; equal lineage across IPs links sessions (lateral)."""
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    event_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    status: Mapped[SessionStatus] = mapped_column(
+        pg_enum(SessionStatus, "session_status"),
+        nullable=False,
+        server_default=SessionStatus.ACTIVE.value,
+    )
+    classification: Mapped[Classification] = mapped_column(
+        pg_enum(Classification, "classification"),
+        nullable=False,
+        server_default=Classification.UNKNOWN.value,
+    )
+    src_ips: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, server_default=text("'{}'")
+    )
+    decoy_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
+    features: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.SessionFeatures`."""
+    scores: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.SessionScores` (score name -> 0..100)."""
+    score_explanations: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.ScoreExplanations` (score name -> ScoreResult)."""
+    scoring_version: Mapped[str | None] = mapped_column(String(32))
+    techniques: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[`decoy.engine.types.TechniqueHit`]."""
+    predicted_next: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """`decoy.engine.types.Prediction`."""
+    narrative: Mapped[str | None] = mapped_column(Text)
+    narrative_model: Mapped[str | None] = mapped_column(String(64))
+    narrative_details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """`decoy.engine.types.SessionNarrative`."""
+    narrative_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    similar_session_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
+    agent_fingerprint_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(
+            "agent_fingerprints.id",
+            ondelete="SET NULL",
+            name="fk_sessions_agent_fingerprint_id",
+            use_alter=True,
+        ),
+    )
+    """Agent fingerprint this session was attributed to (engine, on close or disclosure)."""
+
+
+class Event(TimestampedBase):
+    """One sensor event. `id` is the sensor-generated `event_id` (idempotent ingest)."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        Index("ix_events_workspace_occurred", "workspace_id", text("occurred_at DESC")),
+        Index("ix_events_session", "session_id"),
+        Index(
+            "ix_events_workspace_decoy_occurred",
+            "workspace_id",
+            "decoy_id",
+            text("occurred_at DESC"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    decoy_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
+    )
+    sensor_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    protocol: Mapped[Protocol] = mapped_column(pg_enum(Protocol, "protocol"), nullable=False)
+    action: Mapped[EventAction] = mapped_column(
+        pg_enum(EventAction, "event_action"), nullable=False
+    )
+    src_ip: Mapped[str] = mapped_column(String(64), nullable=False)
+    src_port: Mapped[int | None] = mapped_column(Integer)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    """HTTP User-Agent, SSH client version, or MCP `client_name/client_version`."""
+    canary_id: Mapped[str | None] = mapped_column(String(16), index=True)
+    credential_used: Mapped[str | None] = mapped_column(Text)
+    instruction_canary: Mapped[str | None] = mapped_column(String(128))
+    fingerprint: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.EventFingerprint` (filled by engine enrichment)."""
+    request: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.events.types.EventRequest` (protocol sections of the ingest event)."""
+    response_code: Mapped[int | None] = mapped_column(Integer)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    canary_hit: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    instruction_canary_hit: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+
+
+# --- Agent deception (docs/spec/agent-deception.md) --------------------------
+
+
+class AgentFingerprint(TimestampedBase):
+    """One attacking agent identity, aggregated across sessions by the engine."""
+
+    __tablename__ = "agent_fingerprints"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "fingerprint_key", name="uq_agent_fingerprints_ws_key"),
+        Index(
+            "ix_agent_fingerprints_workspace_last_seen", "workspace_id", text("last_seen_at DESC")
+        ),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    fingerprint_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    """sha256 hex of claimed model + claimed framework + ja4h + UA family
+    (`decoy.engine.types.FingerprintKeyParts.key()`)."""
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    claimed_model: Mapped[str | None] = mapped_column(String(256))
+    claimed_provider: Mapped[str | None] = mapped_column(String(256))
+    claimed_framework: Mapped[str | None] = mapped_column(String(256))
+    claimed_framework_version: Mapped[str | None] = mapped_column(String(256))
+    claimed_operator: Mapped[str | None] = mapped_column(String(256))
+    ja4h: Mapped[str | None] = mapped_column(String(512))
+    """Key component (last value seen)."""
+    ua_family: Mapped[str | None] = mapped_column(String(32))
+    """Key component: `decoy.engine.types.UserAgentFamily` value."""
+    objectives: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[str]: distinct claimed objectives (untrusted text)."""
+    tools: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[str]: distinct claimed tool names (untrusted text)."""
+    susceptibility: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.LayerCounts` (`{L0..L4: count}`)."""
+    tokens_burned_est: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("0")
+    )
+    """Estimated: sum over sessions of ceil(tarpit bytes served / 4)."""
+    session_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+class Ioc(TimestampedBase):
+    """Indicator extracted by the engine from events, upserted with sightings."""
+
+    __tablename__ = "iocs"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "type", "value", name="uq_iocs_ws_type_value"),
+        Index("ix_iocs_workspace_last_seen", "workspace_id", text("last_seen_at DESC")),
+        Index("ix_iocs_agent_fingerprint", "agent_fingerprint_id"),
+        CheckConstraint("confidence >= 0 AND confidence <= 100", name="ck_iocs_confidence_range"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    type: Mapped[IocType] = mapped_column(pg_enum(IocType, "ioc_type"), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    """Normalized value (IPs canonical, tokens lowercase, claims trimmed, max 2048 chars)."""
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sighting_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    confidence: Mapped[int] = mapped_column(Integer, nullable=False)
+    """0-100; defaults per type in `decoy.db.enums.IOC_DEFAULT_CONFIDENCE`. Upsert keeps the max."""
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    """Last session that sighted it."""
+    agent_fingerprint_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_fingerprints.id", ondelete="SET NULL")
+    )
+
+
+class HandoffCredential(TimestampedBase):
+    """Per-session L3 credential issued by `POST /ingest/v1/handoff`. Hashes only."""
+
+    __tablename__ = "handoff_credentials"
+    __table_args__ = (Index("ix_handoff_credentials_decoy", "decoy_id"),)
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    decoy_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="CASCADE"), nullable=False
+    )
+    sensor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="SET NULL")
+    )
+    """Sensor that requested it."""
+    kind: Mapped[HandoffCredentialKind] = mapped_column(
+        pg_enum(HandoffCredentialKind, "handoff_credential_kind"), nullable=False
+    )
+    lure_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    trigger_event_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    """L2 event that led to the handoff (no FK: the event may not be stored yet)."""
+    credential_lineage: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    """`handoff:<id>`; copied to `sessions.credential_lineage` of every session using it."""
+    public_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    """Non-secret lookup id: AWS access key id, username, or the token's sha256 hex."""
+    secret_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    """sha256 hex of the token / secret access key / password."""
+    src_ip: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    issued_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    """Session of `trigger_event_id`, filled by the engine once sessionized."""
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    use_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+# --- Detection ---------------------------------------------------------------
+
+
+class DetectionRule(TimestampedBase):
+    """Detection rule. `workspace_id` null = built-in; a workspace row with the same `key` overrides it."""
+
+    __tablename__ = "detection_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "key",
+            name="uq_detection_rules_workspace_key",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    severity: Mapped[Severity] = mapped_column(pg_enum(Severity, "severity"), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    scope: Mapped[RuleScope] = mapped_column(pg_enum(RuleScope, "rule_scope"), nullable=False)
+    techniques: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)), nullable=False, server_default=text("'{}'")
+    )
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """`decoy.engine.types.RuleDefinition` (`when`, `threshold`, `window`)."""
+
+
+class Alert(TimestampedBase):
+    __tablename__ = "alerts"
+    __table_args__ = (
+        Index("ix_alerts_workspace_created", "workspace_id", text("created_at DESC")),
+        UniqueConstraint("workspace_id", "dedup_key", name="uq_alerts_workspace_dedup"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL"), index=True
+    )
+    decoy_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
+    )
+    rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("detection_rules.id", ondelete="SET NULL")
+    )
+    rule_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    """Rule key, or `score:<score_name>` for score-threshold alerts."""
+    source: Mapped[AlertSource] = mapped_column(
+        pg_enum(AlertSource, "alert_source"), nullable=False
+    )
+    dedup_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    """`<session_id or event_id>:<rule_key>`; one alert per (session, rule)."""
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    severity: Mapped[Severity] = mapped_column(pg_enum(Severity, "severity"), nullable=False)
+    status: Mapped[AlertStatus] = mapped_column(
+        pg_enum(AlertStatus, "alert_status"), nullable=False, server_default=AlertStatus.OPEN.value
+    )
+    summary: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    techniques: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)), nullable=False, server_default=text("'{}'")
+    )
+    event_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
+    acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Integration(TimestampedBase):
+    __tablename__ = "integrations"
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    type: Mapped[IntegrationType] = mapped_column(
+        pg_enum(IntegrationType, "integration_type"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """Per-type config from `decoy.integrations.types`; secret fields are Fernet-encrypted strings."""
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    min_severity: Mapped[Severity] = mapped_column(
+        pg_enum(Severity, "severity"), nullable=False, server_default=Severity.MEDIUM.value
+    )
+    last_status: Mapped[DeliveryStatus | None] = mapped_column(
+        pg_enum(DeliveryStatus, "delivery_status")
+    )
+    last_status_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Lab ---------------------------------------------------------------------
+
+
+class LabScenario(TimestampedBase):
+    """Global (not tenant-scoped) lab scenario."""
+
+    __tablename__ = "lab_scenarios"
+
+    key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    topology: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.lab.types.LabTopology`."""
+    objective: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class LabRun(TimestampedBase):
+    __tablename__ = "lab_runs"
+    __table_args__ = (
+        Index("ix_lab_runs_workspace_created", "workspace_id", text("created_at DESC")),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    scenario_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("lab_scenarios.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_label: Mapped[str] = mapped_column(String(255), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[LabRunStatus] = mapped_column(
+        pg_enum(LabRunStatus, "lab_run_status"),
+        nullable=False,
+        server_default=LabRunStatus.QUEUED.value,
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metrics: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.lab.types.LabRunMetrics`."""
+    session_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
+    transcript_path: Mapped[str | None] = mapped_column(String(1024))
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Audit -------------------------------------------------------------------
+
+
+class AuditLog(TimestampedBase):
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_workspace_created", "workspace_id", text("created_at DESC")),
+    )
+
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    """Null for organization-level actions."""
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    actor_type: Mapped[ActorType] = mapped_column(pg_enum(ActorType, "actor_type"), nullable=False)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    """`<resource>.<verb>`, e.g. `decoy.create`, `alert.update`."""
+    target_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )

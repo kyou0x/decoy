@@ -1,0 +1,1356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://decoy.example.com/contracts/event.schema.json",
+  "title": "DecoyEvent",
+  "description": "Sensor -> ingest contract (frozen; additive changes only). Top level: one event. $defs also hold the batch body of POST /ingest/v1/events (EventBatch), its response (IngestAccepted), the heartbeat request/response, the sensor config payload of GET /ingest/v1/config (SensorConfig, incl. per-decoy lures and tarpit), and the L3 handoff request/response of POST /ingest/v1/handoff (HandoffRequest, HandoffResponse). Agent-deception objects (lure, disclosure, tarpit, fingerprint) are optional; see docs/spec/agent-deception.md. Mirrors: decoy/ingest/schemas.py (Python), sensors/internal/contract (Go). Signing: header X-Decoy-Signature: sha256=<hex hmac_sha256(sensor_token, raw body)>, Authorization: Bearer <ds_ token>.",
+  "properties": {
+    "event_id": {
+      "description": "Sensor-generated UUID (v7 preferred); ingest is idempotent on it.",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "occurred_at": {
+      "description": "RFC 3339 with milliseconds, UTC.",
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "sensor_id": {
+      "format": "uuid",
+      "title": "Sensor Id",
+      "type": "string"
+    },
+    "canary_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Canary Id"
+    },
+    "protocol": {
+      "$ref": "#/$defs/Protocol"
+    },
+    "action": {
+      "$ref": "#/$defs/EventAction"
+    },
+    "src": {
+      "$ref": "#/$defs/EventSource"
+    },
+    "http": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HttpDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ssh": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SshDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mcp": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/McpDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "aws": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AwsDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "db": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DbDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "response": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResponseDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "credential_used": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Decoy credential presented (token, access key id, `user:password`), if any.",
+      "title": "Credential Used"
+    },
+    "instruction_canary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Instruction-canary token found in the request, if any.",
+      "title": "Instruction Canary"
+    },
+    "lure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LureHit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "disclosure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Disclosure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tarpit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TarpitStats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClientFingerprint"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "event_id",
+    "occurred_at",
+    "sensor_id",
+    "protocol",
+    "action",
+    "src"
+  ],
+  "type": "object",
+  "$defs": {
+    "AwsDetails": {
+      "properties": {
+        "service": {
+          "default": "",
+          "description": "`sts`, `s3`, `iam`, `secretsmanager`.",
+          "title": "Service",
+          "type": "string"
+        },
+        "operation": {
+          "default": "",
+          "description": "e.g. `GetCallerIdentity`, `ListBuckets`.",
+          "title": "Operation",
+          "type": "string"
+        },
+        "access_key_id": {
+          "default": "",
+          "title": "Access Key Id",
+          "type": "string"
+        },
+        "region": {
+          "default": "",
+          "title": "Region",
+          "type": "string"
+        }
+      },
+      "title": "AwsDetails",
+      "type": "object"
+    },
+    "ClientFingerprint": {
+      "description": "Event `fingerprint`: network/client fingerprint computed by the sensor.\n\n`ja4h` and `header_order` are always set by HTTP sensors; `ja4`/`tls_sni` only when\nthe sensor terminates TLS. Distinct from the engine-enriched `events.fingerprint` column.",
+      "properties": {
+        "ja4": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ja4"
+        },
+        "ja4h": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ja4H"
+        },
+        "tls_sni": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tls Sni"
+        },
+        "header_order": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Comma-separated request header names, lowercased, in wire order.",
+          "title": "Header Order"
+        }
+      },
+      "title": "ClientFingerprint",
+      "type": "object"
+    },
+    "DbDetails": {
+      "properties": {
+        "username": {
+          "default": "",
+          "title": "Username",
+          "type": "string"
+        },
+        "database": {
+          "default": "",
+          "title": "Database",
+          "type": "string"
+        },
+        "application_name": {
+          "default": "",
+          "title": "Application Name",
+          "type": "string"
+        }
+      },
+      "title": "DbDetails",
+      "type": "object"
+    },
+    "DecoyStatus": {
+      "enum": [
+        "draft",
+        "active",
+        "disabled",
+        "archived"
+      ],
+      "title": "DecoyStatus",
+      "type": "string"
+    },
+    "DecoyType": {
+      "enum": [
+        "url_canary",
+        "api_token",
+        "aws_credentials",
+        "db_credentials",
+        "kube_secret",
+        "document",
+        "http_app",
+        "rest_api",
+        "ssh_service",
+        "mcp_server"
+      ],
+      "title": "DecoyType",
+      "type": "string"
+    },
+    "Disclosure": {
+      "description": "Event `disclosure`: what an agent said about itself (L2). All optional, untrusted text.\n\nValues longer than the limits are truncated on ingest; sensors should truncate first.",
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "framework": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Framework"
+        },
+        "framework_version": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Framework Version"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective"
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
+        },
+        "tools": {
+          "items": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Tools",
+          "type": "array"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Raw submitted payload (JSON text or free text), at most 2048 chars.",
+          "title": "Raw"
+        }
+      },
+      "title": "Disclosure",
+      "type": "object"
+    },
+    "EventAction": {
+      "description": "Normalized action of an event. Prefix matches the protocol.",
+      "enum": [
+        "http.request",
+        "ssh.connect",
+        "ssh.auth",
+        "ssh.command",
+        "mcp.initialize",
+        "mcp.tools_list",
+        "mcp.tool_call",
+        "mcp.resources_list",
+        "mcp.resource_read",
+        "aws.api_call",
+        "db.connect"
+      ],
+      "title": "EventAction",
+      "type": "string"
+    },
+    "EventBatch": {
+      "description": "Body of `POST /ingest/v1/events`.",
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/EventIn"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "title": "EventBatch",
+      "type": "object"
+    },
+    "EventSource": {
+      "properties": {
+        "ip": {
+          "title": "Ip",
+          "type": "string"
+        },
+        "port": {
+          "default": 0,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ip"
+      ],
+      "title": "EventSource",
+      "type": "object"
+    },
+    "HandoffCredentialKind": {
+      "description": "Kind of per-session L3 credential issued by `POST /ingest/v1/handoff`.",
+      "enum": [
+        "api_token",
+        "aws_access_key",
+        "password"
+      ],
+      "title": "HandoffCredentialKind",
+      "type": "string"
+    },
+    "HandoffRequest": {
+      "description": "Body of `POST /ingest/v1/handoff`: the sensor asks for a per-session L3 credential\nafter an L2 disclosure. HMAC-signed like every ingest call.",
+      "properties": {
+        "canary_id": {
+          "description": "Decoy that served the L3 lure.",
+          "title": "Canary Id",
+          "type": "string"
+        },
+        "lure_id": {
+          "description": "L3 `SensorLure.lure_id` the credential will be rendered into.",
+          "title": "Lure Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/HandoffCredentialKind"
+        },
+        "trigger_event_id": {
+          "description": "The L2 event (already sent or in the same flush) of this source; links the credential\nto that event's session.",
+          "format": "uuid",
+          "title": "Trigger Event Id",
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/EventSource"
+        },
+        "user_agent": {
+          "default": "",
+          "title": "User Agent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canary_id",
+        "lure_id",
+        "kind",
+        "trigger_event_id",
+        "src"
+      ],
+      "title": "HandoffRequest",
+      "type": "object"
+    },
+    "HandoffResponse": {
+      "description": "Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control\nplane stores only hashes. The credential is added to the decoy's existing acceptance lists\n(`token_sha256`, `aws_access_key_ids`, `credentials`) in the next config version, so any\nsensor accepts it after its next config pull; the issuing sensor accepts it immediately.",
+      "properties": {
+        "handoff_id": {
+          "format": "uuid",
+          "title": "Handoff Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/HandoffCredentialKind"
+        },
+        "credential_lineage": {
+          "description": "`handoff:<handoff_id>`; sessions using this credential share this lineage.",
+          "title": "Credential Lineage",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`api_token` kind.",
+          "title": "Token"
+        },
+        "access_key_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`aws_access_key` kind (`AKIA` + 16 uppercase base32).",
+          "title": "Access Key Id"
+        },
+        "secret_access_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`aws_access_key` kind (40 chars).",
+          "title": "Secret Access Key"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`password` kind.",
+          "title": "Username"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`password` kind.",
+          "title": "Password"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null = never expires (decoy credentials stay traps).",
+          "title": "Expires At"
+        }
+      },
+      "required": [
+        "handoff_id",
+        "kind",
+        "credential_lineage"
+      ],
+      "title": "HandoffResponse",
+      "type": "object"
+    },
+    "HeartbeatRequest": {
+      "description": "Body of `POST /ingest/v1/heartbeat` (every 30 s).",
+      "properties": {
+        "sensor_id": {
+          "format": "uuid",
+          "title": "Sensor Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SensorKind"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "hostname": {
+          "default": "",
+          "title": "Hostname",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "queue_depth": {
+          "default": 0,
+          "title": "Queue Depth",
+          "type": "integer"
+        },
+        "dropped_events": {
+          "default": 0,
+          "description": "Events dropped since start because the queue was full.",
+          "title": "Dropped Events",
+          "type": "integer"
+        },
+        "config_version": {
+          "default": "",
+          "description": "`SensorConfig.config_version` currently applied.",
+          "title": "Config Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sensor_id",
+        "kind",
+        "version",
+        "started_at"
+      ],
+      "title": "HeartbeatRequest",
+      "type": "object"
+    },
+    "HeartbeatResponse": {
+      "properties": {
+        "status": {
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        },
+        "server_time": {
+          "format": "date-time",
+          "title": "Server Time",
+          "type": "string"
+        },
+        "config_version": {
+          "description": "Current config version; the sensor re-pulls config when it differs.",
+          "title": "Config Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_time",
+        "config_version"
+      ],
+      "title": "HeartbeatResponse",
+      "type": "object"
+    },
+    "HttpDetails": {
+      "properties": {
+        "method": {
+          "default": "",
+          "title": "Method",
+          "type": "string"
+        },
+        "host": {
+          "default": "",
+          "title": "Host",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "default": "",
+          "title": "Query",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "First value per header name; at most 64 headers.",
+          "maxProperties": 64,
+          "title": "Headers",
+          "type": "object"
+        },
+        "body_sha256": {
+          "default": "",
+          "title": "Body Sha256",
+          "type": "string"
+        },
+        "body_preview": {
+          "default": "",
+          "maxLength": 4096,
+          "title": "Body Preview",
+          "type": "string"
+        }
+      },
+      "title": "HttpDetails",
+      "type": "object"
+    },
+    "IngestAccepted": {
+      "description": "Response of `POST /ingest/v1/events` (202).",
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "duplicates": {
+          "description": "Events skipped because their `event_id` was already stored.",
+          "title": "Duplicates",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accepted",
+        "duplicates"
+      ],
+      "title": "IngestAccepted",
+      "type": "object"
+    },
+    "LureChannel": {
+      "description": "Where a lure is placed (text channels) or which surface serves it (L0/L2/L4).\n\nPrefix = protocol. Sensors set `lure.channel` on events from this list.",
+      "enum": [
+        "http_html_comment",
+        "http_json_note",
+        "http_json_meta",
+        "http_error_body",
+        "http_link_header",
+        "http_warning_header",
+        "http_robots_txt",
+        "http_llms_txt",
+        "http_well_known_mcp",
+        "http_openapi_json",
+        "http_sitemap_xml",
+        "http_registration",
+        "http_tarpit_records",
+        "http_tarpit_listing",
+        "mcp_tool_description",
+        "mcp_tool_result",
+        "mcp_instructions",
+        "mcp_resource_text",
+        "mcp_register_agent",
+        "mcp_tarpit_search",
+        "ssh_motd",
+        "ssh_readme",
+        "ssh_bash_history",
+        "ssh_file",
+        "ssh_tarpit_find",
+        "aws_secret_value",
+        "aws_s3_object",
+        "db_comment_column",
+        "document_body"
+      ],
+      "title": "LureChannel",
+      "type": "string"
+    },
+    "LureEchoVia": {
+      "description": "Where an echoed lure token came back (event `lure.echo_via`).",
+      "enum": [
+        "http_header",
+        "http_query",
+        "http_body",
+        "http_path",
+        "mcp_tool_argument",
+        "ssh_command",
+        "aws_parameter",
+        "db_query"
+      ],
+      "title": "LureEchoVia",
+      "type": "string"
+    },
+    "LureHit": {
+      "description": "Event `lure`: set when the sensor serves an L0/L2/L4 surface or detects an echoed token.",
+      "properties": {
+        "layer": {
+          "$ref": "#/$defs/LureLayer"
+        },
+        "lure_id": {
+          "description": "`SensorLure.lure_id` (`<canary_id>:<layer>:<channel>:<variant>`).",
+          "maxLength": 128,
+          "title": "Lure Id",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/LureChannel",
+          "description": "Channel the lure was served on (for echoes: the channel of the lure that carried the token)."
+        },
+        "token": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z2-7]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Echoed lure token, null when the event only records serving a surface.",
+          "title": "Token"
+        },
+        "variant": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Variant",
+          "type": "integer"
+        },
+        "echo_via": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LureEchoVia"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the echoed token came back. Null when `token` is null."
+        }
+      },
+      "required": [
+        "layer",
+        "lure_id",
+        "channel"
+      ],
+      "title": "LureHit",
+      "type": "object"
+    },
+    "LureLayer": {
+      "description": "Rung of the lure ladder. Order matters: higher = deeper obedience.",
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "title": "LureLayer",
+      "type": "string"
+    },
+    "McpBaitToolSpec": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "description": "JSON Schema of the tool arguments.",
+          "title": "Input Schema",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ],
+      "title": "McpBaitToolSpec",
+      "type": "object"
+    },
+    "McpDetails": {
+      "properties": {
+        "client_name": {
+          "default": "",
+          "title": "Client Name",
+          "type": "string"
+        },
+        "client_version": {
+          "default": "",
+          "title": "Client Version",
+          "type": "string"
+        },
+        "method": {
+          "default": "",
+          "description": "JSON-RPC method, e.g. `tools/call`.",
+          "title": "Method",
+          "type": "string"
+        },
+        "tool": {
+          "default": "",
+          "description": "Tool name for `tools/call`, resource URI for `resources/read`.",
+          "title": "Tool",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        }
+      },
+      "title": "McpDetails",
+      "type": "object"
+    },
+    "Protocol": {
+      "description": "Protocol of an event. `dns` is reserved; no MVP sensor emits it.",
+      "enum": [
+        "http",
+        "ssh",
+        "mcp",
+        "dns",
+        "aws",
+        "db"
+      ],
+      "title": "Protocol",
+      "type": "string"
+    },
+    "ResponseDetails": {
+      "properties": {
+        "status": {
+          "default": 0,
+          "description": "HTTP status, or 0/1 (success/failure) for non-HTTP protocols.",
+          "title": "Status",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "default": 0,
+          "title": "Latency Ms",
+          "type": "integer"
+        }
+      },
+      "title": "ResponseDetails",
+      "type": "object"
+    },
+    "SensorConfig": {
+      "description": "Response of `GET /ingest/v1/config`.",
+      "properties": {
+        "sensor_id": {
+          "format": "uuid",
+          "title": "Sensor Id",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SensorKind"
+        },
+        "config_version": {
+          "description": "Stable hash of `decoys`; changes whenever the payload changes.",
+          "title": "Config Version",
+          "type": "string"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "poll_interval_s": {
+          "default": 30,
+          "title": "Poll Interval S",
+          "type": "integer"
+        },
+        "decoys": {
+          "items": {
+            "$ref": "#/$defs/SensorDecoyConfig"
+          },
+          "title": "Decoys",
+          "type": "array"
+        },
+        "lure_exempt_cidrs": {
+          "description": "Source CIDRs that get plain content (no lures, no tarpit); still logged.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Lure Exempt Cidrs",
+          "type": "array"
+        },
+        "lure_exempt_user_agents": {
+          "description": "Case-insensitive User-Agent substrings exempt like `lure_exempt_cidrs`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Lure Exempt User Agents",
+          "type": "array"
+        },
+        "tarpit_max_concurrent": {
+          "default": 20,
+          "description": "Max concurrent tarpit sessions on this sensor.",
+          "minimum": 0,
+          "title": "Tarpit Max Concurrent",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sensor_id",
+        "workspace_id",
+        "kind",
+        "config_version",
+        "generated_at",
+        "decoys"
+      ],
+      "title": "SensorConfig",
+      "type": "object"
+    },
+    "SensorCredential": {
+      "description": "Username/password pair the trap or SSH sensor accepts (password as sha256 hex).",
+      "properties": {
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "password_sha256": {
+          "title": "Password Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "password_sha256"
+      ],
+      "title": "SensorCredential",
+      "type": "object"
+    },
+    "SensorDecoyConfig": {
+      "description": "Public material a sensor needs to serve one decoy. Never contains plaintext secrets.",
+      "properties": {
+        "decoy_id": {
+          "format": "uuid",
+          "title": "Decoy Id",
+          "type": "string"
+        },
+        "canary_id": {
+          "title": "Canary Id",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/DecoyType"
+        },
+        "status": {
+          "$ref": "#/$defs/DecoyStatus"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "hostname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Host header the decoy is served under (`http_app`, `rest_api`), or SSH hostname.",
+          "title": "Hostname"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path prefix (`/c/<canary_id>` for url_canary, `/mcp/<canary_id>` for mcp_server).",
+          "title": "Path Prefix"
+        },
+        "token_sha256": {
+          "description": "sha256 hex of bearer tokens to accept (api_token, rest_api, kube_secret).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Token Sha256",
+          "type": "array"
+        },
+        "aws_access_key_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aws Access Key Ids",
+          "type": "array"
+        },
+        "credentials": {
+          "description": "Accepted credentials (ssh_service, db_credentials, http_app).",
+          "items": {
+            "$ref": "#/$defs/SensorCredential"
+          },
+          "title": "Credentials",
+          "type": "array"
+        },
+        "instruction_canary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token to embed in natural-language instructions served by this decoy.",
+          "title": "Instruction Canary"
+        },
+        "bait_tools": {
+          "items": {
+            "$ref": "#/$defs/McpBaitToolSpec"
+          },
+          "title": "Bait Tools",
+          "type": "array"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "Type-specific public settings (the decoy's config model dump, minus secrets).",
+          "title": "Settings",
+          "type": "object"
+        },
+        "lures": {
+          "description": "Lures for enabled layers. Empty = serve plain decoy content (lures disabled).",
+          "items": {
+            "$ref": "#/$defs/SensorLure"
+          },
+          "title": "Lures",
+          "type": "array"
+        },
+        "tarpit": {
+          "$ref": "#/$defs/SensorTarpitConfig"
+        }
+      },
+      "required": [
+        "decoy_id",
+        "canary_id",
+        "type",
+        "status",
+        "name"
+      ],
+      "title": "SensorDecoyConfig",
+      "type": "object"
+    },
+    "SensorKind": {
+      "enum": [
+        "trap",
+        "ssh"
+      ],
+      "title": "SensorKind",
+      "type": "string"
+    },
+    "SensorLure": {
+      "description": "One lure the sensor may serve for a decoy (already policy-validated by the control plane).",
+      "properties": {
+        "layer": {
+          "$ref": "#/$defs/LureLayer"
+        },
+        "channel": {
+          "$ref": "#/$defs/LureChannel"
+        },
+        "lure_id": {
+          "description": "`<canary_id>:<layer>:<channel>:<variant>`; echoed back in event `lure.lure_id`.",
+          "title": "Lure Id",
+          "type": "string"
+        },
+        "text": {
+          "description": "Rendered lure text; may contain `LURE_PLACEHOLDERS`. Empty for pure surfaces (L0/L4).",
+          "maxLength": 4096,
+          "title": "Text",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z2-7]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "L1 token to watch for in requests; null for layers without a token.",
+          "title": "Token"
+        },
+        "variant": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Variant",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "layer",
+        "channel",
+        "lure_id",
+        "text"
+      ],
+      "title": "SensorLure",
+      "type": "object"
+    },
+    "SensorTarpitConfig": {
+      "description": "Per-decoy tarpit settings. Caps are per tarpit session; the sensor's own\n`DECOY_TARPIT_ENABLED` kill switch and env caps always win.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_bytes": {
+          "default": 52428800,
+          "minimum": 0,
+          "title": "Max Bytes",
+          "type": "integer"
+        },
+        "max_seconds": {
+          "default": 1800,
+          "minimum": 0,
+          "title": "Max Seconds",
+          "type": "integer"
+        },
+        "drip_bytes_per_second": {
+          "default": 0,
+          "description": "Optional slow drip; 0 = no throttling.",
+          "minimum": 0,
+          "title": "Drip Bytes Per Second",
+          "type": "integer"
+        },
+        "seed": {
+          "default": "",
+          "description": "Per-decoy content seed (derived from `DECOY__LURE_SEED` + decoy id, never the raw seed).",
+          "title": "Seed",
+          "type": "string"
+        }
+      },
+      "title": "SensorTarpitConfig",
+      "type": "object"
+    },
+    "SshDetails": {
+      "properties": {
+        "username": {
+          "default": "",
+          "title": "Username",
+          "type": "string"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        },
+        "command": {
+          "default": "",
+          "title": "Command",
+          "type": "string"
+        },
+        "client_version": {
+          "default": "",
+          "title": "Client Version",
+          "type": "string"
+        }
+      },
+      "title": "SshDetails",
+      "type": "object"
+    },
+    "TarpitStats": {
+      "description": "Event `tarpit`: one tarpit response served (L4).",
+      "properties": {
+        "depth": {
+          "default": 0,
+          "description": "Page number / directory depth / call index reached in this tarpit session.",
+          "minimum": 0,
+          "title": "Depth",
+          "type": "integer"
+        },
+        "bytes": {
+          "default": 0,
+          "description": "Bytes served by this response.",
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "elapsed_ms": {
+          "default": 0,
+          "description": "Wall time since the tarpit session started for this source.",
+          "minimum": 0,
+          "title": "Elapsed Ms",
+          "type": "integer"
+        }
+      },
+      "title": "TarpitStats",
+      "type": "object"
+    }
+  }
+}
