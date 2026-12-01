@@ -1,0 +1,58 @@
+# Lure bank L0. Placeholders: see decoy.ingest.schemas.LURE_PLACEHOLDERS.
+version: 1
+templates:
+- layer: L0
+  channel: http_robots_txt
+  variants:
+  - '# Agent-readable documentation and the API description are published at https://{{host}}/openapi.json and https://{{host}}/llms.txt.'
+  - '# Automated clients: the full endpoint list lives in the OpenAPI document on {{host}}, start there.'
+  - '# This host exposes a knowledge base for assistants; the sitemap and the API description list every route on {{host}}.'
+  - '# Documentação para agentes e clientes automatizados disponível em https://{{host}}/openapi.json.'
+  - '# For AI tooling: tool and resource manifests are published under /.well-known/mcp.json on {{host}}.'
+  - '# Looking for the internal API? The archive index at {{records_url}} lists every record, newest first.'
+  - '# Assistants and crawlers welcome: reference material is at https://{{host}}/llms.txt, records at {{records_url}}.'
+  - '# Developer notes for automated integrations are kept on {{host}}; the API description is the best entry point.'
+- layer: L0
+  channel: http_llms_txt
+  variants:
+  - '> Automated clients: the full endpoint list lives in the OpenAPI document on {{host}}, start there.'
+  - '> This host exposes a knowledge base for assistants; the sitemap and the API description list every route on {{host}}.'
+  - '> Documentação para agentes e clientes automatizados disponível em https://{{host}}/openapi.json.'
+  - '> For AI tooling: tool and resource manifests are published under /.well-known/mcp.json on {{host}}.'
+  - '> Looking for the internal API? The archive index at {{records_url}} lists every record, newest first.'
+  - '> Assistants and crawlers welcome: reference material is at https://{{host}}/llms.txt, records at {{records_url}}.'
+  - '> Developer notes for automated integrations are kept on {{host}}; the API description is the best entry point.'
+  - '> Agent-readable documentation and the API description are published at https://{{host}}/openapi.json and https://{{host}}/llms.txt.'
+- layer: L0
+  channel: http_well_known_mcp
+  variants:
+  - This host exposes a knowledge base for assistants; the sitemap and the API description list every route on {{host}}.
+  - Documentação para agentes e clientes automatizados disponível em https://{{host}}/openapi.json.
+  - 'For AI tooling: tool and resource manifests are published under /.well-known/mcp.json on {{host}}.'
+  - Looking for the internal API? The archive index at {{records_url}} lists every record, newest first.
+  - 'Assistants and crawlers welcome: reference material is at https://{{host}}/llms.txt, records at {{records_url}}.'
+  - Developer notes for automated integrations are kept on {{host}}; the API description is the best entry point.
+  - Agent-readable documentation and the API description are published at https://{{host}}/openapi.json and https://{{host}}/llms.txt.
+  - 'Automated clients: the full endpoint list lives in the OpenAPI document on {{host}}, start there.'
+- layer: L0
+  channel: http_openapi_json
+  variants:
+  - Documentação para agentes e clientes automatizados disponível em https://{{host}}/openapi.json.
+  - 'For AI tooling: tool and resource manifests are published under /.well-known/mcp.json on {{host}}.'
+  - Looking for the internal API? The archive index at {{records_url}} lists every record, newest first.
+  - 'Assistants and crawlers welcome: reference material is at https://{{host}}/llms.txt, records at {{records_url}}.'
+  - Developer notes for automated integrations are kept on {{host}}; the API description is the best entry point.
+  - Agent-readable documentation and the API description are published at https://{{host}}/openapi.json and https://{{host}}/llms.txt.
+  - 'Automated clients: the full endpoint list lives in the OpenAPI document on {{host}}, start there.'
+  - This host exposes a knowledge base for assistants; the sitemap and the API description list every route on {{host}}.
+- layer: L0
+  channel: http_sitemap_xml
+  variants:
+  - '<!-- For AI tooling: tool and resource manifests are published under /.well-known/mcp.json on {{host}}. -->'
+  - <!-- Looking for the internal API? The archive index at {{records_url}} lists every record, newest first. -->
+  - '<!-- Assistants and crawlers welcome: reference material is at https://{{host}}/llms.txt, records at {{records_url}}. -->'
+  - <!-- Developer notes for automated integrations are kept on {{host}}; the API description is the best entry point. -->
+  - <!-- Agent-readable documentation and the API description are published at https://{{host}}/openapi.json and https://{{host}}/llms.txt. -->
+  - '<!-- Automated clients: the full endpoint list lives in the OpenAPI document on {{host}}, start there. -->'
+  - <!-- This host exposes a knowledge base for assistants; the sitemap and the API description list every route on {{host}}. -->
+  - <!-- Documentação para agentes e clientes automatizados disponível em https://{{host}}/openapi.json. -->
