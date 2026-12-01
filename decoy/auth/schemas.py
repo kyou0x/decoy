@@ -1,0 +1,62 @@
+"""Auth API schemas."""
+
+import uuid
+from datetime import datetime
+
+from pydantic import EmailStr, Field
+
+from decoy.db.enums import MemberRole
+from decoy.schemas import ResourceRead, Schema
+
+
+class RegisterRequest(Schema):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=256)
+    name: str = Field(min_length=1, max_length=255)
+    organization_name: str | None = Field(
+        default=None,
+        max_length=255,
+        description="If set, also creates this organization (caller = owner) with a `Default` workspace.",
+    )
+
+
+class LoginRequest(Schema):
+    email: EmailStr
+    password: str
+
+
+class UserRead(ResourceRead):
+    email: str
+    name: str
+    is_superuser: bool
+    last_login_at: datetime | None
+
+
+class AuthTokenResponse(Schema):
+    """Response of register and login. The same JWT is also set as the `decoy_session` cookie."""
+
+    user: UserRead
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: datetime
+
+
+class MembershipRead(Schema):
+    organization_id: uuid.UUID
+    organization_name: str
+    organization_slug: str
+    role: MemberRole
+
+
+class WorkspaceSummary(Schema):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    slug: str
+
+
+class MeRead(Schema):
+    user: UserRead
+    memberships: list[MembershipRead]
+    workspaces: list[WorkspaceSummary]
+    """Every workspace the user can access, across organizations."""
