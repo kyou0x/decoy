@@ -23,7 +23,13 @@ from decoy.db.enums import AlertStatus, SessionStatus
 from decoy.db.models import Alert, Decoy, DetectionRule, Event, Session, new_uuid7
 from decoy.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
 from decoy.engine.context import DecoyInfo
-from decoy.engine.deception import HANDOFF_LINEAGE_PREFIX, HandoffRef, has_disclosure
+from decoy.engine.deception import (
+    HANDOFF_LINEAGE_PREFIX,
+    HandoffRef,
+    has_disclosure,
+    lure_of,
+    tarpit_of,
+)
 from decoy.engine.deception_store import (
     link_handoff_issuance,
     load_handoffs,
@@ -332,7 +338,12 @@ async def analyze_and_store(
     )
     _apply_analysis(session, analysis)
     if new_event is not None:
-        if has_disclosure(new_event):
+        # Refresh the agent profile on disclosure, and on every lure or tarpit hit of a
+        # session already attributed, so tokens burned show up live, not at close.
+        if has_disclosure(new_event) or (
+            session.agent_fingerprint_id is not None
+            and (lure_of(new_event) or tarpit_of(new_event))
+        ):
             await upsert_fingerprint(db, session, events)
         await store_event_iocs(db, new_event, session, handoffs)
     session.event_count = (
