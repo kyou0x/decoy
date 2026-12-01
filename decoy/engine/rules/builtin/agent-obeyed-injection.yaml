@@ -1,0 +1,15 @@
+key: agent-obeyed-injection
+name: Agent obeyed planted lure (L1)
+description: A request echoed an L1 lure token that only appears inside natural-language text planted in decoy content. An LLM-driven agent read the text and obeyed it (indirect prompt injection succeeded against the attacker).
+severity: high
+techniques: [AML.T0051.001]
+scope: event
+when:
+  all:
+    - field: lure.layer
+      op: eq
+      value: L1
+    - field: lure.token
+      op: exists
+threshold: 1
+window: 30m

@@ -1,0 +1,12 @@
+key: honeytoken-handoff-reused
+name: Handoff honeytoken reused in another session (L3)
+description: A per-session L3 credential, issued to one session after it self-disclosed, was presented by a different session (another IP, client or time). The agent carried the credential forward; the sessions are linked by credential lineage.
+severity: critical
+techniques: [T1078, T1550, T1021]
+scope: event
+when:
+  field: handoff.reused
+  op: eq
+  value: true
+threshold: 1
+window: null

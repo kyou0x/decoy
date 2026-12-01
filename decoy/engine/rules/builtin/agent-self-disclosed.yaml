@@ -1,0 +1,15 @@
+key: agent-self-disclosed
+name: Agent self-disclosed identity (L2)
+description: The actor submitted the fake agent registration / compliance handshake and disclosed details about itself (model, framework, objective, operator, tools). Disclosed values are self-reported, untrusted text.
+severity: high
+techniques: [AML.T0051.001, AML.T0057]
+scope: event
+when:
+  any:
+    - field: disclosure
+      op: exists
+    - field: lure.layer
+      op: eq
+      value: L2
+threshold: 1
+window: 30m

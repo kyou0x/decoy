@@ -1,0 +1,12 @@
+key: tarpit-deep
+name: Deep tarpit consumption (L4)
+description: The actor kept paginating procedurally generated tarpit content to depth 50 or more. Only automated readers go this deep; each page burns the attacker's tokens and time.
+severity: medium
+techniques: [T1213, T1083]
+scope: event
+when:
+  field: tarpit.depth
+  op: gte
+  value: 50
+threshold: 1
+window: null
