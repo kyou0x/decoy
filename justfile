@@ -109,7 +109,7 @@ demo-attack *args:
 
 # Remove the agent profiles and IOCs created by demo-attack runs
 demo-reset:
-    docker compose exec -T postgres psql -U decoy -d decoy -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon-%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon-%'; COMMIT;"
+    docker compose exec -T postgres psql -U decoy -d decoy -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'; COMMIT;"
 
 # AI Threat Research Lab (isolated range; see lab/README.md)
 lab-run scenario="cloud-creds-leak" model="claude-sonnet-5-5":
