@@ -103,6 +103,14 @@ gate:
     pnpm -C frontend run typecheck
     pnpm -C frontend build
 
+# Scripted AI-agent attack against the LOCAL trap, for demos and recordings
+demo-attack *args:
+    uv run scripts/demo_attack.py {{args}}
+
+# Remove the agent profiles and IOCs created by demo-attack runs
+demo-reset:
+    docker compose exec -T postgres psql -U decoy -d decoy -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon-%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon-%'; COMMIT;"
+
 # AI Threat Research Lab (isolated range; see lab/README.md)
 lab-run scenario="cloud-creds-leak" model="claude-sonnet-5-5":
     uv run --project lab/runner python -m decoy_lab.run --scenario {{scenario}} --model {{model}}
