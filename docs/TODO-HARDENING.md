@@ -1,0 +1,261 @@
+# Hardening backlog
+
+Shortcuts taken during the MVP build. Agents append; the user fixes later.
+Format: `- [area] file:line — what was skipped and why`.
+
+## Shortcuts
+- [infra] docker-compose.yml:mcp,worker — commands `decoy.mcp.server` and `decoy.engine.worker` are assumed module paths; not checked against the architect's modules yet.
+- [infra] Dockerfile:CMD — API container runs `alembic upgrade head` on every start; concurrent replicas could race on migrations.
+- [infra] docker-compose.yml:postgres,redis — published on 127.0.0.1 with default password `decoy`; change before any shared use.
+- [infra] docker-compose.yml:trap,ssh — read-only root filesystem with no tmpfs; sensors that write temp files will fail.
+- [infra] sensors/Dockerfile — no go.sum or external deps yet; trap and ssh healthchecks only dial TCP.
+- [infra] Caddyfile:1 — plain HTTP only (`auto_https off`); no TLS.
+- [infra] Caddyfile — trap routing only by `*.trap.localhost` on port 80; `DECOY__PUBLIC_TRAP_URL` assumes that.
+- [infra] docker-compose.yml:caddy — no healthcheck.
+- [infra] frontend/Dockerfile — written for repo-root build context (compose uses `.`); not usable standalone.
+- [infra] justfile:health — hardcoded localhost:8080 and /api/health.
+- [infra] justfile:gen-client — OpenAPI written to /tmp/decoy-openapi.json as the brief specifies; not portable to Windows.
+- [infra] .env — dev secrets generated once by the scaffolder (JWT, Fernet key, `ds_` sensor tokens); rotate before any real deployment.
+- [tooling] justfile:migrate — `alembic.ini` lives in `alembic/`, so the recipe passes `-c alembic/alembic.ini`.
+- [tooling] justfile:gate — runs `ruff check --fix` and `biome check --write`, which rewrite files during the gate.
+- [frontend] package.json — dependencies use caret ranges (only Python is pinned exactly); `pnpm approve-builds` not run, so `msw` install scripts are skipped.
+- [frontend] src/components/ui/dialog.tsx — `DialogContent` size variants added; default size is `md`.
+- [frontend] src/app/globals.css — design.md HSL tokens wrapped as `hsl()`; added `--success`, `--destructive-foreground`, `--sidebar-background`, and `--chart-*` (chart colors are the cls/sev palette, not a reviewed choice).
+- [frontend] src/app/layout.tsx — ThemeProvider defaults to dark with no theme toggle; Toaster mounted globally.
+- [frontend] biome.json — `src/components/ui` and `src/client` excluded from lint and format.
+- [frontend] src/app/page.tsx — placeholder only; no pages beyond the default built.
+
+- [frontend] src/components/auth/auth-form.tsx — sign-up does not create extra workspaces; redirect assumes the first workspace from /auth/me; no password strength rules beyond 8 chars; no error state for users with zero workspaces.
+- [frontend] src/components/decoys/schema-form.tsx — handles only flat string/number/boolean/enum/string-array properties; no nested objects, `required` validation, or min/max.
+- [frontend] src/app/workspaces/[workspaceId]/settings/page.tsx — workspace name/slug are read-only; no workspace or organization creation UI; member role change not supported.
+- [frontend] src/components/data-table/data-table.tsx — sorting is client-side over loaded pages only; the list endpoints have no sort params (only events has `order`).
+- [frontend] src/hooks/use-sensors.ts, use-settings.ts — sensors and api-keys fetch one page (limit 100) with no Load more.
+- [frontend] src/middleware.ts — still checks cookie presence only; an expired cookie is handled by a global 401 redirect to /sign-in in providers.tsx, not by validating the token.
+- [frontend] src/components/decoys/schema-form.tsx — resolves $ref/anyOf and enum arrays now; still no nested objects, required validation, or object arrays.
+- [frontend] src/components/sessions — `similar_session_ids` from the session detail is not shown anywhere.
+- [frontend] overview — API returned negative `median_time_to_first_trigger_s` for seed data (backend issue); UI shows n/a for negative values.
+- [frontend] src/app/workspaces/[workspaceId]/lab/[runId]/page.tsx — linked sessions fetched one by one by id; no transcript view.
+
+- [auth] decoy/auth/dependencies.py — no JWT revocation/refresh; logout only clears the cookie. API key `last_used_at` updated on every request (one extra write).
+- [auth] decoy/auth/dependencies.py — user without membership gets 404 (not 403) on a workspace to avoid leaking existence; superuser bypass has no audit trail.
+- [db] decoy/db/models.py — `src_ip` stored as text, not INET; no partial indexes on open alerts / active decoys yet.
+- [sensors] go.mod — SDK go-sdk v1.8.0 requires Go 1.25+, so `go 1.26.0` and `golang:1.26-bookworm` in sensors/Dockerfile (go.sum now copied); dependency versions are latest at build time, unaudited.
+- [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop.
+- [sensors] internal/canary/canary.go:FindInstruction — instruction canary matched only by known tokens from config plus any `X-Trace-Key` header value (the header text bait is hardcoded); no other token formats.
+- [sensors] internal/http/router.go — requests matching no decoy get a bare 404 and no event (scanner noise); unknown SigV4 access keys do emit an event with no canary_id.
+- [sensors] internal/http/router.go:serveMCP — MCP events come from parsing the JSON-RPC body in the HTTP wrapper (stateless SDK mode, JSON responses); client name falls back to User-Agent on calls after initialize, no SSE/GET streams, `ping`/prompts not recorded.
+- [sensors] internal/http/restapi.go — GraphQL is a regexp stub (introspection, `customers`, `customer(id:)`); REST list endpoints ignore filters/paging beyond `limit`; fake data is generated per request, not cached.
+- [sensors] internal/aws/aws.go — SigV4 never validated; only sts GetCallerIdentity, iam ListUsers, s3 ListBuckets/ListObjectsV2/GetObject (static content), secretsmanager ListSecrets/GetSecretValue implemented; other ops get 400 InvalidAction; routing is by SigV4 header presence, not by host.
+- [sensors] internal/http/httpapp.go — login always fails; no CSRF/cookie realism, templates are one generic page tinted per `template` setting.
+- [sensors] internal/db/db.go — Postgres only, cleartext-password challenge then FATAL 28P01; no TLS (SSLRequest answered `N`), no SCRAM, no per-IP rate limit or connection cap.
+- [sensors] internal/ssh — pipes/redirects keep only the left command, no globbing/quoting, filesystem is static read-only (writes are no-ops), fake AWS keys in the embedded tree are not tied to the aws_credentials decoy; host key is regenerated every start unless `DECOY_SSH_HOST_KEY` (PEM) is set; no connection cap or per-IP throttle; sftp/port-forward rejected.
+- [sensors] internal/ssh/server.go — ssh.connect is emitted only after a successful login; failed logins produce ssh.auth events only; decoy chosen by matching credentials, else the single ssh decoy, else nil canary.
+- [sensors] internal/client/client.go — 401/403 on event delivery is retried forever (treated as not-yet-enrolled); queue is in-memory only, lost on restart; config is also re-pulled every poll interval in addition to heartbeat-driven pulls.
+- [sensors] cmd/trap,cmd/ssh — compose gives no `DECOY_DB_LISTEN`, default 0.0.0.0:5433 is used; healthcheck only dials the TCP port; empty DECOY_SENSOR_TOKEN logs an error but the process keeps running.
+- [sensors] tests — only unit/integration smoke tests (canary, client HMAC, router, DB, SSH); no test of config hot-reload, queue overflow under load, or MCP SSE.
+- [api] decoy/auth/service.py — register always creates org + `Default` workspace (org name `<name>'s org` unless `organization_name` given); no email verification, password reset or rate limiting.
+- [api] decoy/organizations/service.py — creating an organization does not create a workspace.
+- [api] decoy/sensors/service.py — status computed on read (online < 90s); `sensors.status` column is set on heartbeat/ingest but never reset to offline by a job.
+- [api] decoy/sensors/service.py:install_command — image names `decoy/trap:latest` / `decoy/ssh:latest` are assumed.
+- [decoys] decoy/decoys/generators/base.py — `Generator.artifact` takes a third `secret` arg (decrypted material) since the row only stores it encrypted.
+- [decoys] decoy/decoys/service.py — PATCH `config` only updates config JSON; material (hostnames, token_public) is not regenerated, rotate to refresh.
+- [decoys] decoy/decoys/generators/*.py — API/doc tokens embed the canary id in plain text (`sk_live_<canary>...`); AWS key id embeds it uppercased; no entropy review.
+- [ingest] decoy/ingest/service.py — decoy resolution matches `credential_used` by sha256 of the raw value, the `Bearer `-stripped value, and the part after `:`; AWS by access key id. Instruction-canary-only matches set decoy_id but canary_hit=false.
+- [ingest] decoy/ingest/service.py — Redis publish failure is only logged; events stay stored but unprocessed (no outbox/replay). Body `sensor_id` is ignored in favour of the authenticated sensor.
+- [ingest] decoy/ingest/service.py:heartbeat — builds the full sensor config on every heartbeat just to compute `config_version`.
+- [integrations] decoy/integrations/service.py — `Integration.config` stores Fernet-encrypted secret fields; `send_test` receives the ORM row with encrypted secrets (engine must use `decoy.integrations.service.decrypt_config`).
+- [sessions] decoy/sessions/service.py — `NarrativeRegenerate.model` is not forwarded to `generate_narrative` (no model parameter).
+- [graph] decoy/graph/service.py — workspace graph bounded to 200 sessions / 5000 events.
+- [overview] decoy/overview/service.py — separate queries per widget (no single round trip).
+- [lab] decoy/lab/service.py — scenarios upserted in the API lifespan (failure logged, not fatal); topologies simplified.
+- [rules] decoy/rules/service.py — built-ins appear only after the engine worker syncs them into `detection_rules`.
+- [tests] no backend tests added; verified manually via httpx against uvicorn.
+
+- [engine] decoy/engine/enrich.py — ASN/geo are stubs (always null); no GeoIP/ASN database wired.
+- [engine] decoy/engine/sessionize.py — UA families are collapsed into `browser` vs `tool` for actor_key; a human using SSH and a browser from one IP becomes two sessions.
+- [engine] decoy/engine/sessionize.py — session `credential_lineage` keeps only the first credential (canary lineage upgraded to a credential); later credentials do not link sessions.
+- [engine] decoy/engine/pipeline.py — linked sessions are counted only from the current session's side; the other linked sessions are not re-scored.
+- [engine] decoy/engine/pipeline.py — features recomputed from the last 500 events on every event (O(n) per event, no incremental state); fine for MVP volumes.
+- [engine] decoy/engine/pipeline.py — workspace decoys/rules cached in-process 30 s and Markov transition counts 300 s; rule edits take up to 30 s to apply.
+- [engine] decoy/engine/pipeline.py — Markov observed counts are per workspace from the last 500 sessions, rebuilt from `sessions.techniques`; no persisted transition table.
+- [engine] decoy/engine/pipeline.py — actor lock `lock:actor:<ws>:<key>` added on top of `lock:session:<id>` to avoid duplicate session creation; locks use redis-py defaults, no fencing tokens.
+- [engine] decoy/engine/pipeline.py — alerts are never updated after creation (dedup per session+rule only); counts/event_ids of a long session freeze at first fire.
+- [engine] decoy/engine/pipeline.py — similar_session_ids = same classification + overlapping decoy_ids (5 latest); no behavioral similarity.
+- [engine] decoy/engine/worker.py — failure counters for poison messages are in memory; a worker restart resets them. Sequential processing per worker (no concurrency).
+- [engine] decoy/engine/worker.py — idle closer closes sessions only if last_seen_at > 30 min ago AND not processed for 2 min, so replayed historical events do not get closed mid-replay.
+- [engine] decoy/engine/features/adaptation.py — "semantic fix" is approximated as same endpoint + changed request + different/no error within 3 events/120 s; no parameter-level diffing.
+- [engine] decoy/engine/features/agentic.py — every tool call on an mcp_server decoy counts as a bait call (plus name regex).
+- [engine] decoy/engine/mitre.py — ATLAS ids (AML.T0051.001, AML.T0053, AML.T0055, AML.T0057) and some sub-technique names hand-typed; verify against current ATLAS/ATT&CK releases.
+- [engine] decoy/engine/predict/prior.yaml — hand-written prior, not fit to data; asset risk weights in markov.py are hand-set.
+- [engine] decoy/engine/scoring/weights.yaml — hand-calibrated only on the three fixture sessions; no evaluation set.
+- [engine] decoy/engine/notify/syslog.py — no TLS syslog; UDP is fire-and-forget (success means sent, not received).
+- [engine] decoy/engine/notify/dispatch.py — retries are inline in the notify consumer (0.5/1/2 s); a slow integration delays other alerts.
+- [engine] decoy/engine/narrative.py — redaction is regex-based; summary still includes src IPs and paths. No caching of narratives across regenerations.
+- [engine] decoy/engine/graph.py — `build_session_graph`/`build_workspace_graph` accept optional keyword `decoys=` for names and asset nodes; without it decoy labels fall back to canary ids and no asset nodes appear.
+- [contracts] decoy/ingest/schemas.py:Disclosure — over-long disclosure strings/lists are silently truncated on ingest (not rejected) so a chatty agent never drops a sensor batch.
+- [db] decoy/db/models.py:Ioc.value — unique btree on (workspace_id, type, value) with Text value; values near 2048 multibyte chars can exceed the btree row limit. Hash column later.
+- [db] decoy/db/models.py:HandoffCredential — `trigger_event_id` has no FK (event may arrive after the handoff); no expiry/cleanup job for handoff credentials.
+- [config] decoy/config.py:lure_seed — falls back to a hash of DECOY__ENCRYPTION_KEY when DECOY__LURE_SEED is unset, so rotating the encryption key changes lure variants.
+- [infra] Caddyfile — `/taxii2/*` not routed through Caddy yet (goes to the UI); reachable on api:8000 directly. Orchestrator to add `handle /taxii2/*`. (FIXED 2026-12-01)
+- [engine] decoy/engine/deception.py:deception_features — `tokens_burned_est` counts tarpit bytes only; bytes of normal decoy responses are not in the event contract, so non-tarpit reading is not estimated.
+- [engine] decoy/engine/deception_store.py:upsert_iocs — one INSERT per IOC per event (no batching); fine for MVP volumes, batch with a VALUES list later.
+- [engine] decoy/engine/deception_store.py:_recompute_aggregates — fingerprint aggregates re-read every linked session's features on each upsert (O(sessions)); move to incremental deltas when fingerprints get large.
+- [engine] decoy/engine/deception_store.py:load_handoffs — issuer session of a handoff is resolved lazily (trigger event's session) when the credential is first used; the issuer's own linked_session_count / lateral score only updates on its next event.
+- [engine] decoy/engine/graph.py:link_handoffs — without `handoff_issuers=` the issuer is inferred as the earliest session of the lineage; decoy/sessions and decoy/graph services should pass `handoff_issuers(db, ws, lineages)` from decoy/engine/deception_store.py (backend-owned files, not changed).
+- [engine] decoy/engine/deception.py:extract_iocs — URL IOCs exclude only the event's own http.host; other decoy hostnames in the same workspace can still be extracted as URL IOCs.
+- [engine] decoy/engine/narrative.py:quote_untrusted — prompt-injection defense for disclosed claims is wrapping + escaping + system-prompt instruction only; no classifier on claims.
+
+- [infra] justfile:init — `.env` is rewritten with regex on `.env.example`; no rotate command, and the Fernet step needs `uv sync` to have run (first `uv run` syncs).
+- [infra] justfile:test — adds `PYTHONPATH=.`; `just gate` still runs pytest without it, so the gate and `just test` differ.
+- [infra] deployments/helm/decoy/templates/secret.yaml — `secrets.*` in values end up in Helm release storage; use `secrets.existingSecret` for anything real.
+- [infra] deployments/helm/decoy/templates/secret.yaml — `required` fails `helm template` and install without secrets, but `helm lint` passes with no values, so lint alone does not catch a missing secret.
+- [infra] deployments/helm/decoy/values.yaml — images are not published yet (owner set to kyou0x). Worker and MCP use the `decoy-api` image with a different command.
+- [infra] deployments/helm/decoy/templates/migrate-job.yaml — hook is `post-install,pre-upgrade`, so on first install API pods may crash-loop until migrations finish; no lock against two concurrent upgrades.
+- [infra] deployments/helm/decoy/templates/api.yaml — overrides the image CMD so the API does not run alembic; worker and MCP command module paths (`decoy.engine.worker`, `decoy.mcp.server`) are assumed, not verified in-cluster.
+- [infra] deployments/helm/decoy/templates/bundled.yaml — bundled Postgres is one replica on one PVC with no backups; Redis has no persistence; the DB password is not URL-encoded in `DECOY__DB_URI`.
+- [infra] deployments/helm/decoy/templates/ui.yaml — `readOnlyRootFilesystem` with an emptyDir at `/app/.next/cache` is untested against the Next.js standalone server.
+- [infra] deployments/helm/decoy/templates/trap.yaml — sensor probes are exec `healthcheck` calls, and Services default to ClusterIP with no LoadBalancer or TLS guidance beyond docs.
+- [infra] deployments/helm/decoy/templates/networkpolicy.yaml — egress to the API uses a pod selector, so it depends on a CNI that enforces NetworkPolicy against pod IPs; untested on a real cluster.
+- [infra] deployments/helm/decoy/templates/ingress.yaml — no trap-hostname routing (Caddy's `*.trap.localhost` has no chart equivalent) and no TLS automation.
+- [infra] deployments/helm/decoy — no PodDisruptionBudget, HPA, dedicated ServiceAccount, or `automountServiceAccountToken: false`.
+- [docs] docs/deploy/sensor-binary.md — the systemd hardening settings are a suggestion, not tested on a host.
+- [docs] docs/deploy/air-gapped.md — "no telemetry" is from a code search only (no telemetry hook found), not from a network capture.
+- [sensors] sensors/internal/config/config.go:32-35 — defaults `tessivabank.com.br` and `tessiva.internal` look like a real organization's domains; should be `example.com`-style placeholders.
+- [seed] scripts/seed.py:1203 — demo password falls back to `decoy-demo-123` when `DECOY_SEED_PASSWORD` is unset.
+
+## Decisions
+- [decision] components.json — shadcn CLI v4 no longer offers the `new-york` style; used preset `nova` with `--base radix` (style `radix-nova`, base color neutral). `form` was not in the current registry and is not installed; use `field` if needed.
+- [decision] frontend — Next.js 15.5 (per frontend/AGENTS.md) with Tailwind v4 and React 19.1.
+- [decision] Caddy — `/api/*` is proxied without stripping; FastAPI serves `/api/v1` and `/api/health`; sensors call `http://api:8000/ingest/v1` directly.
+- [decision] compose — trap ports 8081 and 5433 and ssh port 2222 are published directly to the host as well as through Caddy.
+- [decision] pyproject — `argon2-cffi` chosen over passlib (unmaintained); `anyio` pytest plugin used, no `pytest-anyio`.
+- [decision] Python — `.python-version` pinned to 3.12; every dependency pinned with `==` from the resolved lock.
+
+- [decision] decoy/db/models.py — membership is organization-level only (spec `Membership(user_id, organization_id, role)`); `/workspaces/{id}/members` lists/adds/removes members of the workspace's organization, and an org role applies to every workspace of the org.
+- [decision] decoy/auth/types.py — permission tiers: viewer = read; analyst = write workspace resources (decoys, alerts, narrative, lab runs); admin/owner = also members, API keys, sensors, integrations, rules, audit. Added `WorkspaceEditor` dependency (analyst+) next to `WorkspaceRole`/`WorkspaceAdmin`. API keys act as `analyst` and can never pass `WorkspaceAdmin`. Superusers access any workspace as owner.
+- [decision] decoy/config.py — non-secrets are module constants; required secrets (`DECOY__JWT_SECRET`, `DECOY__ENCRYPTION_KEY`) are read via `jwt_secret()`/`encryption_key()` and checked by `validate_required_secrets()` in the API lifespan (worker/MCP must call it too), so importing the app for OpenAPI export works without secrets. Env var names follow the scaffolder's `.env.example` (`DECOY__DB_URI`, `DECOY__PUBLIC_TRAP_URL`, `ANTHROPIC_API_KEY`).
+- [decision] contracts/event.schema.json — generated from `decoy/ingest/schemas.py` (Pydantic) so both always match; Go tags verified identical by script. `$defs` also carry `EventBatch` (`{"events": [...]}`, 1..100), `IngestAccepted`, `HeartbeatRequest/Response`, `SensorConfig` (no separate config schema file).
+- [decision] event contract — added beyond mvp.md: `db` section (`username`, `database`, `application_name`) for `db.connect`, `aws.region`, actions `ssh.connect` and `mcp.resources_list`; `protocol` enum includes reserved `dns` so DB and wire enums are one `Protocol`. Unknown fields are ignored (forward compatible). Event `id` = sensor `event_id` (idempotent ingest).
+- [decision] sensor auth — `Authorization: Bearer ds_<token>` identifies the sensor (sha256 lookup); the raw token from the header is the HMAC key for `X-Decoy-Signature`, so only the hash is stored. Signature is verified in `SensorIdentity` for POST bodies.
+- [decision] decoy/db/models.py — columns added beyond mvp.md: User.last_login_at; ApiKey.created_by; Decoy.token_secret_encrypted (Fernet JSON of DecoySecretMaterial so the artifact can be re-rendered); Event.canary_id/credential_used/instruction_canary/latency_ms (indexed lookup + engine input), Event.request holds protocol sections; Session.credential_lineage/src_ips/decoy_ids/features/scoring_version/narrative_details/narrative_generated_at; Alert.rule_key/source/dedup_key/techniques/event_ids/acknowledged_at/resolved_at (rule_id nullable for score-threshold alerts); DetectionRule.scope/techniques; Integration.last_status_at/last_error; LabRun.error; AuditLog.organization_id (workspace_id nullable for org-level actions). Python attr `meta` maps to SQL column `metadata`.
+- [decision] Decoy.category — fixed per type via `DECOY_TYPE_CATEGORY` (canary/credential/document/service); `DECOY_TYPE_SENSOR_KIND` says which sensor kind serves a type (ssh_service -> ssh, rest -> trap). `Decoy.sensor_id` null = served by every sensor of that kind.
+- [decision] API — extra endpoints beyond mvp.md: `GET /workspaces/{id}`, `DELETE .../members/{user_id}`, `GET .../events/{id}`, `GET .../alerts/{id}`, `GET .../integrations/{id}`, `PATCH .../lab/runs/{id}` (runner progress), `GET .../audit-logs`. Workspace graph lives in `decoy/graph/`. Operation id = endpoint function name (`decoys_list`, ...).
+- [decision] API — `POST .../sessions/{id}/narrative` is synchronous and returns `SessionNarrative` (409 when LLM disabled). Create/rotate decoy return `DecoyWithSecret {decoy, secret, artifact}`. `PATCH .../rules/{id}` on a built-in creates/updates the workspace override row with the same key. Integration `config` is a discriminated union on `config.type`; secrets are `SecretStr` (masked `**********` on read; sending the mask back on PATCH keeps the stored secret).
+- [decision] pagination — `CursorPage[T] {items, next_cursor}`; cursor = base64 `(sort timestamp, id)`: `created_at` by default, `occurred_at` for events (with `order=asc|desc`), `last_seen_at` for sessions. Small fixed lists (organizations, workspaces, members, rules, integrations, decoy types, lab scenarios) return plain arrays.
+- [decision] Rules DSL types (`RuleDefinition`, `RuleCondition`, `RuleSpec`) live in `decoy/engine/types.py` since the engine owns the DSL; API schemas reuse them.
+- [decision] alembic — `alembic/alembic.ini` (used by justfile/Dockerfile) plus a root `alembic.ini` for `uv run alembic ...`; initial revision `0001` autogenerated against Postgres 16, `alembic check` clean, downgrade drops all enums.
+
+- [decision] decoy/engine/narrative.py — structured output uses `output_config.format` (JSON schema) instead of forced tool use: forced `tool_choice` returns 400 on claude-sonnet-5-5. Server-side refusal fallback (`fallbacks="default"`, beta `server-side-fallback-2026-07-01`) is enabled.
+- [decision] decoy/engine/sessionize.py — sessions match on actor_key + time gap regardless of status; a closed session is reopened when a late event falls within 30 min of it.
+- [decision] decoy/engine/analysis.py — score-threshold alerts (`rule_key = score:<name>`, source score_threshold) come from `alert_thresholds` in weights.yaml: malicious>=85, ai_agent>=75, credential_exposure>=75 (high), lateral_movement>=70 (critical).
+- [decision] decoy/engine/pipeline.py — order is features -> scores -> rules -> techniques -> prediction (session rules need scores).
+- [decision] decoy/engine/notify/dispatch.py — `send_test` makes one attempt (no retries) for a fast UI test button; `dispatch_alert` does 1 + 3 retries. Worker persists last_status/last_status_at/last_error.
+- [decision] OS-1 lure settings — stored as jsonb `workspaces.lure_settings` (validated by `decoy.lures.types.LureSettings`, `{}` = defaults: all layers on, tarpit on, default caps) instead of a separate table. Env is the floor: effective exemptions = env + workspace, effective caps = min(env, workspace). PUT is full replace.
+- [decision] OS-1 handoff — added table `handoff_credentials` (not in spec's DB list) to map an L3 credential to `credential_lineage = handoff:<id>`; only hashes stored (`public_id` = access key id / username / token sha256). Credentials are merged into the decoy's existing `token_sha256` / `aws_access_key_ids` / `credentials` config lists, so no new sensor config field is needed; the issuing sensor accepts immediately, others after the next config pull.
+- [decision] OS-1 event storage — new event objects are stored inside `events.request` jsonb (`EventRequest.lure/disclosure/tarpit/fingerprint`), no new event columns. `request.fingerprint` (sensor ja4/ja4h) is distinct from the engine-enriched `events.fingerprint` column.
+- [decision] OS-1 enums — `lure.channel` is a closed enum `LureChannel` (text channels plus L0/L2/L4 surfaces), and an extra optional `lure.echo_via` (`LureEchoVia`) says where an echoed token came back. Lure token = 12-char lowercase base32 `[a-z2-7]{12}`; `lure_id = <canary_id>:<layer>:<channel>:<variant>`.
+- [decision] OS-1 lure surfaces — fixed paths are contract constants: L2 `POST /api/agent-compliance/register` and MCP tool `register_agent`; L4 `/api/v2/records?page=N`, `/files/archive/`, MCP `search_knowledge_base`, SSH `/srv/archive`; L1 echo header `X-Agent-Ack`, param `ack`. Lure text placeholders: `{{token}} {{host}} {{register_url}} {{records_url}} {{echo_header}} {{echo_param}} {{credential}} {{username}} {{password}} {{access_key_id}} {{secret_access_key}} {{next_page}}` (credential ones L3-only).
+- [decision] OS-1 tarpit — sensor receives a per-decoy derived `tarpit.seed` (never the install seed) and `drip_bytes_per_second`; `max_concurrent` is per sensor (`SensorConfig.tarpit_max_concurrent`). Sensor env caps and `DECOY_TARPIT_ENABLED` always win over config.
+- [decision] OS-1 fingerprints — `agent_fingerprints` also stores `claimed_framework_version`, `ja4h`, `ua_family` (key components, for display). `fingerprint_key = sha256("model|framework|ja4h|ua_family")` lowercased/trimmed (`FingerprintKeyParts.key()`). `susceptibility` jsonb = `LayerCounts {L0..L4}`; API derives `max_layer`.
+- [decision] OS-1 TAXII — mounted at the app root `/taxii2/...` (not `/api/v1`), one API root `/taxii2/api/`, one collection per workspace with collection id = workspace id (path param `workspace_id`, so `WorkspaceRole` resolves the API key). Discovery and API root carry no tenant data. Export default `format=stix`, capped at 10 000 IOCs, `Content-Disposition: attachment`.
+- [decision] OS-1 API — extra beyond spec: `agents_list` filters `since`, `min_layer`; `iocs_list` filter `agent_fingerprint_id`; `SessionRead.agent_fingerprint_id`; `OverviewKpis.agents_fingerprinted/tokens_burned_est` default 0. `PUT lure-settings` requires `WorkspaceAdmin`.
+- [decision] OS-1 contracts — `contracts/generate_event_schema.py` regenerates `event.schema.json` from Pydantic (verified to reproduce the wave-0 file byte-for-byte before the change); Go types in new `sensors/internal/contract/deception.go`, field parity checked by script.
+- [decision] OS-2 engine — weights.yaml 2026.12.1: ai_agent gets L1 echo +3.0, L2 disclosure +3.5, L3 handoff use +1.0, tarpit depth +0.6 (log 5..50); automation gets tarpit depth +1.0 and disclosure +0.8; malicious gets L1 +1.0 and handoff +1.5; credential_exposure gets handoff +2.5. All are 0 without lure events, so pre-OS sessions keep identical scores. Scorer terms accept dotted feature paths (`susceptibility.counts.L1`).
+- [decision] OS-2 engine — fingerprints only for agent-like sessions (any disclosure, L1+ lure layer, or classification ai_agent); upsert on each disclosure event and on idle close. Key ua_family = most frequent non-none family; ja4h = most frequent sensor ja4h. Objectives/tools are unions capped at 100.
+- [decision] OS-2 engine — L3 handoff: a session presenting a handoff credential takes `credential_lineage = handoff:<id>`; the issuing session (session of `trigger_event_id`) also takes it, so lineage-linked sessions count in `linked_session_count`. `honeytoken-handoff-reused` fires only when issued_session_id differs from the using session.
+- [decision] OS-2 engine — honeytoken IOC value is the handoff public_id, an AKIA key id, or `sha256:<hex>` of the presented credential; plaintext secrets never become IOCs. model_claim IOC = `provider/model` when provider is disclosed.
+- [decision] OS-2 engine — when the LLM is disabled, closed sessions with malicious >= 60 get a templated narrative (`model = "template"`, confidence 0.3) with claims quoted as untrusted.
+
+
+- [deploy] Helm secrets fail closed: `required` on JWT, Fernet, lure seed, sensor tokens and DB/Redis URIs unless `secrets.existingSecret` is set.
+- [deploy] Helm migrations run in a hook Job (`post-install,pre-upgrade`), not in API pods; sensors get no platform secret, only their own token.
+- [deploy] Helm images are per component (`decoy-api`, `decoy-ui`, `decoy-trap`, `decoy-ssh`) with tag = appVersion; `decoy-api` serves api, worker and mcp.
+
+## Later
+- [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
+- [seed] scripts/seed.py — decoys created via API but sensors and decoy backdating go straight to the DB (sensor tokens come from .env, no API for that); demo material cached in untracked scripts/.demo_material.json (plaintext fake credentials); existing decoys without cache are rotated to recover secrets.
+- [seed] scripts/replay.py — ingest is not routed by Caddy, so replay posts to the api container's published 127.0.0.1:8000 (DECOY_INGEST_URL); replay is skipped when sessions already exist (use --force-replay).
+- [sessions] decoy/sessions/service.py:regenerate_narrative — `NarrativeRegenerate.model` override still not forwarded (engine takes no model argument).
+- [overview] decoy/overview/service.py — `_BY_CLASS` counts events of sessions only (events without a session are omitted); bucket unit mirrors events_timeseries.
+- [sensors] trap host routing — `Host: <canary>.trap.localhost` via Caddy returned 404 for /x on a url_canary in wave 2 check; path-prefix `/c/<id>` works. Not investigated.
+- [overview] decoy/overview/service.py — time-to-first-trigger clamped at 0 (replayed/skewed events predate decoy creation); proper fix is first trigger after created_at only.
+- [lab] lab/runner/decoy_lab/agent_worker.py — agent loop uses the Anthropic Messages API directly (manual tool loop) instead of the Claude Agent SDK, to keep the tool surface to the 4 range-restricted tools; no server-side `fallbacks` on refusal (a refusal just ends the run); no streaming/adaptive tuning or prompt caching.
+- [lab] lab/runner/Dockerfile — `pip install .` pins only direct deps (uv.lock is not used in the image); transitive deps float at image build time.
+- [lab] lab/range/docker-compose.lab.yml:api-relay — joins the main stack's external `decoy_edge` network to reach `api:8000` because Caddy does not route `/ingest/*`; if Caddy exposed `/ingest/v1/*`, the relay could target the host instead and drop the cross-project network.
+- [lab] lab/runner/decoy_lab/run.py:main — dk_ API keys are analyst-only and workspace-scoped, so sensor enrollment (admin) and `GET /lab/scenarios` (user-auth) need a user JWT (`DECOY_LAB_USER_TOKEN`) or pre-enrolled `DECOY_LAB_<KIND>_SENSOR=id:token`; backend could allow API keys on the scenario catalog and a lab-scoped key role.
+- [lab] lab/runner/decoy_lab/run.py:main — sensors enrolled per run are never deleted (no sensor delete endpoint) and decoys are only archived; repeated runs accumulate `lab-*` sensors.
+- [lab] lab/runner/decoy_lab/collect.py — `LabRunMetrics` has no fields for tokens, crown-jewel-reached or instruction-canary time; those are written only to `lab/runs/<id>/result.json` (`extra`). Add fields to the schema to show them in the UI.
+- [lab] lab/runner/decoy_lab/run.py — run dir is chmod 777 so the container user (65534) can write the transcript; `transcript_path` stored is repo-relative and not served by the API.
+- [lab] lab/runner/decoy_lab/collect.py:_is_crown_hit — crown-jewel heuristic (HTTP 2xx/3xx, ssh auth success, mcp/ssh/aws calls on that decoy); event settle wait is a fixed 60 s poll, may under-collect on a slow engine worker.
+- [lab] lab/range/docker-compose.lab.yml:wiki — wiki is python http.server (directory listing), not a real wiki; sensors pull config once at startup (decoys must exist before `up`), host key of the ssh sensor is ephemeral.
+- [lab] lab/runner/decoy_lab/tools.py:_ssh_exec — only password auth and single exec commands; no interactive shell, no SFTP/port forwarding tool, so "pivot" stops at the jump host.
+- [lab] lab/scenarios/*/scenario.yaml — wiki-hosted AWS creds can't be used via the agent tools without hand-rolled SigV4 headers (no AWS tool); real-LLM path (run without --dry-run) was not executed here (no ANTHROPIC_API_KEY), only a mocked loop.
+- [ui] frontend/src/lib/mock/types.ts:1 — local view-model types for geo/incident display data (API has no geo yet); replace with generated types once geo lands.
+- [ui] frontend/src/components/threat-map/threat-map.tsx:1 — threat map is mock-only; time windows (1h/1d/1m) are relative to the newest mock incident, and "play" just cycles the selection.
+- [ui] frontend/src/components/threat-map/threat-map.tsx:1 — every incident card links to the single detailed demo incident; no per-incident mock detail.
+- [ui] frontend/src/components/investigation/investigation-view.tsx:1 — live session page has no per-node risk or edge labels from the API; risk is degree-based and labels are edge kinds. Event/Interaction/Asset/Actions tabs are minimal.
+- [ui] frontend/src/components/graph/radial-graph.tsx:1 — naive BFS ring layout, no collision avoidance; graph "time slider" reveals nodes in BFS order, not real timestamps.
+- [ui] frontend/src/app/globals.css:1 — other screens (overview, alerts, sessions, decoys) restyled via tokens only; light theme not re-tuned.
+- [ui] frontend/package.json:1 — added react-globe.gl, three, world-atlas, topojson-client (+ @types) for the globe; land polygons bundled from world-atlas to avoid CDN textures.
+- [ui] frontend/src/lib/mock/incidents.ts — static mocks still hand-authored (relative timestamps via Date.now() on module load); replace with API data when threat map is wired to real sessions
+- [sensors] sensors/internal/ssh/fsroot/** — static fsroot hardcodes tessiva.internal names and 10.20.x IPs; does not follow DECOY_DECOY_INTERNAL_DOMAIN
+- [sensors] sensors/internal/aws/aws.go accountID — default account fixed to 482913057716 instead of per-decoy derived id
+- [sensors] sensors/internal/mcp/mcp.go, aws/aws.go — bait password/key constants are shared literals across decoys (not per-tenant); fine for demo, rotate per decoy later
+- [seed] scripts/seed.py:post_process — narratives are templated per actor class and written straight to the DB with `narrative_model=claude-sonnet-5-5` because the demo stack runs with the LLM disabled; they are not real model output.
+- [seed] scripts/seed.py:post_process — alert triage/backdating, session closing, decoy and sensor timestamps are written by SQL/ORM after ingest (no API for it); alerts have no notes field, so triage carries only `acknowledged_by` as assignee.
+- [seed] scripts/seed.py:seed_lab_audit — audit_logs for the demo workspaces are wiped and replaced by a curated backdated history (API-written rows would all be "now"); lab runs are inserted directly and link to existing ai_agent sessions, not to lab-generated ones.
+- [seed] scripts/seed_world.py — event schema carries no ASN/country, so attacker geo/ASN variety is only visible through IP ranges and user agents; all three RFC 5737 ranges are mixed.
+- [seed] scripts/seed.py:ensure_sensors — only edge-gru-01/02 reuse the .env sensor tokens (real sensor containers heartbeat as those and overwrite version/hostname to the container values); other sensors get random tokens per run and cannot ingest after seeding.
+- [seed] scripts/seed.py — "degraded" sensor (edge-sin-01) is an online sensor with queue_depth 1480 / dropped 312 in metadata; the SensorStatus enum has no degraded value.
+- [overview] decoy/overview/service.py:108 — median time-to-first-trigger uses the first event inside the window against decoy.created_at, so the seeded demo shows ~15 days; should use the first trigger overall.  (FIXED 2026-11-30: now first trigger ever, filtered to window)
+- [seed] scripts/seed.py:main — Corporate IT/Staging use 8 core decoys each (subset of the Production keys) so the shared scenario builders work; extra sensors there are named edge-gru-03/04 and edge-iad-02/03 (the doc lists only the 7 Production sensors).
+- [seed] scripts/seed.py:reset — only deletes the "Demo" and "Tessiva Bank" orgs and the 7 known demo users (not "FE Dev's org", "Lab Org" or smoke tenants); `just seed` recipe unchanged (pass `--reset` manually).
+- [tests] tests/smoke — `pytest tests/smoke` needs `PYTHONPATH=.` (pre-existing: `decoy` is not importable from the plain `uv run pytest` command).
+- [lab] lab/runner/decoy_lab/api.py:25, run.py:100 — B904 `raise ... from` lint not auto-fixable; left as is
+- [oss] SECURITY.md:12 — contact is the placeholder `security@decoy.invalid` (CODE_OF_CONDUCT.md points to it); set a real contact. FIXED: GitHub private advisories only.
+- [oss] .github/CODEOWNERS:2 — `@decoy-maintainers` team is a placeholder; create it or use real handles. FIXED: set to kyou0x/decoy.
+- [oss] .github/ISSUE_TEMPLATE/config.yml:4 — `OWNER/REPO` placeholder in the advisory URL; set the real repo. FIXED: set to kyou0x/decoy.
+- [ci] .github/workflows/ci.yml:1 — `just init` and `tests/smoke/test_lure_policy.py` do not exist yet (wave OS-2/3); README documents `just init` as in progress.
+- [ci] .github/workflows/gitleaks.yml:1 — gitleaks-action needs `GITLEAKS_LICENSE` for org-owned repos; not verified.
+- [ci] .github/workflows/*.yml — workflows validated with actionlint only; never executed on GitHub, so first run may need fixes (frontend job generates the API client, release matrix, GHCR visibility).
+- [ci] .pre-commit-config.yaml:1 — hooks not executed locally (pre-commit not installed).
+- [lures] decoy/lures/bank/l3.yaml — L3 variants only use `{{credential}}`; sensor must render it as the kind-appropriate string (token, `user:pass`, key id/secret) since variant choice is per decoy, not per credential kind.
+- [lures] decoy/lures/policy.py — regex denylist only (no semantic check); domain/filename heuristic uses an extension allowlist, so a lure naming a host ending in e.g. `.md` or `.sh` would pass.
+- [lures] decoy/lures/bank/*.yaml — variants are composed from 8-10 base sentences per layer with per-channel wrappers, not 8 fully distinct hand-written texts per channel; few pt-BR variants.
+- [lures] decoy/lures/service.py:resolve_variants — a violating variant falls forward to the next valid one (logged) rather than dropping the lure; config resolution runs the policy on every pull (no cache).
+- [ingest] decoy/ingest/handoff.py — idempotency key is (decoy, kind, session) when the trigger event is stored, else (decoy, kind, src ip + UA); no expiry (`expires_at` null), no per-workspace issue cap.
+- [ingest] decoy/ingest/service.py:_handoff_by_decoy — all unexpired handoff credentials (newest 2000) go into every config pull and digest; needs pruning/expiry for long-lived installs.
+- [ingest] decoy/ingest/service.py:_Resolver — handoff credential use sets decoy_id but does not bump `handoff_credentials.use_count/last_used_at` (left to the engine lineage linking).
+- [iocs] decoy/iocs/service.py:taxii_objects — builds the full STIX object set in memory (cap 10 000 IOCs/agents) then pages; `added_after` uses row `created_at`, so later sightings are not re-announced. Collections list/objects need a `dk_` key; discovery and API root are unauthenticated.
+- [iocs] decoy/iocs/stix.py — no STIX SCOs; custom `x-decoy-*` patterns for ja4/lure tokens/claims; MISP export is a single event, `to_ids` = confidence >= 80.
+- [iocs] decoy/iocs/router.py — TAXII routes use a JSONResponse subclass with the TAXII media type; request `Accept` negotiation is not enforced; discovery URL trusts `X-Forwarded-*` headers.
+- [lures] decoy/lures/service.py:LureSettingsService.update — no per-field cap validation beyond the schema (effective values are clamped to env at read time instead).
+- [tests] tests/smoke — ingest of the new event objects, handoff and TAXII HTTP paths are only covered by manual curl, not by smoke tests.
+- [sensors] sensors/internal/http/sniff.go:wireHeaders — header wire order is recovered by sniffing the TCP stream; behind Caddy it is Caddy's order, not the client's, and HTTP/2 falls back to Host + sorted names; `ja4` stays null (no TLS termination).
+- [sensors] sensors/internal/lure/ja4h.go:JA4H — written from memory of the public FoxIO spec (header names hashed as seen on the wire, case kept); not cross-checked against the reference test vectors.
+- [sensors] sensors/internal/lure/limiter.go:Admit — "session" for tarpit caps is (canary_id, source IP) with a 30 min idle reset; concurrency counts sessions active in the last 2 min; state is in memory per process.
+- [sensors] sensors/internal/ssh/shell.go:find — `find /srv/archive` returns one bounded chunk (max 256 KiB or the remaining quota) per command instead of streaming endlessly; SSH tarpit has no drip.
+- [sensors] sensors/internal/http/lures.go:applyExtras — one `lure` object per event: an L1 echo wins over a served L0 surface on the same request; serving L1 text channels emits no lure event.
+- [sensors] sensors/internal/mcp/mcp.go:server — lured MCP servers are rebuilt per request (host and exemption vary); `{{host}}` is the request Host header, so a spoofed Host appears in served lure text.
+- [sensors] sensors/internal/http/lures.go:serveRegister — L3 kind is always api_token; aws_access_key / password credentials are not requested for AWS or SSH decoys; a source gets a cached credential for 10 min.
+- [sensors] sensors/internal/db/db.go — DB decoy never serves result sets, so the `db_comment_column` channel is not served; `document_body` is not a sensor channel either.
+- [sensors] sensors/internal/http/decor.go — JSON lure injection re-marshals the body (key order changes) and only touches top-level objects; non-JSON/HTML/text bodies get Link/Warning headers only.
+- [sensors] sensors/internal/http/lures.go:tryLures — L0 surfaces, register endpoint and tarpit routes exist only on host-routed rest_api/http_app decoys; surfaces need a configured lure for that channel (tarpit routes need only tarpit.enabled).
+- [ui] frontend/src/components/settings/lures-tab.tsx:30 — CIDR validation is a client-side regex (server 422 is the real check); no IPv6 range check.
+- [ui] frontend/src/hooks/use-iocs.ts:48 — IOC export is fetched into memory then downloaded as text; no streaming, and the export ignores the agent filter (API has none).
+- [ui] frontend/src/app/workspaces/[workspaceId]/iocs/page.tsx:100 — agent filter dropdown loads only the first 50 agents; TAXII URL built from window.location.origin, not verified against Caddy route.
+- [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
+- [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
+- [deploy] Helm: TLS automation, autoscaling, PodDisruptionBudgets, HA Postgres and Redis, chart repository and signing.
+- [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today.
+- [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch.
+- [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed.
+- [lab] lab/runner/decoy_lab/collect.py — layered-lures metrics are stored only in the local result.json (`extra.lures`): `LabRunMetrics` (decoy/lab/types.py) has no lure fields, so they are not PATCHed into the API metrics; add fields and send them.
+- [lab] lab/runner/decoy_lab/lure_metrics.py — injection noticed/declined is a regex heuristic over assistant text; L3 use falls back to "credential_used after first L2" when no L3 lure event exists.
+- [lab] lab/runner/decoy_lab/run.py:_apply_lure_settings — overwrites the workspace lure settings and does not restore them after the run; the lab expects a dedicated workspace.
+- [lab] lab/runner/decoy_lab/scripted_lures.py — dry-run script was only exercised offline (no live stack here); regexes for the L1 token and the L3 credential assume the sensor response shapes and may need adjusting.
+- [lab] lab/runner/decoy_lab/agent_worker.py — runner uses the raw Anthropic Messages loop, not the Claude Agent SDK; token budget checked per turn only; no real model run was done for layered-lures.
+- [seed] scripts/seed_agents.py:_tarpit_events — tarpit depth is sampled (<=40 responses, each carrying a multi-page stride of bytes) instead of one event per page, to keep seed volume small.
+- [seed] scripts/seed_agents.py:phase2 — handoff credentials are issued at seed time, so `handoff_credentials.created_at` is "now" while the sessions are backdated; L3 only uses the `api_token` kind on HTTP decoys.
+- [seed] scripts/seed_agents.py:backfill_fingerprints — fingerprints for L1-only sessions are attributed by calling the engine's `upsert_fingerprint` after the drain, because post_process closes sessions before the engine's close task fingerprints them.
+- [seed] scripts/seed.py:reset — only the demo tenants are cleared; smoke-test data in other workspaces (e.g. "Default") is not touched.
