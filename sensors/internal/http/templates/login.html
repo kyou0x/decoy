@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{.Title}} - Sign in</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;background:#f3f4f6;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+form{background:#fff;padding:2rem;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.15);width:320px}
+h1{font-size:1.25rem;margin:0 0 1rem}
+label{display:block;font-size:.85rem;margin:.75rem 0 .25rem}
+input{width:100%;box-sizing:border-box;padding:.5rem;border:1px solid #ccc;border-radius:4px}
+button{margin-top:1rem;width:100%;padding:.6rem;background:{{.Accent}};color:#fff;border:0;border-radius:4px;cursor:pointer}
+.err{color:#b91c1c;font-size:.85rem;margin-bottom:.5rem}
+small{display:block;margin-top:1rem;color:#6b7280}
+</style></head><body>
+<form method="post" action="/login">
+<h1>{{.Title}}</h1>
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+<label for="username">Username</label><input id="username" name="username" autocomplete="username">
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password">
+<button type="submit">Sign in</button>
+<small>{{.Footer}}</small>
+</form>
+{{if .Note}}<!-- {{.Note}} -->{{end}}
+</body></html>

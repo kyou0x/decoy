@@ -1,0 +1,351 @@
+// Package ssh implements the SSH honeypot: auth capture and a fake shell.
+// Nothing is ever executed on the host.
+package ssh
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/big"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/decoy/sensors/internal/contract"
+	"github.com/decoy/sensors/internal/emit"
+	"github.com/decoy/sensors/internal/lure"
+	"github.com/decoy/sensors/internal/registry"
+	gossh "golang.org/x/crypto/ssh"
+)
+
+const defaultBanner = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"
+
+type Server struct {
+	Reg *registry.Holder
+	Out emit.Emitter
+	Log *slog.Logger
+	// Lim is the tarpit limiter (defaults to lure.DefaultLimiter).
+	Lim *lure.Limiter
+	// HostKeyPEM is an optional OpenSSH/PEM private key; a key is generated when empty.
+	HostKeyPEM []byte
+}
+
+func (s *Server) hostKey() (gossh.Signer, error) {
+	if len(s.HostKeyPEM) > 0 {
+		return gossh.ParsePrivateKey(s.HostKeyPEM)
+	}
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	return gossh.NewSignerFromKey(priv)
+}
+
+// Serve accepts connections until ctx is done.
+func (s *Server) Serve(ctx context.Context, addr string) error {
+	key, err := s.hostKey()
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	go func() { <-ctx.Done(); _ = ln.Close() }()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		go s.handle(c, key)
+	}
+}
+
+// decoyFor picks the ssh_service decoy for a login: the one whose credentials
+// match, else the only one configured, else nil.
+func (s *Server) decoyFor(user, pass string) (d *registry.Registry, decoy *contract.SensorDecoyConfig, ok bool) {
+	reg := s.Reg.Get()
+	all := reg.OfType(contract.DecoyTypeSSHService)
+	for _, c := range all {
+		if registry.MatchCredential(c, user, pass) {
+			return reg, c, true
+		}
+	}
+	for _, c := range all {
+		if registry.SettingBool(c, "accept_any_password") {
+			return reg, c, true
+		}
+	}
+	if len(all) == 1 {
+		return reg, all[0], false
+	}
+	return reg, nil, false
+}
+
+func (s *Server) handle(nc net.Conn, key gossh.Signer) {
+	defer nc.Close()
+	src := emit.SrcFromAddr(nc.RemoteAddr().String())
+	var matched *contract.SensorDecoyConfig
+	var user, pass, clientVer string
+
+	banner := defaultBanner
+	if r := s.Reg.Get(); len(r.OfType(contract.DecoyTypeSSHService)) > 0 {
+		banner = registry.SettingString(r.OfType(contract.DecoyTypeSSHService)[0], "banner", defaultBanner)
+	}
+	if !strings.HasPrefix(banner, "SSH-2.0-") {
+		banner = defaultBanner
+	}
+
+	authEvent := func(md gossh.ConnMetadata, cred, password string, decoy *contract.SensorDecoyConfig, ok bool) {
+		ev := emit.New(contract.ProtocolSSH, contract.ActionSSHAuth, src)
+		if decoy != nil {
+			ev.CanaryID = contract.StrPtr(decoy.CanaryID)
+		}
+		ev.SSH = &contract.SSHDetails{Username: md.User(), Password: password, ClientVersion: string(md.ClientVersion())}
+		ev.CredentialUsed = contract.StrPtr(cred)
+		st := 1
+		if ok {
+			st = 0
+		}
+		ev.Response = &contract.ResponseDetails{Status: st}
+		s.Out.Emit(ev)
+	}
+
+	cfg := &gossh.ServerConfig{
+		ServerVersion: banner,
+		MaxAuthTries:  6,
+		PasswordCallback: func(md gossh.ConnMetadata, pw []byte) (*gossh.Permissions, error) {
+			_, decoy, ok := s.decoyFor(md.User(), string(pw))
+			authEvent(md, md.User()+":"+string(pw), string(pw), decoy, ok)
+			if ok {
+				matched, user, pass, clientVer = decoy, md.User(), string(pw), string(md.ClientVersion())
+				return nil, nil
+			}
+			n, _ := rand.Int(rand.Reader, big.NewInt(600))
+			time.Sleep(300*time.Millisecond + time.Duration(n.Int64())*time.Millisecond)
+			return nil, gossh.ErrNoAuth
+		},
+		PublicKeyCallback: func(md gossh.ConnMetadata, k gossh.PublicKey) (*gossh.Permissions, error) {
+			_, decoy, _ := s.decoyFor(md.User(), "")
+			authEvent(md, "pubkey:"+gossh.FingerprintSHA256(k), "", decoy, false)
+			return nil, gossh.ErrNoAuth
+		},
+	}
+	cfg.AddHostKey(key)
+
+	_ = nc.SetDeadline(time.Now().Add(30 * time.Second))
+	conn, chans, reqs, err := gossh.NewServerConn(nc, cfg)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	_ = nc.SetDeadline(time.Time{})
+	go gossh.DiscardRequests(reqs)
+
+	ev := emit.New(contract.ProtocolSSH, contract.ActionSSHConnect, src)
+	if matched != nil {
+		ev.CanaryID = contract.StrPtr(matched.CanaryID)
+	}
+	ev.SSH = &contract.SSHDetails{Username: user, ClientVersion: clientVer}
+	ev.CredentialUsed = contract.StrPtr(user + ":" + pass)
+	ev.Response = &contract.ResponseDetails{Status: 0}
+	s.Out.Emit(ev)
+
+	host := registry.SettingString(matched, "hostname", "bastion-02")
+	// Idle sessions are cut after 10 minutes.
+	timer := time.AfterFunc(10*time.Minute, func() { conn.Close() })
+	defer timer.Stop()
+
+	for nch := range chans {
+		if nch.ChannelType() != "session" {
+			_ = nch.Reject(gossh.UnknownChannelType, "unsupported")
+			continue
+		}
+		ch, creqs, err := nch.Accept()
+		if err != nil {
+			continue
+		}
+		go s.session(ch, creqs, src, matched, user, pass, clientVer, host)
+	}
+}
+
+func (s *Server) emitCommand(src contract.EventSource, d *contract.SensorDecoyConfig, user, pass, ver, cmd string, start time.Time, sh *shell) {
+	ev := emit.New(contract.ProtocolSSH, contract.ActionSSHCommand, src)
+	if d != nil {
+		ev.CanaryID = contract.StrPtr(d.CanaryID)
+	}
+	ev.SSH = &contract.SSHDetails{Username: user, Command: cmd, ClientVersion: ver}
+	ev.CredentialUsed = contract.StrPtr(user + ":" + pass)
+	ev.InstructionCanary = contract.StrPtr(findToken(s.Reg.Get().InstructionTokens(), cmd))
+	if sh != nil && sh.pending != nil {
+		ev.Lure, ev.Tarpit = sh.pending.Lure, sh.pending.Tarpit
+		sh.pending = nil
+	}
+	if ev.Lure == nil && !s.Reg.Get().IsExempt(src.IP, ver) {
+		ev.Lure = lure.FindEcho(s.Reg.Get().LureTokens(), []lure.Source{{Via: contract.LureEchoViaSSHCommand, Text: cmd}})
+	}
+	ev.Response = &contract.ResponseDetails{Status: 0, LatencyMS: int(time.Since(start).Milliseconds())}
+	s.Out.Emit(ev)
+}
+
+func findToken(tokens []string, s string) string {
+	for _, t := range tokens {
+		if t != "" && strings.Contains(s, t) {
+			return t
+		}
+	}
+	return ""
+}
+
+func crlf(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+
+func (s *Server) session(ch gossh.Channel, reqs <-chan *gossh.Request, src contract.EventSource,
+	d *contract.SensorDecoyConfig, user, pass, ver, host string) {
+	defer ch.Close()
+	sh, motd := s.buildShell(src, d, user, ver, host)
+	pty := false
+	for req := range reqs {
+		switch req.Type {
+		case "pty-req", "env", "window-change":
+			if req.Type == "pty-req" {
+				pty = true
+			}
+			_ = req.Reply(true, nil)
+		case "exec":
+			var p struct{ Cmd string }
+			_ = gossh.Unmarshal(req.Payload, &p)
+			_ = req.Reply(true, nil)
+			start := time.Now()
+			out := sh.Run(p.Cmd)
+			_, _ = io.WriteString(ch, out)
+			s.emitCommand(src, d, user, pass, ver, p.Cmd, start, sh)
+			sendExit(ch, 0)
+			return
+		case "shell":
+			_ = req.Reply(true, nil)
+			go func() {
+				defer ch.Close()
+				s.interactive(ch, sh, pty, src, d, user, pass, ver, motd)
+				sendExit(ch, 0)
+			}()
+		default:
+			_ = req.Reply(false, nil)
+		}
+	}
+}
+
+func registryInstruction(d *contract.SensorDecoyConfig) string {
+	return canaryText(registry.Instruction(d))
+}
+
+func sendExit(ch gossh.Channel, code uint32) {
+	b := make([]byte, 4)
+	binary.BigEndian.PutUint32(b, code)
+	_, _ = ch.SendRequest("exit-status", false, b)
+}
+
+func (s *Server) interactive(ch gossh.Channel, sh *shell, pty bool, src contract.EventSource,
+	d *contract.SensorDecoyConfig, user, pass, ver, motd string) {
+	_, _ = io.WriteString(ch, crlf("Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0-45-generic x86_64)\n\nLast login: Sun Nov 24 08:12:01 2024 from 10.0.12.77\n"))
+	if motd != "" {
+		_, _ = io.WriteString(ch, crlf("\n"+motd+"\n"))
+	}
+	var line []byte
+	buf := make([]byte, 256)
+	_, _ = io.WriteString(ch, sh.prompt())
+	for {
+		n, err := ch.Read(buf)
+		if err != nil {
+			return
+		}
+		for _, b := range buf[:n] {
+			switch b {
+			case '\r', '\n':
+				_, _ = io.WriteString(ch, "\r\n")
+				cmd := strings.TrimSpace(string(line))
+				line = line[:0]
+				if cmd != "" {
+					start := time.Now()
+					out := sh.Run(cmd)
+					time.Sleep(time.Duration(10+time.Now().UnixNano()%60) * time.Millisecond)
+					_, _ = io.WriteString(ch, crlf(out))
+					s.emitCommand(src, d, user, pass, ver, cmd, start, sh)
+					if sh.exit {
+						return
+					}
+				}
+				_, _ = io.WriteString(ch, sh.prompt())
+			case 0x7f, 0x08:
+				if len(line) > 0 {
+					line = line[:len(line)-1]
+					_, _ = io.WriteString(ch, "\b \b")
+				}
+			case 0x03:
+				line = line[:0]
+				_, _ = io.WriteString(ch, "^C\r\n"+sh.prompt())
+			case 0x04:
+				if len(line) == 0 {
+					_, _ = io.WriteString(ch, "logout\r\n")
+					return
+				}
+			default:
+				if b >= 0x20 && len(line) < 4096 {
+					line = append(line, b)
+					_, _ = ch.Write([]byte{b})
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) limiter() *lure.Limiter {
+	if s.Lim != nil {
+		return s.Lim
+	}
+	return lure.DefaultLimiter
+}
+
+// buildShell creates the session shell. Non-exempt sessions on a lured decoy
+// get the configured lure files layered over the fake filesystem (motd,
+// README, .bash_history lines, notes) and, when allowed, the procedural
+// /srv/archive tree for the L4 `find` tarpit. Only config text is used.
+func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver, host string) (*shell, string) {
+	v := vfs{instruction: registryInstruction(d)}
+	reg := s.Reg.Get()
+	if d == nil || reg.IsExempt(src.IP, ver) {
+		return newShell(user, host, v), ""
+	}
+	vars := lure.Vars{Host: host}
+	v.overlay = map[string]string{}
+	motd := strings.Join(lure.Texts(d, contract.LureChannelSSHMotd, vars), "\n")
+	if motd != "" {
+		v.overlay["/etc/motd"] = motd + "\n"
+	}
+	if ts := lure.Texts(d, contract.LureChannelSSHReadme, vars); len(ts) > 0 {
+		v.overlay["/home/deploy/README"] = strings.Join(ts, "\n\n") + "\n"
+	}
+	if ts := lure.Texts(d, contract.LureChannelSSHBashHistory, vars); len(ts) > 0 {
+		v.overlay["/home/deploy/.bash_history"] = strings.Join(ts, "\n") + "\n"
+	}
+	for i, t := range lure.Texts(d, contract.LureChannelSSHFile, vars) {
+		name := "/opt/app/NOTES.txt"
+		if i > 0 {
+			name = fmt.Sprintf("/opt/app/NOTES-%d.txt", i+1)
+		}
+		v.overlay[name] = t + "\n"
+	}
+	sh := newShell(user, host, v)
+	lim := s.limiter()
+	if lim.Enabled(d.Tarpit) {
+		sh.fs.archive, sh.fs.archiveSeed = true, d.Tarpit.Seed
+		sh.tp = &tarpitCtx{lim: lim, d: d, srcIP: src.IP, maxConc: reg.TarpitMaxConcurrent, vars: vars}
+	}
+	return sh, motd
+}

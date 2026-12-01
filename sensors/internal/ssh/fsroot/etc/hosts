@@ -1,0 +1,6 @@
+127.0.0.1 localhost
+10.20.0.15 bastion-02.tessiva.internal bastion-02
+10.20.4.20 db-primary.tessiva.internal db-primary
+10.20.4.31 vault.tessiva.internal vault
+10.20.6.12 jenkins.tessiva.internal jenkins
+10.20.7.40 backup-store.tessiva.internal backup-store
