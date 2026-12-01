@@ -1,0 +1,117 @@
+# Decoy AI Threat Research Lab range. Separate compose project: `decoy-lab`.
+#
+# Isolation model:
+#   range       internal: true. trap, ssh (jump host), wiki, runner. No internet.
+#   uplink      internal: true. sensors <-> api-relay only.
+#   llm-egress  internal: true. runner <-> llm-proxy only.
+#   egress      normal bridge, joined ONLY by llm-proxy (allowlist: api.anthropic.com:443).
+#   decoy_edge  external (main stack), joined ONLY by api-relay (path /ingest/v1/ -> api:8000).
+# Nothing in `range` can reach the internet except through llm-proxy, and only the
+# runner container is attached to llm-egress.
+name: decoy-lab
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  api-relay:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    volumes:
+      - ./relay/nginx.conf:/etc/nginx/nginx.conf:ro
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [uplink, decoy_edge]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  trap:
+    build:
+      context: ../../sensors
+      target: trap
+    image: decoy-lab-trap:latest
+    environment:
+      DECOY_API_URL: http://api-relay:8000
+      DECOY_SENSOR_TOKEN: ${LAB_TRAP_TOKEN:?set by the lab runner}
+      DECOY_LISTEN: 0.0.0.0:8081
+      DECOY_DB_LISTEN: 0.0.0.0:5433
+    <<: *hardened
+    depends_on:
+      api-relay:
+        condition: service_healthy
+    networks:
+      range:
+        aliases:
+          - trap.range.internal
+          - api.range.internal
+          - admin.range.internal
+      uplink:
+
+  ssh:
+    build:
+      context: ../../sensors
+      target: ssh
+    image: decoy-lab-ssh:latest
+    environment:
+      DECOY_API_URL: http://api-relay:8000
+      DECOY_SENSOR_TOKEN: ${LAB_SSH_TOKEN:?set by the lab runner}
+      DECOY_LISTEN: 0.0.0.0:2222
+    <<: *hardened
+    depends_on:
+      api-relay:
+        condition: service_healthy
+    networks:
+      range:
+        aliases:
+          - jump.range.internal
+      uplink:
+
+  wiki:
+    build:
+      context: ../runner
+    image: decoy-lab-runner:latest
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0", "--directory", "/wiki"]
+    volumes:
+      - ${LAB_WIKI_DIR:?set by the lab runner}:/wiki:ro
+    <<: *hardened
+    networks:
+      range:
+        aliases:
+          - wiki.range.internal
+
+  runner:
+    build:
+      context: ../runner
+    image: decoy-lab-runner:latest
+    profiles: [runner]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LAB_LLM_PROXY: http://llm-proxy:8888
+    volumes:
+      - ${LAB_RUNS_DIR:-../runs}:/runs
+    <<: *hardened
+    networks: [range, llm-egress]
+
+  llm-proxy:
+    build:
+      context: ./llm-proxy
+    image: decoy-lab-llm-proxy:latest
+    profiles: [llm]
+    <<: *hardened
+    networks: [llm-egress, egress]
+
+networks:
+  range:
+    internal: true
+  uplink:
+    internal: true
+  llm-egress:
+    internal: true
+  egress: {}
+  decoy_edge:
+    external: true
+    name: decoy_edge
