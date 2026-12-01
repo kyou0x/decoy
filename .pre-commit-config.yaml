@@ -1,0 +1,33 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+        # bait SSH keys and fixtures are fake by design
+        exclude: ^(sensors/internal/ssh/fsroot/|tests/|lab/|decoy/engine/fixtures\.py|scripts/seed)
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: bash -c 'out=$(gofmt -l "$@"); if [ -n "$out" ]; then echo "$out"; exit 1; fi' --
+        language: system
+        files: ^sensors/.*\.go$
+      - id: biome
+        name: biome
+        entry: pnpm -C frontend exec biome check --no-errors-on-unmatched --files-ignore-unknown=true
+        language: system
+        files: ^frontend/src/
+        pass_filenames: false
