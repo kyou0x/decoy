@@ -1,0 +1,15 @@
+key: http-path-enumeration
+name: Web path enumeration
+description: Fifty or more distinct paths requested with a high enumeration ratio (wordlist scanning).
+severity: medium
+techniques: [T1595.003]
+scope: session
+when:
+  all:
+    - field: features.distinct_paths
+      op: gte
+      value: 50
+    - field: features.enumeration_ratio
+      op: gte
+      value: 0.8
+window: null

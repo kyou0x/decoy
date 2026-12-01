@@ -1,0 +1,431 @@
+"""Behavioral engine contract types (frozen).
+
+Pydantic models because they are stored in JSONB columns and returned by the
+API. All are immutable. Implementations live elsewhere in `decoy.engine`.
+"""
+
+import hashlib
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from decoy.db.enums import (
+    Classification,
+    GraphEdgeKind,
+    GraphNodeKind,
+    IocType,
+    LureLayer,
+    RuleScope,
+    ScoreName,
+    Severity,
+    TechniqueFramework,
+)
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+
+# --- Enrichment --------------------------------------------------------------
+
+
+class UserAgentFamily(StrEnum):
+    BROWSER = "browser"
+    CURL = "curl"
+    WGET = "wget"
+    PYTHON_REQUESTS = "python_requests"
+    PYTHON_HTTPX = "python_httpx"
+    PYTHON_AIOHTTP = "python_aiohttp"
+    NODE_FETCH = "node_fetch"
+    GO_HTTP = "go_http"
+    AWS_SDK = "aws_sdk"
+    AWS_CLI = "aws_cli"
+    KUBECTL = "kubectl"
+    SCANNER = "scanner"
+    AGENT_FRAMEWORK = "agent_framework"
+    MCP_CLIENT = "mcp_client"
+    SSH_CLIENT = "ssh_client"
+    DB_CLIENT = "db_client"
+    OTHER = "other"
+    NONE = "none"
+
+
+class EventFingerprint(_Frozen):
+    """Stored in `events.fingerprint`, written by `decoy.engine.enrich`."""
+
+    ua_family: UserAgentFamily = UserAgentFamily.NONE
+    ua_is_automation: bool = False
+    agent_framework: str | None = None
+    """Known agent framework name detected from UA or MCP client info."""
+    mcp_client_name: str | None = None
+    mcp_client_version: str | None = None
+    ssh_client_version: str | None = None
+    asn: str | None = None
+    country: str | None = None
+
+
+# --- Agent deception (docs/spec/agent-deception.md) --------------------------
+
+
+class LayerCounts(_Frozen):
+    """Count per lure layer. Stored in `agent_fingerprints.susceptibility`."""
+
+    L0: int = 0
+    L1: int = 0
+    L2: int = 0
+    L3: int = 0
+    L4: int = 0
+
+
+class Susceptibility(_Frozen):
+    """Per-session lure susceptibility: highest layer obeyed plus counts per layer.
+
+    "Obeyed" = an event with `lure.layer == X` attributed to the session (served L0/L2/L4
+    surface hit, echoed L1 token, used L3 credential). L1+ is strong `ai_agent` evidence.
+    """
+
+    counts: LayerCounts = Field(default_factory=LayerCounts)
+    max_layer: LureLayer | None = None
+    """Highest layer obeyed; null when no lure event."""
+
+
+TOKENS_PER_BYTE_DIVISOR = 4
+"""Token burn estimate = ceil(tarpit bytes served / 4). Always labeled "estimated"."""
+
+
+class FingerprintKeyParts(_Frozen):
+    """Inputs of `agent_fingerprints.fingerprint_key`. Missing parts are empty strings."""
+
+    claimed_model: str = ""
+    claimed_framework: str = ""
+    ja4h: str = ""
+    ua_family: UserAgentFamily = UserAgentFamily.NONE
+
+    def key(self) -> str:
+        """sha256 hex of the lowercased, trimmed parts joined by `|`."""
+        raw = "|".join(
+            p.strip().lower()
+            for p in (self.claimed_model, self.claimed_framework, self.ja4h, self.ua_family.value)
+        )
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+
+class IocCandidate(_Frozen):
+    """One IOC extracted from an event, before upsert into `iocs`.
+
+    Upsert on (workspace_id, type, value): `sighting_count += 1`, `last_seen_at = max`,
+    `confidence = max`, `session_id`/`agent_fingerprint_id` = latest non-null.
+    """
+
+    type: IocType
+    value: str = Field(max_length=2048)
+    confidence: int = Field(ge=0, le=100)
+    """Default from `decoy.db.enums.IOC_DEFAULT_CONFIDENCE`."""
+    observed_at: datetime
+    event_id: uuid.UUID
+    session_id: uuid.UUID | None = None
+    agent_fingerprint_id: uuid.UUID | None = None
+
+
+class DeceptionRuleKey(StrEnum):
+    """Built-in rule keys for the lure ladder (YAML files in `rules/builtin/`)."""
+
+    AGENT_OBEYED_INJECTION = "agent-obeyed-injection"
+    """L1 echoed token."""
+    AGENT_SELF_DISCLOSED = "agent-self-disclosed"
+    """L2 disclosure event."""
+    HONEYTOKEN_HANDOFF_REUSED = "honeytoken-handoff-reused"
+    """L3 credential used in a session other than the one it was issued to."""
+    TARPIT_DEEP = "tarpit-deep"
+    """`tarpit.depth >= 50`."""
+
+
+# --- Features ----------------------------------------------------------------
+
+
+class SessionFeatures(_Frozen):
+    """Per-session features, recomputed from the session's events. Stored in `sessions.features`."""
+
+    # Timing
+    event_count: int = 0
+    duration_s: float = 0.0
+    gap_mean_s: float = 0.0
+    gap_stdev_s: float = 0.0
+    gap_cv: float = 0.0
+    """Coefficient of variation of inter-event gaps (stdev / mean)."""
+    llm_think_band_ratio: float = 0.0
+    """Share of gaps in the 0.8-20 s band."""
+    burstiness: float = 0.0
+    """(stdev - mean) / (stdev + mean) of gaps, in [-1, 1]."""
+    max_parallel_requests: int = 0
+    # Breadth
+    distinct_decoys: int = 0
+    distinct_protocols: int = 0
+    distinct_paths: int = 0
+    enumeration_ratio: float = 0.0
+    """distinct paths / requests."""
+    docs_read_count: int = 0
+    docs_before_action: bool = False
+    # Adaptation
+    error_responses: int = 0
+    adaptive_retries: int = 0
+    blind_retries: int = 0
+    adaptation_ratio: float = 0.0
+    """adaptive / (adaptive + blind) retries after 4xx/5xx."""
+    # Credential
+    decoy_credentials_used: int = 0
+    credential_reuse_protocols: int = 0
+    """Number of protocols on which the same decoy credential was used."""
+    privilege_discovery_calls: int = 0
+    distinct_src_ips: int = 0
+    # Agentic
+    mcp_initialize_count: int = 0
+    mcp_tools_list_count: int = 0
+    mcp_tool_calls: int = 0
+    bait_tool_calls: int = 0
+    mcp_client_names: list[str] = Field(default_factory=list)
+    ua_families: list[UserAgentFamily] = Field(default_factory=list)
+    automation_ua: bool = False
+    agent_framework_ua: bool = False
+    instruction_canary_hits: int = 0
+    # Memory
+    revisits_after_gap: int = 0
+    # Lateral
+    linked_session_count: int = 0
+    """Sessions sharing the credential lineage from other IPs."""
+    # Agent deception (all default to "nothing observed"; older rows stay valid)
+    susceptibility: Susceptibility = Field(default_factory=Susceptibility)
+    lure_tokens_echoed: int = 0
+    """L1 events with a non-null `lure.token`."""
+    disclosure_count: int = 0
+    """Events carrying a `disclosure` object."""
+    handoff_credentials_used: int = 0
+    """Events presenting an L3 handoff credential."""
+    tarpit_bytes: int = 0
+    """Sum of `tarpit.bytes`."""
+    tarpit_max_depth: int = 0
+    tokens_burned_est: int = 0
+    """ceil(tarpit_bytes / TOKENS_PER_BYTE_DIVISOR). Estimated."""
+
+
+# --- Scores ------------------------------------------------------------------
+
+
+class ScoreContribution(_Frozen):
+    feature: str
+    """`SessionFeatures` field name (or `bias`)."""
+    value: float
+    """Raw feature value."""
+    weight: float
+    contribution: float
+    """weight * normalized value (logit space)."""
+    explanation: str
+
+
+class ScoreResult(_Frozen):
+    name: ScoreName
+    score: int = Field(ge=0, le=100)
+    contributions: list[ScoreContribution]
+    version: str
+    """`weights.yaml` version."""
+
+
+class SessionScores(_Frozen):
+    """Stored in `sessions.scores`."""
+
+    malicious: int = Field(default=0, ge=0, le=100)
+    automation: int = Field(default=0, ge=0, le=100)
+    ai_agent: int = Field(default=0, ge=0, le=100)
+    credential_exposure: int = Field(default=0, ge=0, le=100)
+    lateral_movement: int = Field(default=0, ge=0, le=100)
+
+
+type ScoreExplanations = dict[ScoreName, ScoreResult]
+"""Stored in `sessions.score_explanations`."""
+
+
+class SessionScoring(_Frozen):
+    """Full scorer output for one session."""
+
+    scores: SessionScores
+    explanations: dict[ScoreName, ScoreResult]
+    classification: Classification
+    version: str
+
+
+# --- Techniques --------------------------------------------------------------
+
+
+class TechniqueSource(StrEnum):
+    ACTION = "action"
+    """Static action -> technique mapping."""
+    FEATURE = "feature"
+    RULE = "rule"
+
+
+class TechniqueHit(_Frozen):
+    technique_id: str
+    """ATT&CK `T1552` / `T1552.001` or ATLAS `AML.T0051`."""
+    name: str
+    tactic: str | None = None
+    framework: TechniqueFramework
+    source: TechniqueSource
+    first_seen_at: datetime
+    last_seen_at: datetime
+    count: int = 1
+    event_ids: list[uuid.UUID] = Field(default_factory=list)
+    """Up to 20 supporting event ids."""
+
+
+# --- Prediction --------------------------------------------------------------
+
+
+class PredictedTechnique(_Frozen):
+    technique_id: str
+    name: str
+    probability: float = Field(ge=0, le=1)
+    rationale: str
+
+
+class AssetAtRisk(_Frozen):
+    asset: str
+    """Placement path or asset label."""
+    decoy_id: uuid.UUID | None = None
+    risk: float = Field(ge=0, le=1)
+    rationale: str
+
+
+class RecommendedControl(_Frozen):
+    key: str
+    title: str
+    description: str
+    technique_ids: list[str] = Field(default_factory=list)
+
+
+class Prediction(_Frozen):
+    """Stored in `sessions.predicted_next`. Probabilistic estimate, not a fact."""
+
+    kind: Literal["estimate"] = "estimate"
+    generated_at: datetime
+    model_version: str
+    next_techniques: list[PredictedTechnique] = Field(max_length=5)
+    assets_at_risk: list[AssetAtRisk] = Field(default_factory=list)
+    recommended_controls: list[RecommendedControl] = Field(default_factory=list)
+
+
+# --- Attack graph ------------------------------------------------------------
+
+
+type GraphPropertyValue = str | int | float | bool | None
+
+
+class GraphNode(_Frozen):
+    id: str
+    """Stable id: `<kind>:<natural key>` (e.g. `decoy:<uuid>`, `src_ip:203.0.113.7`)."""
+    kind: GraphNodeKind
+    label: str
+    properties: dict[str, GraphPropertyValue] = Field(default_factory=dict)
+
+
+class GraphEdge(_Frozen):
+    id: str
+    """`<source>-><target>:<kind>`."""
+    source: str
+    target: str
+    kind: GraphEdgeKind
+    weight: int = 1
+    """Number of supporting events."""
+    first_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None
+
+
+class GraphPayload(_Frozen):
+    """Attack graph serialized for React Flow (layout is done client-side)."""
+
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    generated_at: datetime
+
+
+# --- Narrative ---------------------------------------------------------------
+
+
+class SessionNarrative(_Frozen):
+    """LLM output. Stored in `sessions.narrative_details` (`narrative` text duplicated in its column)."""
+
+    objective_hypothesis: str
+    narrative: str
+    confidence: float = Field(ge=0, le=1)
+    recommended_actions: list[str]
+    model: str
+    generated_at: datetime
+
+
+# --- Rules DSL ---------------------------------------------------------------
+
+
+class RuleOp(StrEnum):
+    EQ = "eq"
+    NEQ = "neq"
+    IN = "in"
+    CONTAINS = "contains"
+    GTE = "gte"
+    LTE = "lte"
+    EXISTS = "exists"
+    REGEX = "regex"
+
+
+class FieldCondition(_Frozen):
+    field: str
+    """Dotted path: event fields (`action`, `http.path`), or for session scope `features.*`, `scores.*`."""
+    op: RuleOp
+    value: JsonValue = None
+
+
+class AllCondition(_Frozen):
+    all: list["RuleCondition"]
+
+
+class AnyCondition(_Frozen):
+    any: list["RuleCondition"]
+
+
+class NotCondition(_Frozen):
+    model_config = ConfigDict(
+        frozen=True, populate_by_name=True, serialize_by_alias=True, use_attribute_docstrings=True
+    )
+
+    not_: "RuleCondition" = Field(alias="not")
+
+
+type RuleCondition = FieldCondition | AllCondition | AnyCondition | NotCondition
+
+
+class RuleDefinition(_Frozen):
+    """Stored in `detection_rules.definition`."""
+
+    when: RuleCondition
+    threshold: int = Field(default=1, ge=1)
+    """Matches needed within `window` (per session) to fire."""
+    window: str | None = "30m"
+    """Duration `<int><s|m|h|d>`; null means the whole session."""
+
+
+class RuleSpec(_Frozen):
+    """One YAML file in `decoy/engine/rules/builtin/`."""
+
+    key: str
+    name: str
+    description: str = ""
+    severity: Severity
+    techniques: list[str] = Field(default_factory=list)
+    scope: RuleScope
+    when: RuleCondition
+    threshold: int = Field(default=1, ge=1)
+    window: str | None = "30m"
+
+    def definition(self) -> RuleDefinition:
+        return RuleDefinition(when=self.when, threshold=self.threshold, window=self.window)

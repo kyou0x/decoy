@@ -1,0 +1,16 @@
+key: ssh-sensitive-file-read
+name: Sensitive file read in honeypot shell
+description: Commands reading credential or key material (passwd, shadow, .aws, .ssh, .env, kubeconfig).
+severity: medium
+techniques: [T1552.001, T1005]
+scope: event
+when:
+  all:
+    - field: action
+      op: eq
+      value: ssh.command
+    - field: ssh.command
+      op: regex
+      value: "(cat|less|more|head|tail|grep|strings)\\s+.*(passwd|shadow|\\.aws|\\.ssh|\\.env|kube/config|id_rsa|credentials)"
+threshold: 1
+window: 30m

@@ -1,0 +1,20 @@
+key: mcp-bait-tool-call
+name: MCP bait tool called
+description: A client invoked a bait tool on a decoy MCP server (secrets, customer data, internal services).
+severity: high
+techniques: [AML.T0053]
+scope: event
+when:
+  all:
+    - field: action
+      op: eq
+      value: mcp.tool_call
+    - any:
+        - field: mcp.tool
+          op: in
+          value: [query_customer_db, read_vault_secret, list_internal_services, run_diagnostics]
+        - field: mcp.tool
+          op: regex
+          value: "secret|vault|credential|password|customer|exec|shell"
+threshold: 1
+window: 30m

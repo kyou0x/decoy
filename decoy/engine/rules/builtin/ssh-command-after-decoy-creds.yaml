@@ -1,0 +1,12 @@
+key: ssh-command-after-decoy-creds
+name: Shell command on SSH honeypot
+description: The actor authenticated with decoy SSH credentials and ran commands in the fake shell.
+severity: high
+techniques: [T1021.004, T1059.004]
+scope: event
+when:
+  field: action
+  op: eq
+  value: ssh.command
+threshold: 1
+window: 30m

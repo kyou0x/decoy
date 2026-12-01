@@ -1,0 +1,16 @@
+key: cloud-enumeration
+name: Cloud enumeration with decoy keys
+description: Three or more List/Describe/Get cloud API calls within ten minutes using decoy AWS credentials.
+severity: high
+techniques: [T1580, T1526]
+scope: event
+when:
+  all:
+    - field: action
+      op: eq
+      value: aws.api_call
+    - field: aws.operation
+      op: regex
+      value: "^(List|Describe|Get)"
+threshold: 3
+window: 10m

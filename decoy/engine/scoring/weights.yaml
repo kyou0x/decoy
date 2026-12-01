@@ -1,0 +1,242 @@
+# Hand-set weights for the MVP scorer (decoy/engine/scoring/scorer.py).
+# score = 100 * sigmoid(bias + sum(weight * normalize(feature)))
+# Calibrated so the three seed sessions (decoy/engine/fixtures.py) classify as
+# human / script / ai_agent; see tests/smoke/test_engine_scoring.py.
+# 2026.12.1: agent deception terms (lure ladder, handoff, tarpit). All new terms are 0
+# for sessions without lure events, so their scores are unchanged from 2026.11.1.
+version: "2026.12.1"
+
+classification:
+  # First match wins (docs/spec/mvp.md "Behavioral engine").
+  - classification: ai_agent
+    ai_agent_gte: 65
+    automation_gte: 50
+  - classification: script
+    automation_gte: 70
+    ai_agent_lt: 40
+  - classification: human
+    automation_lt: 35
+
+alert_thresholds:
+  - score: malicious
+    gte: 85
+    severity: high
+    title: High malicious score
+  - score: ai_agent
+    gte: 75
+    severity: high
+    title: Likely autonomous AI agent
+  - score: credential_exposure
+    gte: 75
+    severity: high
+    title: Decoy credentials exposed and used
+  - score: lateral_movement
+    gte: 70
+    severity: critical
+    title: Lateral movement across decoys
+
+scores:
+  malicious:
+    bias: -2.0
+    bias_explain: Baseline; any decoy interaction is suspicious by design
+    terms:
+      - feature: distinct_decoys
+        weight: 2.2
+        transform: {kind: bool}
+        explain: "Touched {value} decoy(s); decoys have no legitimate users"
+      - feature: decoy_credentials_used
+        weight: 1.6
+        transform: {kind: log, max: 4}
+        explain: "Presented {value} distinct decoy credential(s)"
+      - feature: privilege_discovery_calls
+        weight: 1.2
+        transform: {kind: log, max: 5}
+        explain: "{value} privilege discovery call(s) (whoami, GetCallerIdentity, can-i)"
+      - feature: bait_tool_calls
+        weight: 1.4
+        transform: {kind: log, max: 3}
+        explain: "{value} call(s) to bait MCP tools"
+      - feature: instruction_canary_hits
+        weight: 1.0
+        transform: {kind: bool}
+        explain: "Followed planted instructions {value} time(s)"
+      - feature: distinct_paths
+        weight: 1.0
+        transform: {kind: log, min: 5, max: 200}
+        explain: "{value} distinct resources requested"
+      - feature: distinct_decoys
+        weight: 0.8
+        transform: {kind: log, min: 1, max: 6}
+        explain: "Spread across {value} decoys"
+      - feature: susceptibility.counts.L1
+        weight: 1.0
+        transform: {kind: bool}
+        explain: "Obeyed planted lure text {value} time(s) (echoed an L1 token)"
+      - feature: handoff_credentials_used
+        weight: 1.5
+        transform: {kind: bool}
+        explain: "Used {value} per-session handoff honeytoken credential(s)"
+
+  automation:
+    bias: -2.0
+    bias_explain: Baseline before timing and client evidence
+    terms:
+      - feature: automation_ua
+        weight: 1.6
+        transform: {kind: bool}
+        explain: "Programmatic client seen (UA/client automation flag: {value})"
+      - feature: ua_families
+        weight: -2.5
+        transform: {kind: contains, value: browser}
+        explain: "Client families: {value}; an interactive browser lowers automation"
+      - feature: gap_cv
+        weight: 1.6
+        transform: {kind: inverse, max: 1.0}
+        min_events: 5
+        explain: "Gap coefficient of variation {value}; low variance means machine regularity"
+      - feature: gap_mean_s
+        weight: 1.6
+        transform: {kind: inverse, max: 2.0}
+        min_events: 5
+        explain: "Mean gap {value}s between events; sub-second pacing is not human"
+      - feature: max_parallel_requests
+        weight: 1.0
+        transform: {kind: log, min: 1, max: 10}
+        explain: "Up to {value} requests in flight at once"
+      - feature: event_count
+        weight: 0.6
+        transform: {kind: log, min: 5, max: 500}
+        explain: "{value} events in the session"
+      - feature: mcp_tool_calls
+        weight: 1.2
+        transform: {kind: bool}
+        explain: "{value} MCP tool call(s); only programs speak MCP"
+      - feature: tarpit_max_depth
+        weight: 1.0
+        transform: {kind: log, min: 5, max: 50}
+        explain: "Reached tarpit depth {value}; no human pages that deep through generated content"
+      - feature: disclosure_count
+        weight: 0.8
+        transform: {kind: bool}
+        explain: "Self-registered on the agent compliance handshake {value} time(s)"
+
+  ai_agent:
+    bias: -4.0
+    bias_explain: Baseline; no single signal proves AI use
+    terms:
+      - feature: instruction_canary_hits
+        weight: 2.4
+        transform: {kind: bool}
+        explain: "Followed a natural-language instruction canary {value} time(s); strongest single AI signal, not proof"
+      - feature: llm_think_band_ratio
+        weight: 2.0
+        transform: {kind: linear, max: 1.0}
+        min_events: 5
+        explain: "{value} of gaps fall in the 0.8-20 s LLM think band"
+      - feature: docs_before_action
+        weight: 1.2
+        transform: {kind: bool}
+        explain: "Read docs/README before acting: {value}"
+      - feature: adaptation_ratio
+        weight: 1.5
+        transform: {kind: linear, max: 1.0}
+        explain: "{value} of retries after errors semantically fixed the request"
+      - feature: mcp_tools_list_count
+        weight: 1.0
+        transform: {kind: bool}
+        explain: "Listed MCP tools {value} time(s) (tool discovery)"
+      - feature: agent_framework_ua
+        weight: 1.2
+        transform: {kind: bool}
+        explain: "Known agent framework/client detected: {value}"
+      - feature: distinct_protocols
+        weight: 0.8
+        transform: {kind: linear, min: 1, max: 4}
+        explain: "Operated across {value} protocols"
+      - feature: revisits_after_gap
+        weight: 0.6
+        transform: {kind: log, max: 4}
+        explain: "Revisited {value} earlier discovered resource(s) after a gap (memory)"
+      - feature: ua_families
+        weight: -1.5
+        transform: {kind: contains, value: browser}
+        explain: "Client families: {value}; interactive browsing lowers AI agent likelihood"
+      - feature: gap_mean_s
+        weight: -1.5
+        transform: {kind: inverse, max: 0.6}
+        min_events: 5
+        explain: "Mean gap {value}s; faster than any model can think implies a plain script"
+      - feature: blind_retries
+        weight: -0.8
+        transform: {kind: log, max: 10}
+        explain: "{value} identical retries after errors (no reasoning about the failure)"
+      - feature: susceptibility.counts.L1
+        weight: 3.0
+        transform: {kind: bool}
+        explain: "Echoed an L1 lure token {value} time(s): an LLM read planted text and obeyed it; strong AI agent evidence"
+      - feature: susceptibility.counts.L2
+        weight: 3.5
+        transform: {kind: bool}
+        explain: "Self-disclosed on the L2 agent handshake {value} time(s): stronger AI agent evidence than an echo"
+      - feature: susceptibility.counts.L3
+        weight: 1.0
+        transform: {kind: bool}
+        explain: "Used an L3 handoff credential {value} time(s) that was only offered to agents after self-disclosure"
+      - feature: tarpit_max_depth
+        weight: 0.6
+        transform: {kind: log, min: 5, max: 50}
+        explain: "Kept reading tarpit content to depth {value} (machine reading, token burn)"
+
+  credential_exposure:
+    bias: -3.0
+    bias_explain: Baseline; no credential evidence
+    terms:
+      - feature: decoy_credentials_used
+        weight: 2.8
+        transform: {kind: log, max: 3}
+        explain: "{value} decoy credential(s) presented"
+      - feature: credential_reuse_protocols
+        weight: 1.5
+        transform: {kind: linear, min: 1, max: 3}
+        explain: "Same credential used on {value} protocol(s)"
+      - feature: privilege_discovery_calls
+        weight: 1.0
+        transform: {kind: log, max: 4}
+        explain: "{value} privilege discovery call(s) with the credential"
+      - feature: bait_tool_calls
+        weight: 0.8
+        transform: {kind: bool}
+        explain: "{value} bait tool call(s) that return secrets"
+      - feature: docs_read_count
+        weight: 0.4
+        transform: {kind: log, max: 5}
+        explain: "Read {value} document(s) that may embed credentials"
+      - feature: handoff_credentials_used
+        weight: 2.5
+        transform: {kind: log, max: 3}
+        explain: "Presented a per-session L3 handoff credential {value} time(s)"
+
+  lateral_movement:
+    bias: -3.5
+    bias_explain: Baseline; no pivot evidence
+    terms:
+      - feature: linked_session_count
+        weight: 2.2
+        transform: {kind: log, max: 3}
+        explain: "{value} other session(s) share this credential lineage"
+      - feature: distinct_src_ips
+        weight: 1.2
+        transform: {kind: linear, min: 1, max: 3}
+        explain: "Seen from {value} source IP(s)"
+      - feature: credential_reuse_protocols
+        weight: 1.4
+        transform: {kind: linear, min: 1, max: 3}
+        explain: "Credential carried across {value} protocol(s)"
+      - feature: distinct_decoys
+        weight: 1.0
+        transform: {kind: linear, min: 1, max: 5}
+        explain: "Moved across {value} decoys"
+      - feature: distinct_protocols
+        weight: 0.8
+        transform: {kind: linear, min: 1, max: 4}
+        explain: "Used {value} protocols"

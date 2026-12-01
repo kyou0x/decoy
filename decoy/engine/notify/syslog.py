@@ -1,0 +1,94 @@
+"""Syslog RFC 5424 over TCP (octet counting) or UDP; message is an OCSF Detection Finding."""
+
+import asyncio
+import socket
+from datetime import datetime
+from typing import Any
+
+import orjson
+
+from decoy.engine.mitre import technique_name
+from decoy.engine.notify.payload import AlertPayload
+from decoy.integrations.types import SyslogConfig, SyslogTransport
+
+TIMEOUT_S = 10.0
+_OCSF_SEVERITY = {"low": 2, "medium": 3, "high": 4, "critical": 5}
+_SYSLOG_SEVERITY = {"low": 5, "medium": 4, "high": 3, "critical": 2}
+
+
+def ocsf_detection_finding(payload: AlertPayload) -> dict[str, Any]:
+    """OCSF 1.3 Detection Finding (class_uid 2004)."""
+    ts = int(datetime.fromisoformat(str(payload["created_at"])).timestamp() * 1000)
+    sev = str(payload["severity"])
+    return {
+        "class_uid": 2004,
+        "class_name": "Detection Finding",
+        "category_uid": 2,
+        "category_name": "Findings",
+        "activity_id": 1,
+        "activity_name": "Create",
+        "type_uid": 200401,
+        "severity_id": _OCSF_SEVERITY.get(sev, 0),
+        "severity": sev.capitalize(),
+        "status_id": 1,
+        "status": "New",
+        "time": ts,
+        "message": payload["title"],
+        "metadata": {
+            "version": "1.3.0",
+            "product": {"name": "Decoy", "vendor_name": "Decoy"},
+            "uid": payload["id"],
+        },
+        "finding_info": {
+            "uid": payload["id"],
+            "title": payload["title"],
+            "desc": payload["summary"],
+            "types": [payload["rule_key"]],
+            "src_url": payload["url"],
+            "created_time": ts,
+            "attacks": [
+                {"technique": {"uid": t, "name": technique_name(t)}} for t in payload["techniques"]
+            ],
+        },
+        "unmapped": {
+            "workspace_id": payload["workspace_id"],
+            "session_id": payload["session_id"],
+            "decoy_id": payload["decoy_id"],
+            "source": payload["source"],
+        },
+    }
+
+
+def format_rfc5424(cfg: SyslogConfig, payload: AlertPayload) -> bytes:
+    pri = cfg.facility * 8 + _SYSLOG_SEVERITY.get(str(payload["severity"]), 5)
+    ts = datetime.fromisoformat(str(payload["created_at"])).isoformat(timespec="milliseconds")
+    host = socket.gethostname() or "-"
+    msg = orjson.dumps(ocsf_detection_finding(payload)).decode()
+    sd = f'[decoy@32473 alert_id="{payload["id"]}" severity="{payload["severity"]}"]'
+    line = f"<{pri}>1 {ts} {host} {cfg.app_name} - DETECTION {sd} ﻿{msg}"
+    return line.encode()
+
+
+async def send(cfg: SyslogConfig, payload: AlertPayload) -> None:
+    data = format_rfc5424(cfg, payload)
+    if cfg.transport == SyslogTransport.TCP:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(cfg.host, cfg.port), TIMEOUT_S
+        )
+        try:
+            writer.write(f"{len(data)} ".encode() + data)
+            await asyncio.wait_for(writer.drain(), TIMEOUT_S)
+        finally:
+            writer.close()
+            await writer.wait_closed()
+        del reader
+        return
+    loop = asyncio.get_running_loop()
+    transport, _ = await asyncio.wait_for(
+        loop.create_datagram_endpoint(asyncio.DatagramProtocol, remote_addr=(cfg.host, cfg.port)),
+        TIMEOUT_S,
+    )
+    try:
+        transport.sendto(data)
+    finally:
+        transport.close()

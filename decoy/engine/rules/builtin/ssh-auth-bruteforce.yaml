@@ -1,0 +1,12 @@
+key: ssh-auth-bruteforce
+name: SSH authentication attempts
+description: Five or more SSH authentication attempts within five minutes.
+severity: low
+techniques: [T1110]
+scope: event
+when:
+  field: action
+  op: eq
+  value: ssh.auth
+threshold: 5
+window: 5m

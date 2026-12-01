@@ -1,0 +1,42 @@
+# Recommended controls keyed by the techniques they mitigate.
+controls:
+  - key: rotate-exposed-credentials
+    title: Rotate and revoke exposed credentials
+    description: Revoke any real credential stored alongside the triggered decoy and rotate secrets in the same location; the decoy proves that location is readable by the actor.
+    technique_ids: [T1078, T1078.004, T1552.001, T1552.007, T1550, AML.T0055]
+  - key: block-source
+    title: Block the source at the edge
+    description: Block the session's source IPs at the WAF or firewall and add them to threat intel watchlists.
+    technique_ids: [T1595, T1595.002, T1595.003, T1190, T1110]
+  - key: restrict-cloud-iam
+    title: Tighten cloud IAM and enable anomaly alerts
+    description: Enforce least privilege, require MFA for console users, and alert on discovery calls (GetCallerIdentity, List*) from unknown principals.
+    technique_ids: [T1087.004, T1069.003, T1580, T1526]
+  - key: protect-secrets-stores
+    title: Lock down secrets stores and buckets
+    description: Restrict Secrets Manager and S3 access with resource policies, VPC endpoints and access logging; review recent reads.
+    technique_ids: [T1555, T1555.006, T1530, T1048]
+  - key: guard-agent-tools
+    title: Gate AI agent tool access
+    description: Require human approval for MCP tools that touch secrets or data stores, scope tool credentials, and log every tool call.
+    technique_ids: [AML.T0053, AML.T0057, T1213, T1059]
+  - key: prompt-injection-hygiene
+    title: Treat retrieved content as untrusted instructions
+    description: Agents in your environment should not follow instructions embedded in documents or API responses; add content provenance checks and instruction filtering.
+    technique_ids: [AML.T0051, AML.T0051.001]
+  - key: segment-internal-services
+    title: Segment internal services
+    description: Limit east-west reachability from the zone where the decoy sits; require mTLS between services.
+    technique_ids: [T1021, T1021.004, T1046, T1210]
+  - key: harden-ssh
+    title: Harden SSH access
+    description: Disable password authentication, use short-lived certificates, and alert on interactive sessions from new hosts.
+    technique_ids: [T1021.004, T1059.004, T1110]
+  - key: kube-rbac
+    title: Review Kubernetes RBAC and secret mounts
+    description: Remove broad secret read permissions, use projected short-lived service account tokens, and audit can-i checks.
+    technique_ids: [T1613, T1552.007]
+  - key: monitor-host-discovery
+    title: Monitor host discovery activity
+    description: Alert on bursts of whoami/id/ls/ps style discovery and sensitive file reads on production hosts.
+    technique_ids: [T1033, T1069, T1083, T1057, T1082, T1005, T1105]

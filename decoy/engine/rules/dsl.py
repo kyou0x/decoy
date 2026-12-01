@@ -1,0 +1,258 @@
+"""Rules DSL evaluation (pure).
+
+Event-scope rules are evaluated against each event's context and fire when
+`threshold` matches fall inside `window`. Session-scope rules are evaluated
+once against `features.*`, `scores.*` and `classification`.
+"""
+
+import re
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import cache
+from typing import Any
+
+from decoy.db.enums import RuleScope
+from decoy.db.models import Event
+from decoy.engine.context import DecoyMap, sort_events
+from decoy.engine.deception import HandoffRef, handoff_event_context
+from decoy.engine.enrich import fingerprint_of
+from decoy.engine.types import (
+    AllCondition,
+    AnyCondition,
+    FieldCondition,
+    NotCondition,
+    RuleCondition,
+    RuleOp,
+    RuleSpec,
+    SessionFeatures,
+    SessionScoring,
+)
+
+_MISSING = object()
+_WINDOW_RE = re.compile(r"^\s*(\d+)\s*([smhd])\s*$")
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+MAX_EVENT_IDS = 20
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveRule:
+    spec: RuleSpec
+    rule_id: uuid.UUID | None = None
+    """`detection_rules.id` of the effective row (override or built-in)."""
+
+
+@dataclass(frozen=True, slots=True)
+class RuleMatch:
+    rule: ActiveRule
+    event_ids: list[uuid.UUID]
+    first_at: datetime
+    last_at: datetime
+    count: int
+    decoy_id: uuid.UUID | None = None
+
+
+def parse_window(window: str | None) -> timedelta | None:
+    if not window:
+        return None
+    m = _WINDOW_RE.match(window)
+    if not m:
+        raise ValueError(f"invalid window {window!r}; expected <int><s|m|h|d>")
+    return timedelta(seconds=int(m.group(1)) * _UNITS[m.group(2)])
+
+
+def resolve(ctx: Mapping[str, Any], path: str) -> Any:
+    cur: Any = ctx
+    for part in path.split("."):
+        if isinstance(cur, Mapping) and part in cur:
+            cur = cur[part]
+        else:
+            return _MISSING
+    return cur
+
+
+@cache
+def _regex(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern, re.IGNORECASE)
+
+
+def _num(v: Any) -> float | None:
+    if isinstance(v, bool):
+        return float(v)
+    if isinstance(v, int | float):
+        return float(v)
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _eval_field(cond: FieldCondition, ctx: Mapping[str, Any]) -> bool:
+    actual = resolve(ctx, cond.field)
+    expected = cond.value
+    match cond.op:
+        case RuleOp.EXISTS:
+            present = actual is not _MISSING and actual not in (None, "", [], {})
+            return present if expected in (None, True) else not present
+        case _ if actual is _MISSING:
+            return cond.op == RuleOp.NEQ
+        case RuleOp.EQ:
+            return actual == expected
+        case RuleOp.NEQ:
+            return actual != expected
+        case RuleOp.IN:
+            return isinstance(expected, list) and actual in expected
+        case RuleOp.CONTAINS:
+            if isinstance(actual, str):
+                return isinstance(expected, str) and expected.lower() in actual.lower()
+            if isinstance(actual, list | tuple | set):
+                return expected in actual
+            if isinstance(actual, Mapping):
+                return expected in actual
+            return False
+        case RuleOp.GTE | RuleOp.LTE:
+            a, b = _num(actual), _num(expected)
+            if a is None or b is None:
+                return False
+            return a >= b if cond.op == RuleOp.GTE else a <= b
+        case RuleOp.REGEX:
+            return actual is not None and bool(_regex(str(expected)).search(str(actual)))
+    return False
+
+
+def evaluate(cond: RuleCondition, ctx: Mapping[str, Any]) -> bool:
+    match cond:
+        case FieldCondition():
+            return _eval_field(cond, ctx)
+        case AllCondition():
+            return all(evaluate(c, ctx) for c in cond.all)
+        case AnyCondition():
+            return any(evaluate(c, ctx) for c in cond.any)
+        case NotCondition():
+            return not evaluate(cond.not_, ctx)
+
+
+def event_context(
+    event: Event,
+    decoys: DecoyMap,
+    features: SessionFeatures | None = None,
+    scoring: SessionScoring | None = None,
+    handoffs: Mapping[str, HandoffRef] | None = None,
+    session_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    """Rule context of one event. Deception sections: `lure`, `disclosure`, `tarpit`,
+    `client_fingerprint` (sensor ja4/ja4h) and `handoff` (`used`, `lineage`, `reused`)."""
+    req = event.request or {}
+    decoy = decoys.get(event.decoy_id) if event.decoy_id else None
+    ctx: dict[str, Any] = {
+        "action": str(event.action),
+        "protocol": str(event.protocol),
+        "src_ip": event.src_ip,
+        "user_agent": event.user_agent,
+        "canary_id": event.canary_id,
+        "canary_hit": bool(event.canary_hit),
+        "instruction_canary_hit": bool(event.instruction_canary_hit),
+        "instruction_canary": event.instruction_canary,
+        "credential_used": event.credential_used,
+        "response_code": event.response_code,
+        "latency_ms": event.latency_ms,
+        "fingerprint": fingerprint_of(event).model_dump(mode="json"),
+        "decoy": {
+            "id": str(decoy.id),
+            "type": decoy.type.value,
+            "category": decoy.category.value,
+            "placement": decoy.placement,
+            "name": decoy.name,
+        }
+        if decoy
+        else {},
+    }
+    for name in ("http", "ssh", "mcp", "aws", "db", "response", "lure", "disclosure", "tarpit"):
+        value = req.get(name)
+        ctx[name] = value if isinstance(value, dict) else {}
+    cfp = req.get("fingerprint")
+    ctx["client_fingerprint"] = cfp if isinstance(cfp, dict) else {}
+    ctx["handoff"] = handoff_event_context(event, handoffs or {}, session_id)
+    ctx.update(_session_part(features, scoring))
+    return ctx
+
+
+def _session_part(
+    features: SessionFeatures | None, scoring: SessionScoring | None
+) -> dict[str, Any]:
+    return {
+        "features": features.model_dump(mode="json") if features else {},
+        "scores": scoring.scores.model_dump(mode="json") if scoring else {},
+        "classification": scoring.classification.value if scoring else None,
+    }
+
+
+def _first_window(
+    times: list[datetime], threshold: int, window: timedelta | None
+) -> tuple[int, int] | None:
+    """Indexes (start, end) of the first window holding `threshold` matches."""
+    if len(times) < threshold:
+        return None
+    if window is None:
+        return 0, len(times) - 1
+    start = 0
+    for end in range(len(times)):
+        while times[end] - times[start] > window:
+            start += 1
+        if end - start + 1 >= threshold:
+            return start, end
+    return None
+
+
+def evaluate_rules(
+    rules: Sequence[ActiveRule],
+    events: Sequence[Event],
+    decoys: DecoyMap,
+    features: SessionFeatures,
+    scoring: SessionScoring,
+    handoffs: Mapping[str, HandoffRef] | None = None,
+    session_id: uuid.UUID | None = None,
+) -> list[RuleMatch]:
+    """All rules that fire for this session (pure; dedup happens at alert creation)."""
+    ordered = sort_events(events)
+    if not ordered:
+        return []
+    contexts: list[dict[str, Any]] | None = None
+    session_ctx = _session_part(features, scoring)
+    matches: list[RuleMatch] = []
+    for rule in rules:
+        spec = rule.spec
+        if spec.scope == RuleScope.SESSION:
+            if evaluate(spec.when, session_ctx):
+                last = ordered[-1]
+                matches.append(
+                    RuleMatch(
+                        rule, [last.id], ordered[0].occurred_at, last.occurred_at, 1, last.decoy_id
+                    )
+                )
+            continue
+        if contexts is None:
+            contexts = [
+                event_context(e, decoys, features, scoring, handoffs, session_id) for e in ordered
+            ]
+        hits = [e for e, c in zip(ordered, contexts, strict=True) if evaluate(spec.when, c)]
+        if not hits:
+            continue
+        span = _first_window(
+            [e.occurred_at for e in hits], spec.threshold, parse_window(spec.window)
+        )
+        if span is None:
+            continue
+        window_hits = hits[span[0] : span[1] + 1]
+        matches.append(
+            RuleMatch(
+                rule,
+                [e.id for e in window_hits][:MAX_EVENT_IDS],
+                window_hits[0].occurred_at,
+                window_hits[-1].occurred_at,
+                len(hits),
+                next((e.decoy_id for e in window_hits if e.decoy_id), None),
+            )
+        )
+    return matches

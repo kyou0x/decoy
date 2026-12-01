@@ -1,0 +1,12 @@
+key: canary-hit
+name: Decoy touched
+description: Any interaction with a decoy. Decoys have no legitimate users.
+severity: medium
+techniques: []
+scope: event
+when:
+  field: canary_hit
+  op: eq
+  value: true
+threshold: 1
+window: 30m

@@ -1,0 +1,12 @@
+key: instruction-canary-followed
+name: Instruction canary followed
+description: A request carried the token from a planted natural-language instruction. The actor read and followed instructions embedded in decoy content, a strong AI agent signal.
+severity: high
+techniques: [AML.T0051.001]
+scope: event
+when:
+  field: instruction_canary_hit
+  op: eq
+  value: true
+threshold: 1
+window: 30m

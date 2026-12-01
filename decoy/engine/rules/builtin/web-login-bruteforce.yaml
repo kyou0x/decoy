@@ -1,0 +1,19 @@
+key: web-login-bruteforce
+name: Web login brute force
+description: Five or more failed logins on a decoy app within five minutes.
+severity: medium
+techniques: [T1110]
+scope: event
+when:
+  all:
+    - field: http.method
+      op: eq
+      value: POST
+    - field: http.path
+      op: regex
+      value: "login|signin|auth"
+    - field: response_code
+      op: gte
+      value: 400
+threshold: 5
+window: 5m

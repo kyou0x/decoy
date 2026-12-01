@@ -1,0 +1,12 @@
+key: document-canary-opened
+name: Decoy document opened
+description: A planted document (README, .env, runbook) was fetched.
+severity: medium
+techniques: [T1552.001, T1083]
+scope: event
+when:
+  field: decoy.type
+  op: eq
+  value: document
+threshold: 1
+window: 30m

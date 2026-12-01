@@ -1,0 +1,16 @@
+key: api-docs-recon
+name: API documentation reconnaissance
+description: The actor read API docs (openapi.json, /docs, swagger) on a decoy API.
+severity: low
+techniques: [T1595.002]
+scope: event
+when:
+  all:
+    - field: http.path
+      op: regex
+      value: "/(openapi|swagger)[^/]*\\.(json|ya?ml)$|/docs/?$|/redoc|/api-docs"
+    - field: response_code
+      op: lte
+      value: 399
+threshold: 1
+window: 30m

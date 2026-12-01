@@ -1,0 +1,12 @@
+key: db-decoy-connect
+name: Decoy database connection
+description: A client connected to the trap database listener with decoy DB credentials.
+severity: high
+techniques: [T1078, T1213]
+scope: event
+when:
+  field: action
+  op: eq
+  value: db.connect
+threshold: 1
+window: 30m

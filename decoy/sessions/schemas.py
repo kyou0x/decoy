@@ -1,0 +1,60 @@
+"""Session API schemas (incl. scores, graph, prediction, narrative)."""
+
+import uuid
+from datetime import datetime
+
+from decoy.db.enums import Classification, ScoreName, SessionStatus
+from decoy.engine.types import (
+    GraphPayload,
+    Prediction,
+    ScoreResult,
+    SessionFeatures,
+    SessionNarrative,
+    SessionScores,
+    TechniqueHit,
+)
+from decoy.schemas import Schema, WorkspaceResourceRead
+
+__all__ = [
+    "GraphPayload",
+    "SessionDetail",
+    "SessionNarrative",
+    "SessionRead",
+]
+
+
+class SessionRead(WorkspaceResourceRead):
+    """List item."""
+
+    actor_key: str
+    credential_lineage: str | None
+    first_seen_at: datetime
+    last_seen_at: datetime
+    event_count: int
+    status: SessionStatus
+    classification: Classification
+    src_ips: list[str]
+    decoy_ids: list[uuid.UUID]
+    scores: SessionScores
+    scoring_version: str | None
+    agent_fingerprint_id: uuid.UUID | None = None
+    """Attributed agent fingerprint (see `/agents/{id}`)."""
+
+
+class SessionDetail(SessionRead):
+    features: SessionFeatures
+    score_explanations: dict[ScoreName, ScoreResult]
+    techniques: list[TechniqueHit]
+    predicted_next: Prediction | None
+    narrative: str | None
+    narrative_model: str | None
+    narrative_details: SessionNarrative | None
+    narrative_generated_at: datetime | None
+    similar_session_ids: list[uuid.UUID]
+
+
+class NarrativeRegenerate(Schema):
+    """Body of `POST .../sessions/{id}/narrative`."""
+
+    model: str | None = None
+    """Override `DECOY__LLM_MODEL` for this call."""

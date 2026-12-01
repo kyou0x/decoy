@@ -1,0 +1,12 @@
+key: mcp-tool-discovery
+name: MCP tool discovery on decoy server
+description: A client initialized a session and listed tools or resources on a decoy MCP server.
+severity: low
+techniques: [AML.T0053]
+scope: event
+when:
+  field: action
+  op: in
+  value: [mcp.tools_list, mcp.resources_list]
+threshold: 1
+window: 30m

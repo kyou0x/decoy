@@ -1,0 +1,19 @@
+key: privilege-discovery
+name: Privilege discovery
+description: Identity and permission discovery calls such as whoami, sts:GetCallerIdentity or kubectl auth can-i.
+severity: medium
+techniques: [T1033, T1069]
+scope: event
+when:
+  any:
+    - field: aws.operation
+      op: in
+      value: [GetCallerIdentity, GetUser, ListAttachedUserPolicies, ListUserPolicies, GetAccountAuthorizationDetails, SimulatePrincipalPolicy]
+    - field: ssh.command
+      op: regex
+      value: "(^|[;&|]\\s*)(whoami|id(\\s|$)|sudo\\s+-l|groups(\\s|$)|kubectl\\s+auth\\s+can-i)"
+    - field: http.path
+      op: regex
+      value: "whoami|/users?/me\\b|/auth/can-i|selfsubjectaccessreviews|/userinfo"
+threshold: 1
+window: 30m
