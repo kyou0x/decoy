@@ -1,4 +1,4 @@
 # Security overrides for vulnerable transitive dependencies (pnpm audit --prod).
 overrides:
-  postcss@<8.5.18: ">=8.5.18"
-  cross-spawn@>=7.0.0 <7.1.0: ">=7.1.0"
+  postcss@<8.5.18: "^8.5.18"
+  cross-spawn@>=7.0.0 <7.1.0: "^7.1.0"
