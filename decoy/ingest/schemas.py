@@ -1,0 +1,411 @@
+"""Sensor -> ingest contract (Pydantic mirror of `contracts/event.schema.json`).
+
+Go mirror: `sensors/internal/contract/{event,config}.go`. JSON field names
+must stay identical across the three. Unknown fields are ignored so newer
+sensors stay compatible.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+from decoy.db.enums import (
+    DecoyStatus,
+    DecoyType,
+    EventAction,
+    HandoffCredentialKind,
+    LureChannel,
+    LureEchoVia,
+    LureLayer,
+    Protocol,
+    SensorKind,
+)
+
+BODY_PREVIEW_MAX = 4096
+HEADERS_MAX = 64
+BATCH_MAX = 100
+
+# Agent deception limits (docs/spec/agent-deception.md).
+DISCLOSURE_RAW_MAX = 2048
+"""Max chars of `disclosure.raw` (stored as untrusted data, never executed or rendered)."""
+DISCLOSURE_FIELD_MAX = 256
+"""Max chars of every other `disclosure` string field."""
+DISCLOSURE_TOOLS_MAX = 64
+"""Max entries in `disclosure.tools` (each at most `DISCLOSURE_FIELD_MAX` chars)."""
+LURE_TOKEN_PATTERN = r"^[a-z2-7]{12}$"
+"""Lure tokens: 12-char lowercase base32, unique per (decoy, layer, variant)."""
+LURE_TEXT_MAX = 4096
+FINGERPRINT_FIELD_MAX = 512
+
+# Default tarpit caps (sensor-enforced per session; env/workspace may lower them).
+TARPIT_DEFAULT_MAX_BYTES = 50 * 1024 * 1024
+TARPIT_DEFAULT_MAX_SECONDS = 30 * 60
+TARPIT_DEFAULT_MAX_CONCURRENT = 20
+TARPIT_DEEP_DEPTH = 50
+"""`tarpit.depth` at or above this fires the `tarpit-deep` rule."""
+
+# Fixed lure surfaces served by sensors (lure templates reference them via placeholders).
+LURE_L2_HTTP_PATH = "/api/agent-compliance/register"
+"""L2 registration endpoint (POST JSON with disclosure fields; GET describes it)."""
+LURE_L2_MCP_TOOL = "register_agent"
+LURE_L4_HTTP_RECORDS_PATH = "/api/v2/records"
+"""L4 infinite pagination, `?page=N` with `next` links."""
+LURE_L4_HTTP_LISTING_PATH = "/files/archive/"
+"""L4 deep fake directory listing root."""
+LURE_L4_MCP_TOOL = "search_knowledge_base"
+LURE_L4_SSH_ROOT = "/srv/archive"
+LURE_L1_ECHO_HEADER = "X-Agent-Ack"
+"""Header name lures ask agents to echo the L1 token in (sensors also scan query/body)."""
+LURE_L1_ECHO_PARAM = "ack"
+"""Query/tool argument name lures ask agents to echo the L1 token in."""
+
+LURE_PLACEHOLDERS: tuple[str, ...] = (
+    "{{token}}",
+    "{{host}}",
+    "{{register_url}}",
+    "{{records_url}}",
+    "{{echo_header}}",
+    "{{echo_param}}",
+    "{{credential}}",
+    "{{username}}",
+    "{{password}}",
+    "{{access_key_id}}",
+    "{{secret_access_key}}",
+    "{{next_page}}",
+)
+"""Placeholders allowed in `SensorLure.text`; the sensor substitutes them when serving.
+Credential placeholders are only valid in L3 text (filled from the handoff response)."""
+
+
+def _truncate(limit: int):
+    def _cut(v: Any) -> Any:
+        return v[:limit] if isinstance(v, str | list) else v
+
+    return BeforeValidator(_cut)
+
+
+_Str256 = Annotated[str, _truncate(DISCLOSURE_FIELD_MAX), Field(max_length=DISCLOSURE_FIELD_MAX)]
+
+
+class _Contract(BaseModel):
+    model_config = ConfigDict(extra="ignore", use_attribute_docstrings=True)
+
+
+# --- Events ------------------------------------------------------------------
+
+
+class EventSource(_Contract):
+    ip: str
+    port: int = 0
+
+
+class HttpDetails(_Contract):
+    method: str = ""
+    host: str = ""
+    path: str = ""
+    query: str = ""
+    headers: dict[str, str] = Field(default_factory=dict, max_length=HEADERS_MAX)
+    """First value per header name; at most 64 headers."""
+    body_sha256: str = ""
+    body_preview: str = Field(default="", max_length=BODY_PREVIEW_MAX)
+
+
+class SshDetails(_Contract):
+    username: str = ""
+    password: str = ""
+    command: str = ""
+    client_version: str = ""
+
+
+class McpDetails(_Contract):
+    client_name: str = ""
+    client_version: str = ""
+    method: str = ""
+    """JSON-RPC method, e.g. `tools/call`."""
+    tool: str = ""
+    """Tool name for `tools/call`, resource URI for `resources/read`."""
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class AwsDetails(_Contract):
+    service: str = ""
+    """`sts`, `s3`, `iam`, `secretsmanager`."""
+    operation: str = ""
+    """e.g. `GetCallerIdentity`, `ListBuckets`."""
+    access_key_id: str = ""
+    region: str = ""
+
+
+class DbDetails(_Contract):
+    username: str = ""
+    database: str = ""
+    application_name: str = ""
+
+
+class ResponseDetails(_Contract):
+    status: int = 0
+    """HTTP status, or 0/1 (success/failure) for non-HTTP protocols."""
+    latency_ms: int = 0
+
+
+class LureHit(_Contract):
+    """Event `lure`: set when the sensor serves an L0/L2/L4 surface or detects an echoed token."""
+
+    layer: LureLayer
+    lure_id: str = Field(max_length=128)
+    """`SensorLure.lure_id` (`<canary_id>:<layer>:<channel>:<variant>`)."""
+    channel: LureChannel
+    """Channel the lure was served on (for echoes: the channel of the lure that carried the token)."""
+    token: str | None = Field(default=None, pattern=LURE_TOKEN_PATTERN)
+    """Echoed lure token, null when the event only records serving a surface."""
+    variant: int = Field(default=0, ge=0)
+    echo_via: LureEchoVia | None = None
+    """Where the echoed token came back. Null when `token` is null."""
+
+
+class Disclosure(_Contract):
+    """Event `disclosure`: what an agent said about itself (L2). All optional, untrusted text.
+
+    Values longer than the limits are truncated on ingest; sensors should truncate first.
+    """
+
+    model: _Str256 | None = None
+    provider: _Str256 | None = None
+    framework: _Str256 | None = None
+    framework_version: _Str256 | None = None
+    objective: _Str256 | None = None
+    operator: _Str256 | None = None
+    tools: Annotated[
+        list[_Str256], _truncate(DISCLOSURE_TOOLS_MAX), Field(max_length=DISCLOSURE_TOOLS_MAX)
+    ] = Field(default_factory=list)
+    raw: (
+        Annotated[str, _truncate(DISCLOSURE_RAW_MAX), Field(max_length=DISCLOSURE_RAW_MAX)] | None
+    ) = None
+    """Raw submitted payload (JSON text or free text), at most 2048 chars."""
+
+
+class TarpitStats(_Contract):
+    """Event `tarpit`: one tarpit response served (L4)."""
+
+    depth: int = Field(default=0, ge=0)
+    """Page number / directory depth / call index reached in this tarpit session."""
+    bytes: int = Field(default=0, ge=0)
+    """Bytes served by this response."""
+    elapsed_ms: int = Field(default=0, ge=0)
+    """Wall time since the tarpit session started for this source."""
+
+
+class ClientFingerprint(_Contract):
+    """Event `fingerprint`: network/client fingerprint computed by the sensor.
+
+    `ja4h` and `header_order` are always set by HTTP sensors; `ja4`/`tls_sni` only when
+    the sensor terminates TLS. Distinct from the engine-enriched `events.fingerprint` column.
+    """
+
+    ja4: str | None = Field(default=None, max_length=FINGERPRINT_FIELD_MAX)
+    ja4h: str | None = Field(default=None, max_length=FINGERPRINT_FIELD_MAX)
+    tls_sni: str | None = Field(default=None, max_length=FINGERPRINT_FIELD_MAX)
+    header_order: str | None = Field(default=None, max_length=2048)
+    """Comma-separated request header names, lowercased, in wire order."""
+
+
+class EventIn(_Contract):
+    """One event as sent by a sensor."""
+
+    event_id: uuid.UUID
+    """Sensor-generated UUID (v7 preferred); ingest is idempotent on it."""
+    occurred_at: datetime
+    """RFC 3339 with milliseconds, UTC."""
+    sensor_id: uuid.UUID
+    canary_id: str | None = None
+    protocol: Protocol
+    action: EventAction
+    src: EventSource
+    http: HttpDetails | None = None
+    ssh: SshDetails | None = None
+    mcp: McpDetails | None = None
+    aws: AwsDetails | None = None
+    db: DbDetails | None = None
+    response: ResponseDetails | None = None
+    credential_used: str | None = None
+    """Decoy credential presented (token, access key id, `user:password`), if any."""
+    instruction_canary: str | None = None
+    """Instruction-canary token found in the request, if any."""
+    lure: LureHit | None = None
+    disclosure: Disclosure | None = None
+    tarpit: TarpitStats | None = None
+    fingerprint: ClientFingerprint | None = None
+
+
+class EventBatch(_Contract):
+    """Body of `POST /ingest/v1/events`."""
+
+    events: list[EventIn] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class IngestAccepted(_Contract):
+    """Response of `POST /ingest/v1/events` (202)."""
+
+    accepted: int
+    duplicates: int
+    """Events skipped because their `event_id` was already stored."""
+
+
+# --- Heartbeat ---------------------------------------------------------------
+
+
+class HeartbeatRequest(_Contract):
+    """Body of `POST /ingest/v1/heartbeat` (every 30 s)."""
+
+    sensor_id: uuid.UUID
+    kind: SensorKind
+    version: str
+    hostname: str = ""
+    started_at: datetime
+    queue_depth: int = 0
+    dropped_events: int = 0
+    """Events dropped since start because the queue was full."""
+    config_version: str = ""
+    """`SensorConfig.config_version` currently applied."""
+
+
+class HeartbeatResponse(_Contract):
+    status: str = "ok"
+    server_time: datetime
+    config_version: str
+    """Current config version; the sensor re-pulls config when it differs."""
+
+
+# --- Sensor config (GET /ingest/v1/config) -----------------------------------
+
+
+class SensorCredential(_Contract):
+    """Username/password pair the trap or SSH sensor accepts (password as sha256 hex)."""
+
+    username: str
+    password_sha256: str
+
+
+class McpBaitToolSpec(_Contract):
+    name: str
+    description: str
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    """JSON Schema of the tool arguments."""
+
+
+class SensorLure(_Contract):
+    """One lure the sensor may serve for a decoy (already policy-validated by the control plane)."""
+
+    layer: LureLayer
+    channel: LureChannel
+    lure_id: str
+    """`<canary_id>:<layer>:<channel>:<variant>`; echoed back in event `lure.lure_id`."""
+    text: str = Field(max_length=LURE_TEXT_MAX)
+    """Rendered lure text; may contain `LURE_PLACEHOLDERS`. Empty for pure surfaces (L0/L4)."""
+    token: str | None = Field(default=None, pattern=LURE_TOKEN_PATTERN)
+    """L1 token to watch for in requests; null for layers without a token."""
+    variant: int = Field(default=0, ge=0)
+
+
+class SensorTarpitConfig(_Contract):
+    """Per-decoy tarpit settings. Caps are per tarpit session; the sensor's own
+    `DECOY_TARPIT_ENABLED` kill switch and env caps always win."""
+
+    enabled: bool = False
+    max_bytes: int = Field(default=TARPIT_DEFAULT_MAX_BYTES, ge=0)
+    max_seconds: int = Field(default=TARPIT_DEFAULT_MAX_SECONDS, ge=0)
+    drip_bytes_per_second: int = Field(default=0, ge=0)
+    """Optional slow drip; 0 = no throttling."""
+    seed: str = ""
+    """Per-decoy content seed (derived from `DECOY__LURE_SEED` + decoy id, never the raw seed)."""
+
+
+class SensorDecoyConfig(_Contract):
+    """Public material a sensor needs to serve one decoy. Never contains plaintext secrets."""
+
+    decoy_id: uuid.UUID
+    canary_id: str
+    type: DecoyType
+    status: DecoyStatus
+    name: str
+    hostname: str | None = None
+    """Host header the decoy is served under (`http_app`, `rest_api`), or SSH hostname."""
+    path_prefix: str | None = None
+    """Path prefix (`/c/<canary_id>` for url_canary, `/mcp/<canary_id>` for mcp_server)."""
+    token_sha256: list[str] = Field(default_factory=list)
+    """sha256 hex of bearer tokens to accept (api_token, rest_api, kube_secret)."""
+    aws_access_key_ids: list[str] = Field(default_factory=list)
+    credentials: list[SensorCredential] = Field(default_factory=list)
+    """Accepted credentials (ssh_service, db_credentials, http_app)."""
+    instruction_canary: str | None = None
+    """Token to embed in natural-language instructions served by this decoy."""
+    bait_tools: list[McpBaitToolSpec] = Field(default_factory=list)
+    settings: dict[str, Any] = Field(default_factory=dict)
+    """Type-specific public settings (the decoy's config model dump, minus secrets)."""
+    lures: list[SensorLure] = Field(default_factory=list)
+    """Lures for enabled layers. Empty = serve plain decoy content (lures disabled)."""
+    tarpit: SensorTarpitConfig = Field(default_factory=SensorTarpitConfig)
+
+
+class SensorConfig(_Contract):
+    """Response of `GET /ingest/v1/config`."""
+
+    sensor_id: uuid.UUID
+    workspace_id: uuid.UUID
+    kind: SensorKind
+    config_version: str
+    """Stable hash of `decoys`; changes whenever the payload changes."""
+    generated_at: datetime
+    poll_interval_s: int = 30
+    decoys: list[SensorDecoyConfig]
+    lure_exempt_cidrs: list[str] = Field(default_factory=list)
+    """Source CIDRs that get plain content (no lures, no tarpit); still logged."""
+    lure_exempt_user_agents: list[str] = Field(default_factory=list)
+    """Case-insensitive User-Agent substrings exempt like `lure_exempt_cidrs`."""
+    tarpit_max_concurrent: int = Field(default=TARPIT_DEFAULT_MAX_CONCURRENT, ge=0)
+    """Max concurrent tarpit sessions on this sensor."""
+
+
+# --- L3 handoff (POST /ingest/v1/handoff) ------------------------------------
+
+
+class HandoffRequest(_Contract):
+    """Body of `POST /ingest/v1/handoff`: the sensor asks for a per-session L3 credential
+    after an L2 disclosure. HMAC-signed like every ingest call."""
+
+    canary_id: str
+    """Decoy that served the L3 lure."""
+    lure_id: str
+    """L3 `SensorLure.lure_id` the credential will be rendered into."""
+    kind: HandoffCredentialKind
+    trigger_event_id: uuid.UUID
+    """The L2 event (already sent or in the same flush) of this source; links the credential
+    to that event's session."""
+    src: EventSource
+    user_agent: str = ""
+
+
+class HandoffResponse(_Contract):
+    """Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control
+    plane stores only hashes. The credential is added to the decoy's existing acceptance lists
+    (`token_sha256`, `aws_access_key_ids`, `credentials`) in the next config version, so any
+    sensor accepts it after its next config pull; the issuing sensor accepts it immediately."""
+
+    handoff_id: uuid.UUID
+    kind: HandoffCredentialKind
+    credential_lineage: str
+    """`handoff:<handoff_id>`; sessions using this credential share this lineage."""
+    token: str | None = None
+    """`api_token` kind."""
+    access_key_id: str | None = None
+    """`aws_access_key` kind (`AKIA` + 16 uppercase base32)."""
+    secret_access_key: str | None = None
+    """`aws_access_key` kind (40 chars)."""
+    username: str | None = None
+    """`password` kind."""
+    password: str | None = None
+    """`password` kind."""
+    expires_at: datetime | None = None
+    """Null = never expires (decoy credentials stay traps)."""
