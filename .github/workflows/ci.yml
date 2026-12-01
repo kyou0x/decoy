@@ -40,7 +40,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: sensors/go.mod
+          go-version: "1.26"
+          check-latest: true
           cache-dependency-path: sensors/go.sum
       - run: go build ./...
       - run: go vet ./...
@@ -72,7 +73,7 @@ jobs:
         working-directory: .
       - run: |
           PYTHONPATH=. uv run python scripts/export_openapi.py /tmp/decoy-openapi.json
-          pnpm run generate-client
+          pnpm -C frontend run generate-client
         working-directory: .
         env:
           DECOY__JWT_SECRET: ci-placeholder-not-a-secret
