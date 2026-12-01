@@ -33,7 +33,9 @@ export function PageBody({
     <div className="size-full overflow-auto">
       <div
         className={
-          wide ? "space-y-6 p-6" : "container max-w-[1000px] space-y-8 py-8"
+          wide
+            ? "space-y-6 p-6"
+            : "mx-auto w-full max-w-[1000px] space-y-8 px-6 py-8"
         }
       >
         {children}
