@@ -1,0 +1,197 @@
+name: decoy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: decoy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-decoy}
+      POSTGRES_DB: decoy
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - decoy-pg:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U decoy -d decoy"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      target: api
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DECOY__DB_URI: postgresql+asyncpg://decoy:${POSTGRES_PASSWORD:-decoy}@postgres:5432/decoy
+      DECOY__REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [edge, data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      target: api
+    command: ["python", "-m", "decoy.engine.worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DECOY__DB_URI: postgresql+asyncpg://decoy:${POSTGRES_PASSWORD:-decoy}@postgres:5432/decoy
+      DECOY__REDIS_URL: redis://redis:6379/0
+      DECOY__LLM_ENABLED: ${DECOY__LLM_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; redis.from_url(os.environ['DECOY__REDIS_URL']).ping()"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  mcp:
+    build:
+      context: .
+      target: api
+    command: ["python", "-m", "decoy.mcp.server"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DECOY__DB_URI: postgresql+asyncpg://decoy:${POSTGRES_PASSWORD:-decoy}@postgres:5432/decoy
+      DECOY__REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  trap:
+    build:
+      context: ./sensors
+      target: trap
+    ports:
+      - "${DECOY_TRAP_HTTP_PORT:-8081}:8081"
+      - "${DECOY_TRAP_DB_PORT:-5433}:5433"
+    environment:
+      DECOY_API_URL: http://api:8000
+      DECOY_SENSOR_TOKEN: ${DECOY_SENSOR_TOKEN_TRAP:-}
+      DECOY_LISTEN: 0.0.0.0:8081
+      DECOY_DECOY_DOMAIN: ${DECOY_DECOY_DOMAIN:-tessivabank.com.br}
+      DECOY_DECOY_INTERNAL_DOMAIN: ${DECOY_DECOY_INTERNAL_DOMAIN:-tessiva.internal}
+      DECOY_TARPIT_ENABLED: ${DECOY_TARPIT_ENABLED:-true}
+      DECOY_TARPIT_MAX_BYTES: ${DECOY_TARPIT_MAX_BYTES:-52428800}
+      DECOY_TARPIT_MAX_SECONDS: ${DECOY_TARPIT_MAX_SECONDS:-1800}
+      DECOY_TARPIT_MAX_CONCURRENT: ${DECOY_TARPIT_MAX_CONCURRENT:-20}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "/trap", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ssh:
+    build:
+      context: ./sensors
+      target: ssh
+    ports:
+      - "${DECOY_SSH_PORT:-2222}:2222"
+    environment:
+      DECOY_API_URL: http://api:8000
+      DECOY_SENSOR_TOKEN: ${DECOY_SENSOR_TOKEN_SSH:-}
+      DECOY_LISTEN: 0.0.0.0:2222
+      DECOY_DECOY_DOMAIN: ${DECOY_DECOY_DOMAIN:-tessivabank.com.br}
+      DECOY_DECOY_INTERNAL_DOMAIN: ${DECOY_DECOY_INTERNAL_DOMAIN:-tessiva.internal}
+      DECOY_TARPIT_ENABLED: ${DECOY_TARPIT_ENABLED:-true}
+      DECOY_TARPIT_MAX_BYTES: ${DECOY_TARPIT_MAX_BYTES:-52428800}
+      DECOY_TARPIT_MAX_SECONDS: ${DECOY_TARPIT_MAX_SECONDS:-1800}
+      DECOY_TARPIT_MAX_CONCURRENT: ${DECOY_TARPIT_MAX_CONCURRENT:-20}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "/ssh", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ui:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: ui
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "${DECOY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      ui:
+        condition: service_healthy
+    networks: [edge]
+
+volumes:
+  decoy-pg:
+
+networks:
+  edge:
+  data:

@@ -1,0 +1,28 @@
+{
+	auto_https off
+}
+
+:80 {
+	# Trap hostnames (<anything>.trap.localhost) go to the trap HTTP listener.
+	@trap host *.trap.localhost
+	handle @trap {
+		reverse_proxy trap:8081
+	}
+
+	# API. FastAPI serves /api/v1/* and /api/health, so the prefix is kept.
+	handle /ingest/* {
+		reverse_proxy api:8000
+	}
+
+	handle /taxii2/* {
+		reverse_proxy api:8000
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy ui:3000
+	}
+}
