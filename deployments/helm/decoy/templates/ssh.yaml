@@ -1,0 +1,5 @@
+{{- if .Values.ssh.enabled }}
+{{- include "decoy.workload" (dict "root" . "component" "ssh" "image" .Values.ssh.imageName "uid" 65532 "replicas" .Values.ssh.replicas "cfg" .Values.ssh "secrets" false "ports" (list (dict "name" "ssh" "containerPort" .Values.ssh.port)) "probe" (dict "exec" (dict "command" (list "/ssh" "healthcheck")) "periodSeconds" 10) "readOnly" true "env" (list (dict "name" "DECOY_API_URL" "value" (include "decoy.apiUrl" .)) (dict "name" "DECOY_LISTEN" "value" (printf "0.0.0.0:%v" .Values.ssh.port)) (dict "name" "DECOY_TARPIT_ENABLED" "value" (.Values.config.tarpitEnabled | toString)) (dict "name" "DECOY_DECOY_DOMAIN" "value" .Values.config.decoyDomain) (dict "name" "DECOY_DECOY_INTERNAL_DOMAIN" "value" .Values.config.decoyInternalDomain) (dict "name" "DECOY_SENSOR_TOKEN" "valueFrom" (dict "secretKeyRef" (dict "name" (include "decoy.secretName" .) "key" "DECOY_SENSOR_TOKEN_SSH"))))) }}
+---
+{{ include "decoy.service" (dict "root" . "component" "ssh" "svc" .Values.ssh.service "ports" (list (dict "name" "ssh" "port" .Values.ssh.port "targetPort" "ssh"))) }}
+{{- end }}

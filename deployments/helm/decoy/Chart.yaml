@@ -1,0 +1,16 @@
+apiVersion: v2
+name: decoy
+description: Decoy adaptive deception platform (control plane, engine, sensors, UI).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/OWNER/decoy
+sources:
+  - https://github.com/OWNER/decoy
+license: Apache-2.0
+annotations:
+  licenses: Apache-2.0
+keywords:
+  - deception
+  - honeytoken
+  - honeypot

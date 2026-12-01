@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "decoy.configName" . }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+data:
+  DECOY__ENV: {{ .Values.config.env | quote }}
+  DECOY__LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  DECOY__APP_URL: {{ .Values.config.appUrl | quote }}
+  DECOY__API_URL: {{ .Values.config.apiUrl | quote }}
+  DECOY__PUBLIC_TRAP_URL: {{ .Values.config.publicTrapUrl | quote }}
+  DECOY__PUBLIC_TRAP_DB_HOST: {{ .Values.config.publicTrapDbHost | quote }}
+  DECOY__PUBLIC_TRAP_DB_PORT: {{ .Values.config.publicTrapDbPort | toString | quote }}
+  DECOY__PUBLIC_SSH_HOST: {{ .Values.config.publicSshHost | quote }}
+  DECOY__PUBLIC_SSH_PORT: {{ .Values.config.publicSshPort | toString | quote }}
+  DECOY__CORS_ORIGINS: {{ .Values.config.corsOrigins | quote }}
+  DECOY__COOKIE_SECURE: {{ .Values.config.cookieSecure | toString | quote }}
+  DECOY__ALLOW_REGISTRATION: {{ .Values.config.allowRegistration | toString | quote }}
+  DECOY__JWT_TTL_SECONDS: {{ .Values.config.jwtTtlSeconds | toString | quote }}
+  DECOY__SESSION_GAP_SECONDS: {{ .Values.config.sessionGapSeconds | toString | quote }}
+  DECOY__SENSOR_OFFLINE_AFTER_SECONDS: {{ .Values.config.sensorOfflineAfterSeconds | toString | quote }}
+  DECOY__SENSOR_POLL_INTERVAL_SECONDS: {{ .Values.config.sensorPollIntervalSeconds | toString | quote }}
+  DECOY__LLM_ENABLED: {{ .Values.config.llmEnabled | toString | quote }}
+  DECOY__LLM_MODEL: {{ .Values.config.llmModel | quote }}
+  DECOY__LLM_FAST_MODEL: {{ .Values.config.llmFastModel | quote }}
+  DECOY_TARPIT_ENABLED: {{ .Values.config.tarpitEnabled | toString | quote }}
+  DECOY_DECOY_DOMAIN: {{ .Values.config.decoyDomain | quote }}
+  DECOY_DECOY_INTERNAL_DOMAIN: {{ .Values.config.decoyInternalDomain | quote }}
+  DECOY__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
+  DECOY__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}

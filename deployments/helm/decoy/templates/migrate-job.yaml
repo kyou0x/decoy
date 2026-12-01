@@ -1,0 +1,61 @@
+{{- /* post-install and pre-upgrade: the Secret/ConfigMap and bundled DB exist by then, and migrations run before new code on upgrade. */}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" . "component" "migrate") }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "decoy.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        runAsUser: 10001
+        runAsGroup: 10001
+      {{- if .Values.postgresql.enabled }}
+      initContainers:
+        - name: wait-for-db
+          image: {{ include "decoy.image" (dict "root" . "name" .Values.api.imageName) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-c", "import socket, time\nwhile True:\n    try:\n        socket.create_connection(('{{ include "decoy.fullname" . }}-postgresql', 5432), 3).close(); break\n    except OSError:\n        time.sleep(2)"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+            readOnlyRootFilesystem: true
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "decoy.image" (dict "root" . "name" .Values.api.imageName) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["alembic", "-c", "alembic/alembic.ini", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "decoy.configName" . }}
+            - secretRef:
+                name: {{ include "decoy.secretName" . }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+            readOnlyRootFilesystem: true
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

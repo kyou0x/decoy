@@ -1,0 +1,6 @@
+{{- if .Values.api.enabled }}
+{{- /* Migrations run in the migrate Job, not here, so replicas do not race on alembic. */}}
+{{- include "decoy.workload" (dict "root" . "component" "api" "image" .Values.api.imageName "uid" 10001 "replicas" .Values.api.replicas "cfg" .Values.api "command" (list "uvicorn" "decoy.api.app:create_app" "--factory" "--host" "0.0.0.0" "--port" (printf "%v" .Values.api.port)) "ports" (list (dict "name" "http" "containerPort" .Values.api.port)) "probe" (dict "httpGet" (dict "path" "/health" "port" "http") "periodSeconds" 10) "readOnly" true) }}
+---
+{{ include "decoy.service" (dict "root" . "component" "api" "svc" .Values.api.service "ports" (list (dict "name" "http" "port" .Values.api.service.port "targetPort" "http"))) }}
+{{- end }}

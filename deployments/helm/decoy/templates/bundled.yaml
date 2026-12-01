@@ -1,0 +1,60 @@
+{{- /* Optional single-replica Postgres and Redis for evaluation. Off by default: use external services. */}}
+{{- if .Values.postgresql.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" . "component" "postgresql") }}-data
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.postgresql.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.postgresql.storageSize }}
+---
+{{ include "decoy.workload" (dict "root" . "component" "postgresql" "fullImage" .Values.postgresql.image "uid" 999 "fsGroup" 999 "cfg" .Values.postgresql "secrets" false "ports" (list (dict "name" "postgres" "containerPort" 5432)) "probe" (dict "exec" (dict "command" (list "pg_isready" "-U" "decoy" "-d" "decoy")) "periodSeconds" 10) "readOnly" true "scratch" (list "/var/run/postgresql") "env" (list (dict "name" "POSTGRES_USER" "value" "decoy") (dict "name" "POSTGRES_DB" "value" "decoy") (dict "name" "PGDATA" "value" "/var/lib/postgresql/data/pgdata") (dict "name" "POSTGRES_PASSWORD" "valueFrom" (dict "secretKeyRef" (dict "name" (include "decoy.secretName" .) "key" "POSTGRES_PASSWORD")))) "extraVolumeMounts" (list (dict "name" "data" "mountPath" "/var/lib/postgresql/data")) "extraVolumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (printf "%s-data" (include "decoy.componentName" (dict "root" . "component" "postgresql")))))) ) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" . "component" "postgresql") }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "decoy.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+---
+{{- end }}
+{{- if .Values.redis.enabled }}
+{{ include "decoy.workload" (dict "root" . "component" "redis" "fullImage" .Values.redis.image "uid" 999 "cfg" .Values.redis "secrets" false "command" (list "redis-server" "--appendonly" "yes" "--dir" "/data") "ports" (list (dict "name" "redis" "containerPort" 6379)) "probe" (dict "exec" (dict "command" (list "redis-cli" "ping")) "periodSeconds" 10) "readOnly" true "scratch" (list "/data")) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" . "component" "redis") }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "decoy.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
+{{- end }}

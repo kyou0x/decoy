@@ -1,0 +1,5 @@
+{{- if .Values.ui.enabled }}
+{{- include "decoy.workload" (dict "root" . "component" "ui" "image" .Values.ui.imageName "uid" 10001 "replicas" .Values.ui.replicas "cfg" .Values.ui "ports" (list (dict "name" "http" "containerPort" .Values.ui.port)) "probe" (dict "httpGet" (dict "path" "/" "port" "http") "periodSeconds" 10) "readOnly" true "scratch" (list "/app/.next/cache")) }}
+---
+{{ include "decoy.service" (dict "root" . "component" "ui" "svc" .Values.ui.service "ports" (list (dict "name" "http" "port" .Values.ui.service.port "targetPort" "http"))) }}
+{{- end }}

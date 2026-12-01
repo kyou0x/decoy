@@ -1,0 +1,3 @@
+{{- if .Values.worker.enabled }}
+{{- include "decoy.workload" (dict "root" . "component" "worker" "image" .Values.worker.imageName "uid" 10001 "replicas" .Values.worker.replicas "cfg" .Values.worker "command" (list "python" "-m" "decoy.engine.worker") "readOnly" true) }}
+{{- end }}

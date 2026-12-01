@@ -1,0 +1,74 @@
+# Standalone sensor binaries
+
+The `trap` (HTTP, API, AWS-like, MCP and Postgres-wire decoys) and `ssh` sensors
+are static Go binaries. Run them on a separate host or network segment and point
+them at a control plane you already run, instead of using the Compose or Helm
+sensor services.
+
+## Build
+
+```bash
+cd sensors
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /opt/decoy/trap ./cmd/trap
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /opt/decoy/ssh  ./cmd/ssh
+```
+
+Go 1.26 or newer is required (see `sensors/go.mod`). The Dockerfile builds the
+same binaries.
+
+## Enroll the sensor
+
+1. In the UI, open Sensors and use the enroll dialog for the workspace, or run
+   `just seed` against a local stack. Copy the `ds_...` token.
+2. Keep the token out of shell history and process listings. Use a root-owned
+   env file, for example `/etc/decoy/trap.env` with mode 600, and load it with
+   systemd `EnvironmentFile=`.
+
+## Environment variables
+
+All sensor settings are environment variables (read in
+`sensors/cmd/*/main.go` and `sensors/internal/contract/deception.go`):
+
+| Variable | Trap | SSH | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `DECOY_API_URL` | yes | yes | `http://api:8000` (trap) / `http://localhost:8000` (ssh) | Control plane base URL. Set it explicitly. |
+| `DECOY_SENSOR_TOKEN` | yes | yes | empty | Enrollment token (`ds_...`). Empty logs an error and the process keeps running. |
+| `DECOY_LISTEN` | yes | yes | `0.0.0.0:8081` (trap) / `0.0.0.0:2222` (ssh) | HTTP listener (trap) or SSH listener |
+| `DECOY_DB_LISTEN` | yes | no | `0.0.0.0:5433` | Postgres-wire decoy listener |
+| `DECOY_SSH_HOST_KEY` | no | yes | unset | PEM host key path. Unset means a new key on each start. Set it so the fingerprint stays stable. |
+| `DECOY_DECOY_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Public domain used in generated bait. Set it to an `example.com`-style name. |
+| `DECOY_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain used in bait URLs. Set it explicitly. |
+| `DECOY_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
+| `DECOY_TARPIT_MAX_BYTES`, `DECOY_TARPIT_MAX_SECONDS`, `DECOY_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
+
+The domain defaults in code are placeholders from the original build. Always
+set `DECOY_DECOY_DOMAIN` and `DECOY_DECOY_INTERNAL_DOMAIN` yourself. Log entry:
+`docs/TODO-HARDENING.md`.
+
+## Run
+
+```bash
+/opt/decoy/trap  # with DECOY_API_URL, DECOY_SENSOR_TOKEN, DECOY_LISTEN etc. in the environment
+/opt/decoy/ssh
+```
+
+A systemd unit should use `DynamicUser=yes`, `NoNewPrivileges=yes`,
+`ProtectSystem=strict`, `CapabilityBoundingSet=` (empty), and
+`AmbientCapabilities=` (empty). Ports below 1024 need a separate reverse
+proxy or a bind capability; prefer mapping 80 to 8081 with a firewall rule.
+
+Health check (exits 0 when the listener answers on loopback):
+
+```bash
+/opt/decoy/trap healthcheck
+/opt/decoy/ssh healthcheck
+```
+
+## Connectivity
+
+- The sensor makes outbound calls only to `DECOY_API_URL`. Allow that one
+  destination and nothing else.
+- Attackers reach the sensor on its listen ports. Put it in a segment with no
+  route to internal systems.
+- The sensor queues events in memory only. A restart loses unsent events
+  (see `docs/TODO-HARDENING.md`).

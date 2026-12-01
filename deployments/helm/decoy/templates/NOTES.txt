@@ -1,0 +1,11 @@
+Decoy {{ .Chart.AppVersion }} is deployed as release {{ .Release.Name }}.
+
+Public entry point: {{ .Values.config.appUrl }}
+{{- if not .Values.ingress.enabled }}
+
+Ingress is disabled. Expose the UI and API, for example:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "decoy.componentName" (dict "root" . "component" "ui") }} 3000:{{ .Values.ui.service.port }}
+{{- end }}
+
+Sensors (trap, ssh) are exposed through their Services. Set service.type to
+LoadBalancer or NodePort for internet-facing traps. See docs/deploy/helm.md.

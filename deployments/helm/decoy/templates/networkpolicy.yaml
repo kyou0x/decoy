@@ -1,0 +1,42 @@
+{{- if .Values.sensorNetworkPolicy.enabled }}
+{{- /* Sensors accept traffic from anywhere on their trap ports and may only reach the API and DNS. */}}
+{{- $apiSelector := dict "app.kubernetes.io/name" (include "decoy.name" .) "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "api" }}
+{{- range $sensor := list (dict "name" "trap" "ports" (list .Values.trap.httpPort .Values.trap.dbPort)) (dict "name" "ssh" "ports" (list .Values.ssh.port)) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" $ "component" $sensor.name) }}-sensor
+  labels:
+    {{- include "decoy.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "decoy.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $sensor.name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        {{- range $sensor.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $apiSelector | nindent 14 }}
+      ports:
+        - port: {{ $.Values.api.port }}
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.sensorNetworkPolicy.dnsNamespace | quote }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+{{- end }}
+{{- end }}

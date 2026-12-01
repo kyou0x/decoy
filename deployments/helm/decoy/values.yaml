@@ -1,0 +1,185 @@
+# Default values for the Decoy chart.
+# Replace OWNER in image.owner with the GitHub owner that publishes the images.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: ghcr.io
+  # GitHub org/user that publishes ghcr.io/<owner>/decoy-*. Override for forks.
+  owner: kyou0x
+  # Empty means Chart.appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Public URLs and runtime settings shared by all components (rendered into a ConfigMap).
+config:
+  env: production
+  logLevel: INFO
+  appUrl: https://decoy.example.com
+  apiUrl: https://decoy.example.com/api
+  publicTrapUrl: https://trap.decoy.example.com
+  publicTrapDbHost: trap.decoy.example.com
+  publicTrapDbPort: 5433
+  publicSshHost: ssh.decoy.example.com
+  publicSshPort: 2222
+  corsOrigins: https://decoy.example.com
+  cookieSecure: true
+  allowRegistration: true
+  jwtTtlSeconds: 604800
+  sessionGapSeconds: 1800
+  sensorOfflineAfterSeconds: 120
+  sensorPollIntervalSeconds: 30
+  llmEnabled: false
+  llmModel: claude-sonnet-5-5
+  llmFastModel: claude-haiku-5-5
+  tarpitEnabled: true
+  decoyDomain: example.com
+  decoyInternalDomain: corp.example.internal
+  lureExemptCidrs: ""
+  lureExemptUserAgents: ""
+
+# Secrets. Either set existingSecret (a Secret you manage, with the keys listed in
+# templates/secret.yaml) or leave it empty and fill these values (dev only: they end
+# up in Helm release storage). `just init` generates the matching values for .env.
+secrets:
+  existingSecret: ""
+  jwtSecret: ""
+  encryptionKey: ""
+  lureSeed: ""
+  sensorTokenTrap: ""
+  sensorTokenSsh: ""
+  anthropicApiKey: ""
+  # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
+  postgresPassword: ""
+
+# External dependencies (default). Used when the bundled subcharts below are disabled.
+externalDatabase:
+  # postgresql+asyncpg://user:password@host:5432/decoy
+  uri: ""
+externalRedis:
+  # redis://host:6379/0
+  url: ""
+
+# Bundled single-replica Postgres and Redis for evaluation only. Off by default.
+postgresql:
+  enabled: false
+  image: postgres:16
+  storageSize: 10Gi
+  storageClassName: ""
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+redis:
+  enabled: false
+  image: redis:7
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+# Control plane API (FastAPI + uvicorn). Runs alembic in the migration Job, not here.
+api:
+  enabled: true
+  imageName: decoy-api
+  replicas: 1
+  port: 8000
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+# Engine worker. Same image as the API, different command. No Service.
+worker:
+  enabled: true
+  imageName: decoy-api
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+# Decoy MCP server for SOC agents. Same image as the API.
+mcp:
+  enabled: true
+  imageName: decoy-api
+  replicas: 1
+  port: 8001
+  service:
+    type: ClusterIP
+    port: 8001
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+ui:
+  enabled: true
+  imageName: decoy-ui
+  replicas: 1
+  port: 3000
+  service:
+    type: ClusterIP
+    port: 3000
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+# HTTP trap sensor (distroless, static Go binary). Exposed to attackers on purpose.
+trap:
+  enabled: true
+  imageName: decoy-trap
+  replicas: 1
+  httpPort: 8081
+  dbPort: 5433
+  service:
+    # LoadBalancer or NodePort is typical; trap traffic must reach the sensor directly.
+    type: ClusterIP
+    annotations: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+# SSH honeypot sensor (distroless, static Go binary). Exposed to attackers on purpose.
+ssh:
+  enabled: true
+  imageName: decoy-ssh
+  replicas: 1
+  port: 2222
+  service:
+    type: ClusterIP
+    annotations: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+# Sensor NetworkPolicy: ingress from anywhere on trap/ssh ports, egress only to the API
+# pods (port 8000) and DNS.
+sensorNetworkPolicy:
+  enabled: true
+  dnsNamespace: kube-system
+
+ingress:
+  enabled: false
+  className: nginx
+  host: decoy.example.com
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: decoy-tls
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

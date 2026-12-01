@@ -1,0 +1,5 @@
+{{- if .Values.mcp.enabled }}
+{{- include "decoy.workload" (dict "root" . "component" "mcp" "image" .Values.mcp.imageName "uid" 10001 "replicas" .Values.mcp.replicas "cfg" .Values.mcp "command" (list "python" "-m" "decoy.mcp.server") "ports" (list (dict "name" "mcp" "containerPort" .Values.mcp.port)) "probe" (dict "tcpSocket" (dict "port" "mcp") "periodSeconds" 10) "readOnly" true) }}
+---
+{{ include "decoy.service" (dict "root" . "component" "mcp" "svc" .Values.mcp.service "ports" (list (dict "name" "mcp" "port" .Values.mcp.service.port "targetPort" "mcp"))) }}
+{{- end }}
