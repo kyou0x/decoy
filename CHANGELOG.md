@@ -21,6 +21,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The trap records HTTP requests that match no decoy as events without a
   canary id, so reconnaissance that never reaches a decoy is visible.
   `DECOY_EMIT_UNMATCHED=false` turns it off for very noisy sensors.
+- Alert notifications (webhook, Splunk HEC, syslog/OCSF, Slack) carry the
+  session classification, scores, agent fingerprint and up to 50 observables
+  (source IPs, user agents, JA4H, honeytokens, URLs) so a SIEM can filter and
+  block without calling back into Decoy. Syslog maps them to OCSF
+  `observables`.
 
 ### Changed
 

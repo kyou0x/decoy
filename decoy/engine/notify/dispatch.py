@@ -10,7 +10,7 @@ from loguru import logger
 from decoy.db.enums import SEVERITY_ORDER, DeliveryStatus, Severity
 from decoy.db.models import Alert, Integration
 from decoy.engine.notify import slack, splunk_hec, syslog, webhook
-from decoy.engine.notify.payload import AlertPayload, alert_payload, test_payload
+from decoy.engine.notify.payload import AlertContext, AlertPayload, alert_payload, test_payload
 from decoy.integrations.service import decrypt_config
 from decoy.integrations.types import (
     IntegrationConfig,
@@ -85,18 +85,20 @@ def should_notify(alert: Alert, integration: Integration) -> bool:
 
 
 async def dispatch_alert_targets(
-    alert: Alert, integrations: list[Integration]
+    alert: Alert, integrations: list[Integration], ctx: AlertContext | None = None
 ) -> list[tuple[Integration, DeliveryResult]]:
     """Deliver to every enabled integration whose `min_severity` the alert meets."""
     targets = [i for i in integrations if should_notify(alert, i)]
-    payload = alert_payload(alert)
+    payload = alert_payload(alert, ctx)
     results = await asyncio.gather(*(_deliver(i, payload, RETRY_DELAYS_S) for i in targets))
     return list(zip(targets, results, strict=True))
 
 
-async def dispatch_alert(alert: Alert, integrations: list[Integration]) -> list[DeliveryResult]:
+async def dispatch_alert(
+    alert: Alert, integrations: list[Integration], ctx: AlertContext | None = None
+) -> list[DeliveryResult]:
     """Results for the integrations that were attempted (filtered by enabled/min_severity).
 
     The worker persists `last_status`; see `dispatch_alert_targets` for the integration pairing.
     """
-    return [r for _, r in await dispatch_alert_targets(alert, integrations)]
+    return [r for _, r in await dispatch_alert_targets(alert, integrations, ctx)]

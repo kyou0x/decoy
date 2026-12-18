@@ -16,9 +16,19 @@ _EMOJI = {
 }
 
 
+def _sources(payload: AlertPayload) -> str:
+    ips = [
+        str(o["value"]).replace("`", "")
+        for o in payload.get("observables") or []
+        if o["type"] in ("ipv4", "ipv6")
+    ]
+    return ", ".join(f"`{ip}`" for ip in ips[:5]) or "unknown"
+
+
 def blocks(payload: AlertPayload) -> dict[str, Any]:
     sev = str(payload["severity"])
     techniques = ", ".join(payload["techniques"][:8]) or "none"
+    actor = payload.get("classification") or "unknown"
     return {
         "text": f"[{sev.upper()}] {payload['title']}",
         "blocks": [
@@ -39,6 +49,7 @@ def blocks(payload: AlertPayload) -> dict[str, Any]:
                     {"type": "mrkdwn", "text": f"{_EMOJI.get(sev, '')} *{sev}*"},
                     {"type": "mrkdwn", "text": f"rule `{payload['rule_key']}`"},
                     {"type": "mrkdwn", "text": f"techniques: {techniques}"},
+                    {"type": "mrkdwn", "text": f"actor: {actor} from {_sources(payload)}"},
                 ],
             },
             {

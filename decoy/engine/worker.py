@@ -29,6 +29,7 @@ from decoy import config
 from decoy.db.engine import dispose_engine, get_async_session_context_manager
 from decoy.db.models import Alert, Integration
 from decoy.engine.notify.dispatch import dispatch_alert_targets
+from decoy.engine.notify.payload import load_alert_context
 from decoy.engine.pipeline import (
     EngineCaches,
     close_idle_sessions,
@@ -167,7 +168,8 @@ async def handle_alert(fields: dict[Any, Any]) -> None:
         )
         if not integrations:
             return
-        results = await dispatch_alert_targets(alert, integrations)
+        ctx = await load_alert_context(db, alert)
+        results = await dispatch_alert_targets(alert, integrations, ctx)
         now = datetime.now(UTC)
         for integration, result in results:
             integration.last_status = result.status

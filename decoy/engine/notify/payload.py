@@ -1,22 +1,75 @@
 """Alert payload shared by all notifiers (no secrets, no raw event bodies)."""
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from decoy import config
 from decoy.db.enums import AlertSource, AlertStatus, Severity
-from decoy.db.models import Alert
+from decoy.db.models import Alert, Ioc, Session
 
 type AlertPayload = dict[str, Any]
+
+MAX_OBSERVABLES = 50
+MAX_OBSERVABLE_LEN = 512
+
+
+@dataclass(frozen=True, slots=True)
+class AlertContext:
+    """Session facts a SIEM needs to filter and correlate an alert without calling back."""
+
+    classification: str | None = None
+    scores: dict[str, Any] = field(default_factory=dict)
+    agent_fingerprint_id: str | None = None
+    observables: list[dict[str, Any]] = field(default_factory=list)
+    """`{type, value, confidence}` from the session's IOCs, highest confidence first."""
+
+
+async def load_alert_context(db: AsyncSession, alert: Alert) -> AlertContext:
+    if alert.session_id is None:
+        return AlertContext()
+    session = await db.get(Session, alert.session_id)
+    if session is None or session.workspace_id != alert.workspace_id:
+        return AlertContext()
+    rows = (
+        await db.execute(
+            select(Ioc.type, Ioc.value, Ioc.confidence)
+            .where(Ioc.workspace_id == alert.workspace_id, Ioc.session_id == session.id)
+            .order_by(Ioc.confidence.desc(), Ioc.last_seen_at.desc())
+            .limit(MAX_OBSERVABLES)
+        )
+    ).all()
+    observables = [
+        {"type": str(t), "value": v[:MAX_OBSERVABLE_LEN], "confidence": c} for t, v, c in rows
+    ]
+    # Source IPs are always present, even before IOC extraction caught up.
+    seen = {o["value"] for o in observables}
+    for ip in session.src_ips or []:
+        if ip not in seen and len(observables) < MAX_OBSERVABLES:
+            observables.append(
+                {"type": "ipv6" if ":" in ip else "ipv4", "value": ip, "confidence": 40}
+            )
+    return AlertContext(
+        classification=str(session.classification),
+        scores=dict(session.scores or {}),
+        agent_fingerprint_id=str(session.agent_fingerprint_id)
+        if session.agent_fingerprint_id
+        else None,
+        observables=observables,
+    )
 
 
 def alert_url(workspace_id: uuid.UUID | str, alert_id: uuid.UUID | str) -> str:
     return f"{config.DECOY__APP_URL.rstrip('/')}/workspaces/{workspace_id}/alerts?alert={alert_id}"
 
 
-def alert_payload(alert: Alert) -> AlertPayload:
+def alert_payload(alert: Alert, ctx: AlertContext | None = None) -> AlertPayload:
     created = alert.created_at or datetime.now(UTC)
+    ctx = ctx or AlertContext()
     return {
         "id": str(alert.id),
         "workspace_id": str(alert.workspace_id),
@@ -32,6 +85,10 @@ def alert_payload(alert: Alert) -> AlertPayload:
         "event_ids": [str(e) for e in alert.event_ids or []],
         "created_at": created.isoformat(),
         "url": alert_url(alert.workspace_id, alert.id),
+        "classification": ctx.classification,
+        "scores": ctx.scores,
+        "agent_fingerprint_id": ctx.agent_fingerprint_id,
+        "observables": ctx.observables,
     }
 
 
@@ -54,5 +111,11 @@ def test_payload(workspace_id: uuid.UUID) -> AlertPayload:
         "event_ids": [],
         "created_at": now.isoformat(),
         "url": alert_url(workspace_id, alert_id),
+        "classification": None,
+        "scores": {},
+        "agent_fingerprint_id": None,
+        "observables": [
+            {"type": "ipv4", "value": "192.0.2.1", "confidence": 40},
+        ],
         "test": True,
     }
