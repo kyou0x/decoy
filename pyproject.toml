@@ -14,7 +14,6 @@ dependencies = [
     "alembic-postgresql-enum==1.11.1",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
-    "orjson==3.13.0",
     "loguru==0.8.0",
     "redis==8.2.0",
     "pyjwt==2.15.1",

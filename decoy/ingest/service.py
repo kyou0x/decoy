@@ -5,14 +5,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import orjson
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from decoy import config
+from decoy import config, json_codec
 from decoy.db.enums import (
     DECOY_TYPE_SENSOR_KIND,
     DecoyStatus,
@@ -388,14 +387,14 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
         cfg.tarpit = sensor_tarpit(eff, seed, str(d.id))
         decoys.append(cfg)
     digest = hashlib.sha256(
-        orjson.dumps(
+        json_codec.dumps(
             {
                 "decoys": [d.model_dump(mode="json") for d in decoys],
                 "exempt_cidrs": eff.exempt_cidrs,
                 "exempt_user_agents": eff.exempt_user_agents,
                 "tarpit_max_concurrent": eff.tarpit.max_concurrent,
             },
-            option=orjson.OPT_SORT_KEYS,
+            sort_keys=True,
         )
     ).hexdigest()[:16]
     return SensorConfig(

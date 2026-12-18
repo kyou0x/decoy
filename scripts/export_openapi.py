@@ -6,7 +6,7 @@ Usage: uv run python scripts/export_openapi.py OUTPUT_PATH
 import sys
 from pathlib import Path
 
-import orjson
+from decoy import json_codec
 
 
 def main() -> None:
@@ -17,7 +17,7 @@ def main() -> None:
     from decoy.api.app import create_app
 
     schema = create_app().openapi()
-    Path(sys.argv[1]).write_bytes(orjson.dumps(schema, option=orjson.OPT_INDENT_2))
+    Path(sys.argv[1]).write_bytes(json_codec.dumps(schema, indent=2))
     print(f"wrote {sys.argv[1]}")
 
 
