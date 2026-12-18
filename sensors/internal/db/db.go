@@ -69,7 +69,7 @@ func pgError(msg string) []byte {
 	body := []byte("SFATAL\x00VFATAL\x00C28P01\x00M" + msg + "\x00\x00")
 	out := make([]byte, 5+len(body))
 	out[0] = 'E'
-	binary.BigEndian.PutUint32(out[1:], uint32(4+len(body)))
+	binary.BigEndian.PutUint32(out[1:], uint32(4+len(body))) // #nosec G115 -- msg is a short fixed string
 	copy(out[5:], body)
 	return out
 }

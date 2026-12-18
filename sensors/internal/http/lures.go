@@ -315,6 +315,7 @@ func (rt *Router) writeTarpit(w nethttp.ResponseWriter, r *nethttp.Request, ctyp
 	w.Header().Set("Cache-Control", "no-store")
 	rate := d.Tarpit.DripBytesPerSecond
 	if rate <= 0 {
+		// #nosec G705 -- body is generated tarpit content; request-derived parts are escaped in lure.ListingHTML.
 		n, _ := w.Write(body)
 		return int64(n), time.Since(start).Milliseconds()
 	}
@@ -324,7 +325,7 @@ func (rt *Router) writeTarpit(w nethttp.ResponseWriter, r *nethttp.Request, ctyp
 	var written int64
 	for off := 0; off < len(body); off += chunk {
 		end := min(off+chunk, len(body))
-		n, err := w.Write(body[off:end])
+		n, err := w.Write(body[off:end]) // #nosec G705 -- same generated body as above, dripped
 		written += int64(n)
 		_ = rc.Flush()
 		if err != nil || time.Since(start) >= g.Budget {
