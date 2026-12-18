@@ -18,6 +18,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   provenance, cosign).
 - Pre-commit hooks and a gitleaks configuration.
 - Complete `.env.example`.
+- The trap records HTTP requests that match no decoy as events without a
+  canary id, so reconnaissance that never reaches a decoy is visible.
+  `DECOY_EMIT_UNMATCHED=false` turns it off for very noisy sensors.
 
 ### Changed
 

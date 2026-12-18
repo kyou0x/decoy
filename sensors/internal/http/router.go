@@ -24,6 +24,10 @@ type Router struct {
 	Log  *slog.Logger
 	mcpH *mcp.Handler
 
+	// EmitUnmatched records requests that hit no decoy (recon, scanners) as
+	// events without a canary id. On by default; off for very noisy sensors.
+	EmitUnmatched bool
+
 	// Agent deception: tarpit limiter (env caps), L3 handoff (nil = no credential).
 	Lim     *lure.Limiter
 	Handoff lure.Handoffer
@@ -32,7 +36,7 @@ type Router struct {
 
 func NewRouter(reg *registry.Holder, out emit.Emitter, log *slog.Logger) *Router {
 	return &Router{Reg: reg, Out: out, Log: log, mcpH: mcp.NewHandler(reg),
-		Lim: lure.DefaultLimiter, hand: lure.NewHandoffCache()}
+		Lim: lure.DefaultLimiter, hand: lure.NewHandoffCache(), EmitUnmatched: true}
 }
 
 // SetHandoff wires the L3 credential handoff (the ingest client).
@@ -143,8 +147,14 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 		}
 	}
 
-	// 4. Unmatched: opaque 404, no event (scanner noise).
-	nethttp.NotFound(w, r)
+	// 4. Unmatched: opaque 404. The request is still recorded (no canary id) so
+	// reconnaissance that never reaches a decoy is visible.
+	nethttp.NotFound(rec, r)
+	if rt.EmitUnmatched {
+		ev := rt.base(r, c, nil, reg)
+		finish(&ev, nethttp.StatusNotFound, c.Start)
+		rt.Out.Emit(ev)
+	}
 }
 
 func (rt *Router) serveMCP(w *statusRecorder, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry) {

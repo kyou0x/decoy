@@ -41,6 +41,7 @@ All sensor settings are environment variables (read in
 | `DECOY_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `DECOY_TARPIT_MAX_BYTES`, `DECOY_TARPIT_MAX_SECONDS`, `DECOY_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
 | `DECOY_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |
+| `DECOY_EMIT_UNMATCHED` | yes | no | `true` | Record HTTP requests that match no decoy (scanners, recon) as events without a canary id. `false` silences them on very noisy sensors |
 
 The domain defaults in code are placeholders from the original build. Always
 set `DECOY_DECOY_DOMAIN` and `DECOY_DECOY_INTERNAL_DOMAIN` yourself. Log entry:
