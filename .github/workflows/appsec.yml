@@ -1,0 +1,156 @@
+name: AppSec
+
+# Security gates that fail the build on findings. They run on every pull request,
+# do not depend on GitHub Advanced Security, and complement CodeQL, gitleaks and
+# the dependency audits in vuln.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "29 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appsec-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOSEC_VERSION: v2.30.0
+  GO_LICENSES_VERSION: v2.0.1
+  PIP_LICENSES_VERSION: 6.0.2
+  TRIVY_VERSION: 0.77.0
+  ZIZMOR_VERSION: 1.33.1
+
+jobs:
+  gosec:
+    name: gosec (Go SAST)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sensors
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache-dependency-path: sensors/go.sum
+      - run: go install "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}"
+      # Exits non-zero on any finding. Suppressions need `#nosec <rule> -- reason`.
+      - run: gosec -quiet ./...
+
+  zizmor:
+    name: zizmor (workflow security)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uvx "zizmor==${ZIZMOR_VERSION}" --offline --min-severity low .github/workflows
+
+  trivy-fs:
+    name: trivy (dependencies and IaC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install trivy (checksum verified)
+        run: bash .github/scripts/install-trivy.sh
+      - name: Vulnerable dependencies and Dockerfile misconfigurations
+        run: >-
+          trivy fs --quiet --exit-code 1 --scanners vuln,misconfig
+          --severity HIGH,CRITICAL --ignore-unfixed .
+      - name: Helm chart misconfigurations
+        # The chart fails closed on missing secrets; point it at an existing Secret to render.
+        run: >-
+          trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL
+          --helm-set secrets.existingSecret=decoy-secrets deployments/helm/decoy
+
+  trivy-images:
+    name: trivy image (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, context: ., file: Dockerfile, target: api }
+          - { name: trap, context: ./sensors, file: sensors/Dockerfile, target: trap }
+          - { name: ssh, context: ./sensors, file: sensors/Dockerfile, target: ssh }
+          - { name: ui, context: ., file: frontend/Dockerfile, target: ui }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The UI image builds against the generated API client, which is gitignored.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: matrix.name == 'ui'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.name == 'ui'
+        with:
+          version: 10
+      - name: Generate the API client
+        if: matrix.name == 'ui'
+        env:
+          DECOY__JWT_SECRET: ci-placeholder-not-a-secret
+          DECOY__ENCRYPTION_KEY: ci-placeholder-not-a-secret
+        run: |
+          uv sync --frozen
+          PYTHONPATH=. uv run python scripts/export_openapi.py /tmp/decoy-openapi.json
+          pnpm -C frontend install --frozen-lockfile
+          pnpm -C frontend run generate-client
+      - name: Build image
+        env:
+          CONTEXT: ${{ matrix.context }}
+          FILE: ${{ matrix.file }}
+          TARGET: ${{ matrix.target }}
+          NAME: ${{ matrix.name }}
+        run: docker build --file "$FILE" --target "$TARGET" --tag "decoy-${NAME}:scan" "$CONTEXT"
+      - name: Install trivy (checksum verified)
+        run: bash .github/scripts/install-trivy.sh
+      - name: Scan image
+        env:
+          NAME: ${{ matrix.name }}
+        run: >-
+          trivy image --quiet --exit-code 1 --scanners vuln
+          --severity HIGH,CRITICAL --ignore-unfixed "decoy-${NAME}:scan"
+
+  licenses:
+    name: dependency licenses
+    runs-on: ubuntu-latest
+    # Policy: docs/spec/roadmap.md, "Dependency license policy".
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache-dependency-path: sensors/go.sum
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - name: Go
+        working-directory: sensors
+        run: |
+          go install "github.com/google/go-licenses/v2@${GO_LICENSES_VERSION}"
+          go-licenses check ./... --ignore github.com/decoy/sensors \
+            --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0
+      - name: Python (runtime dependencies)
+        run: >-
+          uv run --frozen --no-dev --with "pip-licenses==${PIP_LICENSES_VERSION}"
+          pip-licenses --from=mixed --ignore-packages decoy --partial-match
+          --fail-on="GPL;SSPL;Server Side Public;Business Source;BUSL;Elastic License;Commons Clause;Timescale;UNKNOWN"
+      - name: Frontend (production dependencies)
+        run: |
+          pnpm -C frontend install --frozen-lockfile
+          pnpm -C frontend licenses list --prod --json | uv run --frozen python scripts/check_js_licenses.py

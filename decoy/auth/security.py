@@ -14,7 +14,7 @@ from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from decoy import config
 
 API_KEY_PREFIX = "dk_"
-SENSOR_TOKEN_PREFIX = "ds_"
+SENSOR_TOKEN_PREFIX = "ds_"  # noqa: S105 - public token prefix, not a secret
 SIGNATURE_HEADER = "X-Decoy-Signature"
 SIGNATURE_SCHEME = "sha256="
 

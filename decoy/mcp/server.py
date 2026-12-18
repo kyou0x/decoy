@@ -232,7 +232,8 @@ def main() -> None:
     config.validate_required_secrets()
     mcp.run(
         transport="http",
-        host=os.environ.get("DECOY__MCP_HOST", "0.0.0.0"),
+        # Container listener; bind a specific address with DECOY__MCP_HOST outside containers.
+        host=os.environ.get("DECOY__MCP_HOST", "0.0.0.0"),  # noqa: S104
         port=int(os.environ.get("DECOY__MCP_PORT") or 8001),
         path="/mcp",
     )
