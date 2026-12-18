@@ -40,7 +40,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [auth] decoy/auth/dependencies.py — user without membership gets 404 (not 403) on a workspace to avoid leaking existence; superuser bypass has no audit trail.
 - [db] decoy/db/models.py — `src_ip` stored as text, not INET; no partial indexes on open alerts / active decoys yet.
 - [sensors] go.mod — SDK go-sdk v1.8.0 requires Go 1.25+, so `go 1.26.0` and `golang:1.26-bookworm` in sensors/Dockerfile (go.sum now copied); dependency versions are latest at build time, unaudited.
-- [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop.
+- [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop. FIXED: honored only from `DECOY_TRUSTED_PROXY_CIDRS`, rightmost untrusted hop.
 - [sensors] internal/canary/canary.go:FindInstruction — instruction canary matched only by known tokens from config plus any `X-Trace-Key` header value (the header text bait is hardcoded); no other token formats.
 - [sensors] internal/http/router.go — requests matching no decoy get a bare 404 and no event (scanner noise); unknown SigV4 access keys do emit an event with no canary_id.
 - [sensors] internal/http/router.go:serveMCP — MCP events come from parsing the JSON-RPC body in the HTTP wrapper (stateless SDK mode, JSON responses); client name falls back to User-Agent on calls after initialize, no SSE/GET streams, `ping`/prompts not recorded.

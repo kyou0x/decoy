@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/decoy/sensors/internal/contract"
 	"github.com/google/uuid"
@@ -45,17 +46,76 @@ func SrcFromAddr(addr string) contract.EventSource {
 	return contract.EventSource{IP: host, Port: p}
 }
 
-// SrcFromRequest uses the first X-Forwarded-For entry (set by the Caddy front
-// door) when present, otherwise the TCP peer.
-func SrcFromRequest(r *http.Request) contract.EventSource {
-	src := SrcFromAddr(r.RemoteAddr)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if ip := net.ParseIP(first); ip != nil {
-			return contract.EventSource{IP: ip.String(), Port: 0}
+var trusted atomic.Pointer[[]*net.IPNet]
+
+// ParseCIDRs parses comma-separated CIDRs; bare IPs become /32 or /128.
+// Invalid entries are returned separately so callers can report them.
+func ParseCIDRs(list string) (nets []*net.IPNet, invalid []string) {
+	for _, c := range strings.Split(list, ",") {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if !strings.Contains(c, "/") {
+			if ip := net.ParseIP(c); ip != nil && ip.To4() != nil {
+				c += "/32"
+			} else if ip != nil {
+				c += "/128"
+			}
+		}
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			invalid = append(invalid, c)
+			continue
+		}
+		nets = append(nets, n)
+	}
+	return nets, invalid
+}
+
+// SetTrustedProxies sets the reverse proxies whose X-Forwarded-For is honored.
+// Empty means no proxy is trusted and the TCP peer is always the source.
+func SetTrustedProxies(nets []*net.IPNet) { trusted.Store(&nets) }
+
+func isTrusted(ip net.IP) bool {
+	p := trusted.Load()
+	if p == nil {
+		return false
+	}
+	for _, n := range *p {
+		if n.Contains(ip) {
+			return true
 		}
 	}
-	return src
+	return false
+}
+
+// SrcFromRequest returns the client address. X-Forwarded-For is honored only
+// when the TCP peer is a trusted proxy; the client is then the rightmost entry
+// that is not itself a trusted proxy, so a client cannot forge its address by
+// prepending entries.
+func SrcFromRequest(r *http.Request) contract.EventSource {
+	src := SrcFromAddr(r.RemoteAddr)
+	peer := net.ParseIP(src.IP)
+	if peer == nil || !isTrusted(peer) {
+		return src
+	}
+	var hops []string
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		hops = append(hops, strings.Split(v, ",")...)
+	}
+	client := src
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := net.ParseIP(strings.TrimSpace(hops[i]))
+		if ip == nil {
+			break
+		}
+		client = contract.EventSource{IP: ip.String()}
+		if !isTrusted(ip) {
+			break
+		}
+	}
+	return client
 }
 
 // Recorder collects events in memory (tests, dev).

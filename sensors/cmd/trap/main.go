@@ -15,6 +15,7 @@ import (
 	"github.com/decoy/sensors/internal/config"
 	"github.com/decoy/sensors/internal/contract"
 	"github.com/decoy/sensors/internal/db"
+	"github.com/decoy/sensors/internal/emit"
 	trapHTTP "github.com/decoy/sensors/internal/http"
 	"github.com/decoy/sensors/internal/registry"
 )
@@ -33,6 +34,14 @@ func main() {
 	token := os.Getenv("DECOY_SENSOR_TOKEN")
 	if token == "" {
 		log.Error("DECOY_SENSOR_TOKEN is empty; ingest calls will be rejected")
+	}
+	proxies, invalid := emit.ParseCIDRs(os.Getenv("DECOY_TRUSTED_PROXY_CIDRS"))
+	if len(invalid) > 0 {
+		log.Error("ignoring invalid DECOY_TRUSTED_PROXY_CIDRS entries", "entries", invalid)
+	}
+	emit.SetTrustedProxies(proxies)
+	if len(proxies) == 0 {
+		log.Info("no trusted proxies; X-Forwarded-For is ignored and the TCP peer is the source")
 	}
 	holder := registry.NewHolder()
 	cl := client.New(client.Options{
