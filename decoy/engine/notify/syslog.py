@@ -13,6 +13,28 @@ from decoy.integrations.types import SyslogConfig, SyslogTransport
 TIMEOUT_S = 10.0
 _OCSF_SEVERITY = {"low": 2, "medium": 3, "high": 4, "critical": 5}
 _SYSLOG_SEVERITY = {"low": 5, "medium": 4, "high": 3, "critical": 2}
+# OCSF observable type_id per IOC type; anything else is 99 (Other).
+_OCSF_OBSERVABLE = {
+    "ipv4": (2, "IP Address"),
+    "ipv6": (2, "IP Address"),
+    "url": (6, "URL String"),
+    "user_agent": (16, "HTTP User-Agent"),
+}
+
+
+def ocsf_observables(payload: AlertPayload) -> list[dict[str, Any]]:
+    out = []
+    for o in payload.get("observables") or []:
+        type_id, type_name = _OCSF_OBSERVABLE.get(o["type"], (99, "Other"))
+        out.append(
+            {
+                "name": f"decoy.{o['type']}",
+                "type_id": type_id,
+                "type": type_name,
+                "value": o["value"],
+            }
+        )
+    return out
 
 
 def ocsf_detection_finding(payload: AlertPayload) -> dict[str, Any]:
@@ -49,11 +71,15 @@ def ocsf_detection_finding(payload: AlertPayload) -> dict[str, Any]:
                 {"technique": {"uid": t, "name": technique_name(t)}} for t in payload["techniques"]
             ],
         },
+        "observables": ocsf_observables(payload),
         "unmapped": {
             "workspace_id": payload["workspace_id"],
             "session_id": payload["session_id"],
             "decoy_id": payload["decoy_id"],
             "source": payload["source"],
+            "classification": payload.get("classification"),
+            "scores": payload.get("scores") or {},
+            "agent_fingerprint_id": payload.get("agent_fingerprint_id"),
         },
     }
 
