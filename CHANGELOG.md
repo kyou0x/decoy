@@ -22,3 +22,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - README rewritten for the open-source project.
+
+### Security
+
+- The trap sensor honors `X-Forwarded-For` only from reverse proxies listed in
+  `DECOY_TRUSTED_PROXY_CIDRS` and takes the rightmost untrusted hop. Before,
+  any client could forge its source IP, and with it the IOCs and sessions.
+  The sensor binary and Helm chart trust no proxy by default; set the range of
+  your load balancer if one sits in front of the trap.

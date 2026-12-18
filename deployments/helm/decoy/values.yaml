@@ -133,6 +133,10 @@ trap:
   replicas: 1
   httpPort: 8081
   dbPort: 5433
+  # Comma-separated CIDRs of reverse proxies / load balancers in front of the trap whose
+  # X-Forwarded-For is honored. Empty: the TCP peer is the source and the header is
+  # ignored, so attackers cannot forge their address. Set only to your proxy's range.
+  trustedProxyCIDRs: ""
   service:
     # LoadBalancer or NodePort is typical; trap traffic must reach the sensor directly.
     type: ClusterIP
