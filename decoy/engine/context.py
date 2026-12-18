@@ -125,7 +125,11 @@ _VOLATILE_HEADERS = {
 
 
 def request_signature(event: Event) -> str:
-    """Endpoint plus everything the actor controls; equal signatures mean a blind retry."""
+    """Endpoint plus everything the actor controls; equal signatures mean a blind retry.
+
+    The canonical JSON is compared as is: signatures are only compared in memory, so
+    hashing them (including the attempted SSH password) would add nothing.
+    """
     http = section(event, "http")
     mcp = section(event, "mcp")
     ssh = section(event, "ssh")
@@ -147,7 +151,7 @@ def request_signature(event: Event) -> str:
         "aws": [aws.get("region"), aws.get("access_key_id")],
         "cred": event.credential_used,
     }
-    return hashlib.sha256(json_codec.dumps(parts, sort_keys=True)).hexdigest()
+    return json_codec.dumps(parts, sort_keys=True).decode()
 
 
 _DOCS_RE = re.compile(
