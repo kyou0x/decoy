@@ -33,7 +33,11 @@ config:
   sensorOfflineAfterSeconds: 120
   sensorPollIntervalSeconds: 30
   llmEnabled: false
-  llmModel: claude-sonnet-5-5
+  # openai_compatible (local Ollama/vLLM/llama.cpp, default) or anthropic (own key in the Secret).
+  llmProvider: openai_compatible
+  llmBaseUrl: http://ollama:11434/v1
+  # Required for openai_compatible; empty with anthropic means claude-sonnet-5-5.
+  llmModel: ""
   llmFastModel: claude-haiku-5-5
   tarpitEnabled: true
   decoyDomain: example.com

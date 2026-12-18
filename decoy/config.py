@@ -95,7 +95,15 @@ DECOY__INGEST_MAX_BATCH: int = 100
 
 # --- LLM ---------------------------------------------------------------------
 DECOY__LLM_ENABLED: bool = env_bool("DECOY__LLM_ENABLED", False)
-DECOY__LLM_MODEL: str = os.environ.get("DECOY__LLM_MODEL") or "claude-sonnet-5-5"
+DECOY__LLM_PROVIDER: str = (os.environ.get("DECOY__LLM_PROVIDER") or "openai_compatible").lower()
+"""`openai_compatible` (default: a local Ollama/vLLM/llama.cpp server, no paid API) or
+`anthropic` (bring your own key)."""
+DECOY__LLM_BASE_URL: str = os.environ.get("DECOY__LLM_BASE_URL") or "http://localhost:11434/v1"
+"""Base URL of the OpenAI-compatible endpoint (`/chat/completions` is appended)."""
+DECOY__LLM_MODEL: str = os.environ.get("DECOY__LLM_MODEL") or (
+    "claude-sonnet-5-5" if DECOY__LLM_PROVIDER == "anthropic" else ""
+)
+"""Required for `openai_compatible` (the model name your server serves)."""
 DECOY__LLM_FAST_MODEL: str = os.environ.get("DECOY__LLM_FAST_MODEL") or "claude-haiku-5-5"
 
 
@@ -140,8 +148,17 @@ def anthropic_api_key() -> str | None:
     return os.environ.get("DECOY__ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
 
 
+def llm_api_key() -> str | None:
+    """Optional bearer key for hosted OpenAI-compatible endpoints (`DECOY__LLM_API_KEY`)."""
+    return os.environ.get("DECOY__LLM_API_KEY") or None
+
+
 def llm_available() -> bool:
-    return DECOY__LLM_ENABLED and anthropic_api_key() is not None
+    if not DECOY__LLM_ENABLED:
+        return False
+    if DECOY__LLM_PROVIDER == "anthropic":
+        return anthropic_api_key() is not None
+    return DECOY__LLM_PROVIDER == "openai_compatible" and bool(DECOY__LLM_MODEL)
 
 
 def validate_required_secrets() -> None:

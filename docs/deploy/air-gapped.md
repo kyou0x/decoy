@@ -8,7 +8,7 @@ that with your own egress controls, not only by reading the code.
 
 | Component | Outbound calls | Air-gapped setting |
 | --- | --- | --- |
-| Control plane (API, worker, MCP) | None by default. LLM narrative calls the Anthropic API only when enabled. | `DECOY__LLM_ENABLED=false` (default) and leave `ANTHROPIC_API_KEY` empty |
+| Control plane (API, worker, MCP) | None by default. When enabled, the LLM narrative calls `DECOY__LLM_BASE_URL` (a local OpenAI-compatible server by default) or the Anthropic API. | `DECOY__LLM_ENABLED=false` (default), or a local `openai_compatible` endpoint on the internal network |
 | UI | None at runtime. `NEXT_TELEMETRY_DISABLED=1` is set in the image. | None needed |
 | Sensors | Only `DECOY_API_URL` | Point it at the control plane on the internal network |
 | Compose | Image pulls at build time, and Caddy/Postgres/Redis images | Mirror the images first (below) |
@@ -17,10 +17,12 @@ that with your own egress controls, not only by reading the code.
 
 - Off by default. The narrative and enrichment features are fully deterministic
   without it.
-- The only provider wired in today is the Anthropic SDK. There is no
-  OpenAI-compatible or local-model endpoint setting. A local OpenAI-compatible
-  endpoint is therefore not supported yet, and that is not a configuration option.
-  Keep the LLM off in an air-gapped install.
+- To use it air-gapped, run a local OpenAI-compatible server (Ollama, vLLM or
+  llama.cpp) on the internal network and set `DECOY__LLM_PROVIDER=openai_compatible`,
+  `DECOY__LLM_BASE_URL` (for example `http://ollama:11434/v1`) and
+  `DECOY__LLM_MODEL` to a model you have loaded. The server must support JSON-schema
+  structured output (`response_format`).
+- `DECOY__LLM_PROVIDER=anthropic` calls the Anthropic API and is not air-gapped.
 
 ## Mirror images
 
@@ -51,7 +53,7 @@ Container builds with `uv sync --locked` read `uv.lock` and need the mirror too.
 
 ## Checklist
 
-- [ ] `DECOY__LLM_ENABLED=false`, `ANTHROPIC_API_KEY` empty
+- [ ] `DECOY__LLM_ENABLED=false`, or `DECOY__LLM_PROVIDER=openai_compatible` with an internal `DECOY__LLM_BASE_URL`; `ANTHROPIC_API_KEY` empty
 - [ ] `DECOY__APP_URL` and `DECOY__API_URL` use internal hostnames
 - [ ] Sensors can reach only `DECOY_API_URL`
 - [ ] Images loaded from the internal registry

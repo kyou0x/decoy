@@ -30,7 +30,7 @@ Review `.env` before starting. Relevant settings:
 | `DECOY__APP_URL` | `http://localhost:8080` | Public UI URL |
 | `DECOY__COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `DECOY__ALLOW_REGISTRATION` | `true` | Set `false` after the first account exists |
-| `DECOY__LLM_ENABLED` | `false` | Narrative features need `ANTHROPIC_API_KEY` too |
+| `DECOY__LLM_ENABLED` | `false` | Optional session narrative. Default provider is a local OpenAI-compatible server: set `DECOY__LLM_BASE_URL` and `DECOY__LLM_MODEL`, or `DECOY__LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` |
 
 ## 2. Start the stack
 
