@@ -25,7 +25,8 @@ class ApiTokenGenerator:
     config_model = ApiTokenConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, ApiTokenConfig)
+        if not isinstance(decoy.config, ApiTokenConfig):
+            raise TypeError("api_token generator needs ApiTokenConfig")
         token = f"{decoy.config.token_prefix}{decoy.canary_id}{rand_alnum(22)}"
         return GeneratedMaterial(
             public=DecoyPublicMaterial(

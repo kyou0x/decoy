@@ -25,7 +25,8 @@ class HttpAppGenerator:
     config_model = HttpAppConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, HttpAppConfig)
+        if not isinstance(decoy.config, HttpAppConfig):
+            raise TypeError("http_app generator needs HttpAppConfig")
         password = rand_password(16)
         return GeneratedMaterial(
             public=DecoyPublicMaterial(

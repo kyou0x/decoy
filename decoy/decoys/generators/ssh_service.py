@@ -25,7 +25,8 @@ class SshServiceGenerator:
     config_model = SshServiceConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, SshServiceConfig)
+        if not isinstance(decoy.config, SshServiceConfig):
+            raise TypeError("ssh_service generator needs SshServiceConfig")
         password = rand_password(14)
         return GeneratedMaterial(
             public=DecoyPublicMaterial(

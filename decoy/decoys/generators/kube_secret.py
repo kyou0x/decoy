@@ -33,7 +33,8 @@ class KubeSecretGenerator:
     config_model = KubeSecretConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, KubeSecretConfig)
+        if not isinstance(decoy.config, KubeSecretConfig):
+            raise TypeError("kube_secret generator needs KubeSecretConfig")
         if decoy.config.embed is KubeSecretEmbed.URL:
             return GeneratedMaterial(
                 public=DecoyPublicMaterial(

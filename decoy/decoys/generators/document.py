@@ -28,7 +28,8 @@ class DocumentGenerator:
     config_model = DocumentConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, DocumentConfig)
+        if not isinstance(decoy.config, DocumentConfig):
+            raise TypeError("document generator needs DocumentConfig")
         token = f"sk_live_{decoy.canary_id}{rand_alnum(22)}"
         ic = new_instruction_canary() if decoy.config.include_instruction_canary else None
         return GeneratedMaterial(

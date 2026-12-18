@@ -84,8 +84,7 @@ class MemberService(BaseService):
 
     def __init__(self, session: AsyncSession, role: Role) -> None:
         super().__init__(session, role)
-        assert role.organization_id is not None
-        self.org_id: uuid.UUID = role.organization_id
+        self.org_id: uuid.UUID = role.require_organization_id()
 
     async def workspace(self) -> WorkspaceRead:
         ws = await self.session.get(Workspace, self.role.require_workspace_id())
