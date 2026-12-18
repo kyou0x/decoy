@@ -50,7 +50,13 @@ from decoy.engine.rules.dsl import ActiveRule
 from decoy.engine.rules.loader import builtin_active_rules, effective_rules, load_builtin_rules
 from decoy.engine.sessionize import actor_key, attach_event, find_or_create_session
 from decoy.engine.types import TechniqueHit
-from decoy.streams import ALERTS_STREAM, STREAM_MAXLEN, AlertStreamMessage, session_lock_key
+from decoy.streams import (
+    ALERTS_STREAM,
+    STREAM_MAXLEN,
+    AlertStreamMessage,
+    publish_events,
+    session_lock_key,
+)
 
 LOCK_TTL_S = 30
 NARRATIVE_MIN_MALICIOUS = 60
@@ -410,6 +416,31 @@ async def store_narrative(
     session.narrative_generated_at = narrative.generated_at
     await db.commit()
     return True
+
+
+async def redeliver_unprocessed(db: AsyncSession, redis: Redis, now: datetime | None = None) -> int:
+    """Publish stored events that no worker has sessionized yet.
+
+    Postgres is the source of truth: an event whose stream entry was lost (Redis down at
+    ingest, MAXLEN trimming, a dropped message) keeps `session_id` NULL. Events older than
+    the redelivery delay but inside the window are published again; processing is
+    idempotent, so a duplicate entry is skipped.
+    """
+    now = now or datetime.now(UTC)
+    rows = (
+        await db.execute(
+            select(Event.id, Event.workspace_id)
+            .where(
+                Event.session_id.is_(None),
+                Event.received_at < now - timedelta(seconds=config.DECOY__REDELIVER_AFTER_SECONDS),
+                Event.received_at
+                >= now - timedelta(seconds=config.DECOY__REDELIVER_WINDOW_SECONDS),
+            )
+            .order_by(Event.received_at)
+            .limit(config.DECOY__REDELIVER_BATCH)
+        )
+    ).all()
+    return await publish_events(redis, ((r.id, r.workspace_id) for r in rows))
 
 
 async def close_idle_sessions(

@@ -82,6 +82,11 @@ DECOY__ALLOW_REGISTRATION: bool = env_bool("DECOY__ALLOW_REGISTRATION", True)
 DECOY__SESSION_GAP_SECONDS: int = env_int("DECOY__SESSION_GAP_SECONDS", 30 * 60)
 DECOY__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("DECOY__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
 DECOY__ENGINE_CONSUMER_NAME: str = os.environ.get("DECOY__ENGINE_CONSUMER_NAME") or "engine-1"
+DECOY__REDELIVER_AFTER_SECONDS: int = env_int("DECOY__REDELIVER_AFTER_SECONDS", 120)
+"""Stored events still unprocessed after this long are published to the stream again."""
+DECOY__REDELIVER_WINDOW_SECONDS: int = env_int("DECOY__REDELIVER_WINDOW_SECONDS", 24 * 3600)
+"""Events older than this are not redelivered (poison events stop being retried)."""
+DECOY__REDELIVER_BATCH: int = env_int("DECOY__REDELIVER_BATCH", 1000)
 
 # --- Sensors -----------------------------------------------------------------
 DECOY__SENSOR_OFFLINE_AFTER_SECONDS: int = env_int("DECOY__SENSOR_OFFLINE_AFTER_SECONDS", 120)
