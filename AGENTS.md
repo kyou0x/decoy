@@ -20,6 +20,8 @@ their directory and carry the detailed rules:
 
 Product and build specs (read before starting any task):
 
+- `docs/spec/roadmap.md`: post-MVP phases, project rules, dependency license
+  policy, free defaults (wins over mvp.md "out of scope").
 - `docs/spec/agent-deception.md`: layered lures, agent fingerprinting, IOC
   export, safety boundary, open-source decisions (wins over mvp.md).
 - `docs/spec/mvp.md`: product scope, domain model, API surface, scoring, screens.
@@ -27,20 +29,26 @@ Product and build specs (read before starting any task):
 - `docs/spec/design.md`: UI design system (Tracecat-derived).
 - `docs/TODO-HARDENING.md`: shortcuts taken during the MVP, to fix later.
 
-## Current phase: MVP build
+## Current phase: roadmap (post-MVP)
 
-The user wants a complete, working MVP fast. Corrections and hardening come
-later and are done by the user. This changes the default workflow:
+The MVP is shipped. Work follows `docs/spec/roadmap.md`, phase by phase, with
+security as a first-class gate:
 
-- Build, do not review. Do not run `/code-review`, `/security-review`,
-  `/simplify`, or spawn reviewer agents. Do not re-read finished work from
-  another agent to critique it.
-- The only gate is the smoke gate (see below). If it passes, move on.
-- When you take a shortcut (hardcoded value, missing validation, naive
-  algorithm, missing test, skipped edge case), do not stop to perfect it.
-  Append one line to `docs/TODO-HARDENING.md` in the form
-  `- [area] file:line — what was skipped and why` and continue.
+- One focused pull request per roadmap item, on a branch named
+  `<type>/<short-topic>` (for example `fix/xff-trusted-proxies`). Never push
+  to `main` directly; the maintainer reviews and merges.
+- Every commit is signed off (DCO, `git commit -s`) and follows conventional
+  commits in English. Commit bodies explain why, not how.
+- Pull requests use `.github/PULL_REQUEST_TEMPLATE.md` and must be green on
+  CI and the AppSec workflows before review.
+- Security fixes and new attack surface (sensors, ingest, connectors, high
+  interaction) get a security review before the PR is opened.
+- Fix shortcuts instead of adding new ones. When a shortcut is unavoidable,
+  log it in `docs/TODO-HARDENING.md` with the PR that introduced it.
 - Prefer finishing a feature end to end (DB → API → UI) over polishing one layer.
+- Dependencies follow the license policy in `docs/spec/roadmap.md`: OSI
+  licenses compatible with Apache-2.0 only; no source-available licenses;
+  copyleft tools only as separate processes.
 - Ask the user only when blocked on a product decision that the specs do not
   answer. Otherwise pick the simplest option consistent with the specs and log
   it in `docs/TODO-HARDENING.md` under "Decisions".
@@ -95,12 +103,14 @@ just seed        # demo org, workspace, decoys and synthetic attack sessions
 
 Pin Python dependencies to exact versions in `pyproject.toml`.
 
-## Smoke gate (the only verification in the MVP phase)
+## Gates
+
+Local smoke gate before every push:
 
 ```bash
 uv run ruff check --fix . && uv run ruff format .
-uv run pytest tests/smoke -x -q
-(cd sensors && go build ./... && go vet ./...)
+PYTHONPATH=. uv run pytest tests/smoke -x -q
+(cd sensors && go build ./... && go vet ./... && go test ./...)
 pnpm -C frontend exec biome check --write . && pnpm -C frontend run typecheck
 pnpm -C frontend build
 just up && just seed && just health
@@ -109,6 +119,11 @@ just up && just seed && just health
 Typecheck errors must be fixed. Lint warnings that are not auto-fixable may be
 logged in `docs/TODO-HARDENING.md` instead. Regenerate the frontend client with
 `just gen-client` after backend schema changes.
+
+On GitHub, every pull request must also pass the CI and security workflows in
+`.github/workflows/` (secrets, dependency vulnerabilities, SAST, IaC and
+license checks). Do not disable or skip a security check to get green; fix
+the finding or document a reviewed exception next to the suppression.
 
 ## Repo-wide rules
 

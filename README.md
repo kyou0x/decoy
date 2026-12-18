@@ -171,6 +171,7 @@ Useful targets: `just health`, `just gate` (lint, tests, builds),
 
 - [docs/spec/agent-deception.md](docs/spec/agent-deception.md): lure ladder, fingerprinting, IOC export, safety boundary.
 - [docs/spec/mvp.md](docs/spec/mvp.md): product scope and API surface.
+- [docs/spec/roadmap.md](docs/spec/roadmap.md): what comes next, project rules and dependency license policy.
 - [docs/deploy](docs/deploy): Compose, Helm, standalone sensor, air-gapped.
 - [docs/demo-world.md](docs/demo-world.md): the fictional Tessiva Bank demo data.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
