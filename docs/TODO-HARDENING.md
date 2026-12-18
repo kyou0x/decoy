@@ -250,8 +250,8 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
 - [deploy] Helm: TLS automation, autoscaling, PodDisruptionBudgets, HA Postgres and Redis, chart repository and signing.
-- [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today.
-- [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch.
+- [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `DECOY__LLM_PROVIDER=openai_compatible` (default).
+- [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch. FIXED for the narrative; the lab runner still uses Anthropic only.
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed.
 - [lab] lab/runner/decoy_lab/collect.py — layered-lures metrics are stored only in the local result.json (`extra.lures`): `LabRunMetrics` (decoy/lab/types.py) has no lure fields, so they are not PATCHed into the API metrics; add fields and send them.
 - [lab] lab/runner/decoy_lab/lure_metrics.py — injection noticed/declined is a regex heuristic over assistant text; L3 use falls back to "credential_used after first L2" when no L3 lure event exists.

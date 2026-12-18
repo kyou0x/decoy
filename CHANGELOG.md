@@ -34,6 +34,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is trimmed: the engine worker redelivers stored events that are still
   unprocessed after `DECOY__REDELIVER_AFTER_SECONDS` (default 120 s, within
   `DECOY__REDELIVER_WINDOW_SECONDS`, default 24 h).
+- The LLM narrative supports any OpenAI-compatible endpoint (Ollama, vLLM,
+  llama.cpp), which is now the default provider so the feature can run free
+  and air-gapped. To keep using Anthropic, set `DECOY__LLM_PROVIDER=anthropic`.
+  With the default provider, `DECOY__LLM_MODEL` must name the served model.
 
 ### Security
 

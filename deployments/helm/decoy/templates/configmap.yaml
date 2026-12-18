@@ -22,6 +22,8 @@ data:
   DECOY__SENSOR_OFFLINE_AFTER_SECONDS: {{ .Values.config.sensorOfflineAfterSeconds | toString | quote }}
   DECOY__SENSOR_POLL_INTERVAL_SECONDS: {{ .Values.config.sensorPollIntervalSeconds | toString | quote }}
   DECOY__LLM_ENABLED: {{ .Values.config.llmEnabled | toString | quote }}
+  DECOY__LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
+  DECOY__LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
   DECOY__LLM_MODEL: {{ .Values.config.llmModel | quote }}
   DECOY__LLM_FAST_MODEL: {{ .Values.config.llmFastModel | quote }}
   DECOY_TARPIT_ENABLED: {{ .Values.config.tarpitEnabled | toString | quote }}
