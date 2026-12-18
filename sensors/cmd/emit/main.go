@@ -40,7 +40,8 @@ func main() {
 	e1.Response = &contract.ResponseDetails{Status: 200, LatencyMS: 42}
 	e2 := emit.New(contract.ProtocolAWS, contract.ActionAWSAPICall, src)
 	e2.CanaryID = canaryID
-	e2.AWS = &contract.AWSDetails{Service: "sts", Operation: "GetCallerIdentity", AccessKeyID: "AKIAIOSFODNN7EXAMPLE", Region: "us-east-1"}
+	// AKIAIOSFODNN7EXAMPLE is AWS's documented example key id; this dev tool emits fake events.
+	e2.AWS = &contract.AWSDetails{Service: "sts", Operation: "GetCallerIdentity", AccessKeyID: "AKIAIOSFODNN7EXAMPLE", Region: "us-east-1"} // #nosec G101
 	e2.CredentialUsed = contract.StrPtr("AKIAIOSFODNN7EXAMPLE")
 	e2.Response = &contract.ResponseDetails{Status: 200, LatencyMS: 55}
 	e3 := emit.New(contract.ProtocolMCP, contract.ActionMCPToolCall, src)

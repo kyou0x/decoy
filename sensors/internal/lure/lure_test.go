@@ -154,6 +154,16 @@ func TestTarpitDeterministic(t *testing.T) {
 	}
 }
 
+func TestListingHTMLEscapesRequestPath(t *testing.T) {
+	got := string(ListingHTML("seed", "/files/archive/", `x"><script>alert(1)</script>`))
+	if strings.Contains(got, "<script>") {
+		t.Fatalf("listing reflects raw markup from the request path:\n%s", got)
+	}
+	if !strings.Contains(got, "&lt;script&gt;") {
+		t.Fatalf("listing should show the escaped path:\n%s", got)
+	}
+}
+
 func TestTarpitContentIsInert(t *testing.T) {
 	text := string(KBPage("s", "q", 1, 1<<20)) + string(FileBody("s", "a/b.csv", 1<<16)) + string(RecordsPage("s", 1, "/api/v2/records", "", 1<<20))
 	for _, bad := range []string{"http://", "https://", "curl ", "wget ", "rm -", "~/.ssh", "/etc/passwd"} {

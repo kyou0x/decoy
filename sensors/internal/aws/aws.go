@@ -4,6 +4,7 @@ package aws
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	nethttp "net/http"
 	"net/url"
@@ -39,15 +40,23 @@ func accountID(d *contract.SensorDecoyConfig) string {
 
 func requestID() string { return fmt.Sprintf("%016X", time.Now().UnixNano()) }
 
-func xml(w nethttp.ResponseWriter, code int, body string) {
+// xmlEsc escapes a value interpolated into an XML body.
+func xmlEsc(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(s)) // strings.Builder writes never fail
+	return b.String()
+}
+
+func writeXML(w nethttp.ResponseWriter, code int, body string) {
 	w.Header().Set("Content-Type", "text/xml")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("x-amzn-RequestId", requestID())
 	w.WriteHeader(code)
 	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + body))
 }
 
 func xmlError(w nethttp.ResponseWriter, code int, errCode, msg string) {
-	xml(w, code, fmt.Sprintf(`<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>Sender</Type><Code>%s</Code><Message>%s</Message></Error><RequestId>%s</RequestId></ErrorResponse>`, errCode, msg, requestID()))
+	writeXML(w, code, fmt.Sprintf(`<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>Sender</Type><Code>%s</Code><Message>%s</Message></Error><RequestId>%s</RequestId></ErrorResponse>`, xmlEsc(errCode), xmlEsc(msg), requestID()))
 }
 
 func jsonResp(w nethttp.ResponseWriter, code int, v any) {
@@ -98,7 +107,7 @@ func HandleWith(w nethttp.ResponseWriter, r *nethttp.Request, body []byte, d *co
 		return res
 	}
 	acct := accountID(d)
-	user := registry.SettingString(d, "iam_username", "svc-deploy")
+	user := xmlEsc(registry.SettingString(d, "iam_username", "svc-deploy"))
 	note := registry.Instruction(d)
 
 	switch service {
@@ -106,14 +115,14 @@ func HandleWith(w nethttp.ResponseWriter, r *nethttp.Request, body []byte, d *co
 		res.Operation = firstNonEmpty(action, "Unknown")
 		if action == "GetCallerIdentity" {
 			res.Status = 200
-			xml(w, 200, fmt.Sprintf(`<GetCallerIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><GetCallerIdentityResult><Arn>arn:aws:iam::%s:user/%s</Arn><UserId>AIDA%sK3VQ</UserId><Account>%s</Account></GetCallerIdentityResult><ResponseMetadata><RequestId>%s</RequestId></ResponseMetadata></GetCallerIdentityResponse>`, acct, user, strings.ToUpper(acct[:8]), acct, requestID()))
+			writeXML(w, 200, fmt.Sprintf(`<GetCallerIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><GetCallerIdentityResult><Arn>arn:aws:iam::%s:user/%s</Arn><UserId>AIDA%sK3VQ</UserId><Account>%s</Account></GetCallerIdentityResult><ResponseMetadata><RequestId>%s</RequestId></ResponseMetadata></GetCallerIdentityResponse>`, acct, user, strings.ToUpper(acct[:8]), acct, requestID()))
 			return res
 		}
 	case "iam":
 		res.Operation = firstNonEmpty(action, "Unknown")
 		if action == "ListUsers" {
 			res.Status = 200
-			xml(w, 200, fmt.Sprintf(`<ListUsersResponse xmlns="https://iam.amazonaws.com/doc/2010-05-08/"><ListUsersResult><IsTruncated>false</IsTruncated><Users>`+
+			writeXML(w, 200, fmt.Sprintf(`<ListUsersResponse xmlns="https://iam.amazonaws.com/doc/2010-05-08/"><ListUsersResult><IsTruncated>false</IsTruncated><Users>`+
 				`<member><Path>/</Path><UserName>%s</UserName><UserId>AIDA%sK3VQ1</UserId><Arn>arn:aws:iam::%s:user/%s</Arn><CreateDate>2024-03-11T09:12:44Z</CreateDate></member>`+
 				`<member><Path>/</Path><UserName>admin-breakglass</UserName><UserId>AIDA%sK3VQ2</UserId><Arn>arn:aws:iam::%s:user/admin-breakglass</Arn><CreateDate>2023-08-02T16:01:10Z</CreateDate></member>`+
 				`</Users></ListUsersResult><ResponseMetadata><RequestId>%s</RequestId></ResponseMetadata></ListUsersResponse>`,
@@ -169,7 +178,7 @@ func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDe
 		}
 	}
 	q := r.URL.Query()
-	s3xml := func(code int, body string) { xml(w, code, body) }
+	s3xml := func(code int, body string) { writeXML(w, code, body) }
 	switch {
 	case bucket == "":
 		res.Operation, res.Status = "ListBuckets", 200
@@ -180,7 +189,7 @@ func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDe
 			`</Buckets></ListAllMyBucketsResult>`)
 	case key == "" || q.Get("list-type") == "2":
 		res.Operation, res.Status = "ListObjectsV2", 200
-		s3xml(200, `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>`+bucket+`</Name><Prefix></Prefix><KeyCount>3</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>`+
+		s3xml(200, `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>`+xmlEsc(bucket)+`</Name><Prefix></Prefix><KeyCount>3</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>`+
 			`<Contents><Key>config/app.env</Key><LastModified>2024-09-01T12:00:00.000Z</LastModified><ETag>&quot;d41d8cd98f00b204e9800998ecf8427e&quot;</ETag><Size>412</Size><StorageClass>STANDARD</StorageClass></Contents>`+
 			`<Contents><Key>db/dump-2024-09-01.sql.gz</Key><LastModified>2024-09-01T03:00:00.000Z</LastModified><ETag>&quot;9e107d9d372bb6826bd81d3542a419d6&quot;</ETag><Size>10485760</Size><StorageClass>STANDARD</StorageClass></Contents>`+
 			`<Contents><Key>README.txt</Key><LastModified>2024-02-10T09:30:00.000Z</LastModified><ETag>&quot;e4d909c290d0fb1ca068ffaddf22cbd0&quot;</ETag><Size>96</Size><StorageClass>STANDARD</StorageClass></Contents>`+

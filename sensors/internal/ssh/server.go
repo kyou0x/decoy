@@ -160,7 +160,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 
 	host := registry.SettingString(matched, "hostname", "bastion-02")
 	// Idle sessions are cut after 10 minutes.
-	timer := time.AfterFunc(10*time.Minute, func() { conn.Close() })
+	timer := time.AfterFunc(10*time.Minute, func() { _ = conn.Close() })
 	defer timer.Stop()
 
 	for nch := range chans {

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"html"
 	"math/rand/v2"
 	"path"
 	"strings"
@@ -24,6 +25,7 @@ func rngFor(seed string, parts ...string) *rand.Rand {
 		h.Write([]byte(p))
 	}
 	s := h.Sum(nil)
+	// #nosec G404 -- tarpit content must be reproducible from (seed, path); it protects nothing.
 	return rand.New(rand.NewPCG(binary.BigEndian.Uint64(s[:8]), binary.BigEndian.Uint64(s[8:16])))
 }
 
@@ -261,6 +263,8 @@ func ListingHTML(seed, base, rel string) []byte {
 	if rel != "" {
 		cur = base + rel + "/"
 	}
+	// rel comes from the request path; escape it so the listing cannot reflect markup.
+	cur = html.EscapeString(cur)
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "<html>\n<head><title>Index of %s</title></head>\n<body>\n<h1>Index of %s</h1><hr><pre><a href=\"../\">../</a>\n", cur, cur)
 	for _, d := range dirs {

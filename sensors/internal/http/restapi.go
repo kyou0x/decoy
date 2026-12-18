@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"html"
 	"math/rand/v2"
 	nethttp "net/http"
 	"regexp"
@@ -36,7 +37,8 @@ type customer struct {
 
 func seedFor(canaryID string) *rand.Rand {
 	h := fnv.New64a()
-	h.Write([]byte(canaryID))
+	_, _ = h.Write([]byte(canaryID)) // hash.Hash writes never fail
+	// #nosec G404 -- fake records must be stable per decoy; they protect nothing.
 	return rand.New(rand.NewPCG(h.Sum64(), 0x5eed))
 }
 
@@ -128,7 +130,8 @@ func serveRESTAPI(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.Sens
 		return writeJSON(w, 200, openAPIDoc(d)), token
 	case "/docs":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprintf(w, docsHTML, title, title, note)
+		esc := html.EscapeString(title)
+		_, _ = fmt.Fprintf(w, docsHTML, esc, esc, html.EscapeString(note))
 		return 200, token
 	case "/", "/health", "/healthz":
 		return writeJSON(w, 200, map[string]any{"service": title, "status": "ok", "docs": "/docs"}), token

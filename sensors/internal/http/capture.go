@@ -99,7 +99,7 @@ func Delay(minD, maxD time.Duration) {
 		time.Sleep(minD)
 		return
 	}
-	time.Sleep(minD + time.Duration(rand.Int64N(int64(maxD-minD))))
+	time.Sleep(minD + time.Duration(rand.Int64N(int64(maxD-minD)))) // #nosec G404 -- latency jitter, not a secret
 }
 
 // statusRecorder captures the status code written by a handler.
