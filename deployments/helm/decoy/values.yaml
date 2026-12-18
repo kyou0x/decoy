@@ -137,6 +137,8 @@ trap:
   # X-Forwarded-For is honored. Empty: the TCP peer is the source and the header is
   # ignored, so attackers cannot forge their address. Set only to your proxy's range.
   trustedProxyCIDRs: ""
+  # Record requests that match no decoy (recon, scanners) as events without a canary id.
+  emitUnmatched: true
   service:
     # LoadBalancer or NodePort is typical; trap traffic must reach the sensor directly.
     type: ClusterIP

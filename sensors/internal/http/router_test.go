@@ -17,7 +17,9 @@ import (
 
 func sp(s string) *string { return &s }
 
-func setup() (*httptest.Server, *emit.Recorder) {
+func setup() (*httptest.Server, *emit.Recorder) { return setupWith(nil) }
+
+func setupWith(opt func(*Router)) (*httptest.Server, *emit.Recorder) {
 	cfg := contract.SensorConfig{ConfigVersion: "v1", Decoys: []contract.SensorDecoyConfig{
 		{DecoyID: "1", CanaryID: "urlc1", Type: contract.DecoyTypeURLCanary, Status: "active", PathPrefix: sp("/c/urlc1")},
 		{DecoyID: "2", CanaryID: "rest1", Type: contract.DecoyTypeRESTAPI, Status: "active", Hostname: sp("api.trap.localhost"),
@@ -29,7 +31,11 @@ func setup() (*httptest.Server, *emit.Recorder) {
 	h := registry.NewHolder()
 	h.Apply(cfg)
 	rec := &emit.Recorder{}
-	return httptest.NewServer(NewRouter(h, rec, slog.Default())), rec
+	rt := NewRouter(h, rec, slog.Default())
+	if opt != nil {
+		opt(rt)
+	}
+	return httptest.NewServer(rt), rec
 }
 
 func do(t *testing.T, method, url, host string, hdr map[string]string, body string) (int, string) {
@@ -101,7 +107,7 @@ func TestTrapRouting(t *testing.T) {
 			mcpCall = &evs[i]
 		}
 	}
-	if got[contract.ActionAWSAPICall] != 1 || got[contract.ActionMCPInitialize] != 1 || got[contract.ActionMCPToolCall] != 1 || got[contract.ActionHTTPRequest] != 5 {
+	if got[contract.ActionAWSAPICall] != 1 || got[contract.ActionMCPInitialize] != 1 || got[contract.ActionMCPToolCall] != 1 || got[contract.ActionHTTPRequest] != 6 {
 		t.Fatalf("event counts: %v", got)
 	}
 	if restHit == nil || restHit.InstructionCanary == nil || *restHit.InstructionCanary != "ic-REST" {
@@ -109,5 +115,32 @@ func TestTrapRouting(t *testing.T) {
 	}
 	if mcpCall == nil || mcpCall.MCP.Tool != "read_vault_secret" {
 		t.Fatalf("mcp event: %+v", mcpCall)
+	}
+}
+
+func TestUnmatchedRequestsAreRecorded(t *testing.T) {
+	srv, rec := setup()
+	defer srv.Close()
+	if c, _ := do(t, "GET", srv.URL+"/.env", "unknown.example", map[string]string{"User-Agent": "nuclei"}, ""); c != 404 {
+		t.Fatal("status", c)
+	}
+	evs := rec.All()
+	if len(evs) != 1 {
+		t.Fatalf("events = %d, want 1", len(evs))
+	}
+	ev := evs[0]
+	if ev.CanaryID != nil || ev.HTTP == nil || ev.HTTP.Path != "/.env" || ev.Response == nil || ev.Response.Status != 404 {
+		t.Fatalf("unmatched event: %+v", ev)
+	}
+}
+
+func TestUnmatchedRequestsCanBeSilenced(t *testing.T) {
+	srv, rec := setupWith(func(rt *Router) { rt.EmitUnmatched = false })
+	defer srv.Close()
+	if c, _ := do(t, "GET", srv.URL+"/.env", "unknown.example", nil, ""); c != 404 {
+		t.Fatal("status", c)
+	}
+	if n := len(rec.All()); n != 0 {
+		t.Fatalf("events = %d, want 0", n)
 	}
 }
