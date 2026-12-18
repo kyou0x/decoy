@@ -30,6 +30,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - README rewritten for the open-source project.
+- Events are no longer lost when Redis is unavailable at ingest or the stream
+  is trimmed: the engine worker redelivers stored events that are still
+  unprocessed after `DECOY__REDELIVER_AFTER_SECONDS` (default 120 s, within
+  `DECOY__REDELIVER_WINDOW_SECONDS`, default 24 h).
 
 ### Security
 

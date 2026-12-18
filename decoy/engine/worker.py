@@ -34,6 +34,7 @@ from decoy.engine.pipeline import (
     EngineCaches,
     close_idle_sessions,
     process_event,
+    redeliver_unprocessed,
     sync_builtin_rules,
 )
 from decoy.streams import (
@@ -188,6 +189,13 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 logger.info("closed {} idle session(s)", len(closed))
         except Exception:
             logger.exception("idle session sweep failed")
+        try:
+            async with get_async_session_context_manager() as db:
+                redelivered = await redeliver_unprocessed(db, redis)
+            if redelivered:
+                logger.warning("redelivered {} unprocessed event(s) to the stream", redelivered)
+        except Exception:
+            logger.exception("unprocessed event redelivery failed")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 

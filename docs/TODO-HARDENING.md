@@ -61,7 +61,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decoys] decoy/decoys/service.py — PATCH `config` only updates config JSON; material (hostnames, token_public) is not regenerated, rotate to refresh.
 - [decoys] decoy/decoys/generators/*.py — API/doc tokens embed the canary id in plain text (`sk_live_<canary>...`); AWS key id embeds it uppercased; no entropy review.
 - [ingest] decoy/ingest/service.py — decoy resolution matches `credential_used` by sha256 of the raw value, the `Bearer `-stripped value, and the part after `:`; AWS by access key id. Instruction-canary-only matches set decoy_id but canary_hit=false.
-- [ingest] decoy/ingest/service.py — Redis publish failure is only logged; events stay stored but unprocessed (no outbox/replay). Body `sensor_id` is ignored in favour of the authenticated sensor.
+- [ingest] decoy/ingest/service.py — Redis publish failure is only logged; events stay stored but unprocessed (no outbox/replay). Body `sensor_id` is ignored in favour of the authenticated sensor. FIXED (replay): the worker sweep redelivers events still unprocessed after `DECOY__REDELIVER_AFTER_SECONDS`; the events table is the outbox.
 - [ingest] decoy/ingest/service.py:heartbeat — builds the full sensor config on every heartbeat just to compute `config_version`.
 - [integrations] decoy/integrations/service.py — `Integration.config` stores Fernet-encrypted secret fields; `send_test` receives the ORM row with encrypted secrets (engine must use `decoy.integrations.service.decrypt_config`).
 - [sessions] decoy/sessions/service.py — `NarrativeRegenerate.model` is not forwarded to `generate_narrative` (no model parameter).

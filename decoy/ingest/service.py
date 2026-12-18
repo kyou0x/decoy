@@ -3,7 +3,7 @@
 import hashlib
 import uuid
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any
 
 from loguru import logger
 from redis.asyncio import Redis
@@ -39,7 +39,7 @@ from decoy.lures.service import (
     sensor_tarpit,
     to_sensor_lure,
 )
-from decoy.streams import EVENTS_STREAM, STREAM_MAXLEN, EventStreamMessage
+from decoy.streams import publish_events
 
 HANDOFF_CONFIG_MAX = 2000
 
@@ -260,18 +260,9 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
 
     if inserted:
         try:
-            pipe = get_redis().pipeline()
-            for ev_id in inserted:
-                msg = EventStreamMessage(event_id=ev_id, workspace_id=sensor.workspace_id)
-                pipe.xadd(
-                    EVENTS_STREAM,
-                    cast(Any, msg.to_fields()),
-                    maxlen=STREAM_MAXLEN,
-                    approximate=True,
-                )
-            await pipe.execute()
+            await publish_events(get_redis(), ((e, sensor.workspace_id) for e in inserted))
         except Exception as exc:
-            # TODO-HARDENING: events are stored but unprocessed if Redis is down.
+            # Stored events stay unprocessed (session_id NULL); the engine redelivers them.
             logger.error("Failed to publish {} events to Redis: {}", len(inserted), exc)
     return IngestAccepted(accepted=len(inserted), duplicates=len(batch.events) - len(inserted))
 

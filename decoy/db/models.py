@@ -326,6 +326,11 @@ class Event(TimestampedBase):
         Index("ix_events_workspace_occurred", "workspace_id", text("occurred_at DESC")),
         Index("ix_events_session", "session_id"),
         Index(
+            "ix_events_unprocessed",
+            "received_at",
+            postgresql_where=text("session_id IS NULL"),
+        ),
+        Index(
             "ix_events_workspace_decoy_occurred",
             "workspace_id",
             "decoy_id",
