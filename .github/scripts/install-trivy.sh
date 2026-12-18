@@ -8,8 +8,8 @@ asset="trivy_${version}_Linux-64bit.tar.gz"
 base="https://github.com/aquasecurity/trivy/releases/download/v${version}"
 dir="$(mktemp -d)"
 
-curl -fsSL --retry 3 -o "${dir}/${asset}" "${base}/${asset}"
-curl -fsSL --retry 3 -o "${dir}/checksums.txt" "${base}/trivy_${version}_checksums.txt"
+curl -fsSL --retry 5 --retry-all-errors -o "${dir}/${asset}" "${base}/${asset}"
+curl -fsSL --retry 5 --retry-all-errors -o "${dir}/checksums.txt" "${base}/trivy_${version}_checksums.txt"
 (cd "${dir}" && grep " ${asset}\$" checksums.txt | sha256sum --check --strict -)
 
 tar -xzf "${dir}/${asset}" -C "${dir}" trivy
