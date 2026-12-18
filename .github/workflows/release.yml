@@ -103,7 +103,8 @@ jobs:
         with:
           go-version: "1.26"
           check-latest: true
-          cache-dependency-path: sensors/go.sum
+          # Release artifacts are built without a restored cache (cache poisoning).
+          cache: false
       - name: Build static sensor binaries
         working-directory: sensors
         env:

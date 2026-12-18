@@ -34,7 +34,7 @@ DISCLOSURE_FIELD_MAX = 256
 """Max chars of every other `disclosure` string field."""
 DISCLOSURE_TOOLS_MAX = 64
 """Max entries in `disclosure.tools` (each at most `DISCLOSURE_FIELD_MAX` chars)."""
-LURE_TOKEN_PATTERN = r"^[a-z2-7]{12}$"
+LURE_TOKEN_PATTERN = r"^[a-z2-7]{12}$"  # noqa: S105 - validation regex, not a secret
 """Lure tokens: 12-char lowercase base32, unique per (decoy, layer, variant)."""
 LURE_TEXT_MAX = 4096
 FINGERPRINT_FIELD_MAX = 512
