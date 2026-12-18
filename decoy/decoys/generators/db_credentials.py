@@ -25,7 +25,8 @@ class DbCredentialsGenerator:
     config_model = DbCredentialsConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, DbCredentialsConfig)
+        if not isinstance(decoy.config, DbCredentialsConfig):
+            raise TypeError("db_credentials generator needs DbCredentialsConfig")
         cfg = decoy.config
         password = rand_password()
         conn = f"postgresql://{cfg.username}:{password}@{ctx.db_host}:{ctx.db_port}/{cfg.database}"

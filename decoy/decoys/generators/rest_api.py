@@ -26,7 +26,8 @@ class RestApiGenerator:
     config_model = RestApiConfig
 
     def generate(self, decoy: DecoyDraft, ctx: GeneratorContext) -> GeneratedMaterial:
-        assert isinstance(decoy.config, RestApiConfig)
+        if not isinstance(decoy.config, RestApiConfig):
+            raise TypeError("rest_api generator needs RestApiConfig")
         token = f"sk_live_{decoy.canary_id}{rand_alnum(22)}"
         return GeneratedMaterial(
             public=DecoyPublicMaterial(
