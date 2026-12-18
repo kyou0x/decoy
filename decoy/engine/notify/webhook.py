@@ -4,8 +4,8 @@ import hashlib
 import hmac
 
 import httpx
-import orjson
 
+from decoy import json_codec
 from decoy.engine.notify.payload import AlertPayload
 from decoy.integrations.types import WebhookConfig
 
@@ -17,7 +17,7 @@ def sign(secret: str, body: bytes) -> str:
 
 
 async def send(cfg: WebhookConfig, payload: AlertPayload) -> None:
-    body = orjson.dumps(
+    body = json_codec.dumps(
         {"type": "alert.test" if payload.get("test") else "alert.created", "alert": payload}
     )
     headers = {"Content-Type": "application/json", "User-Agent": "decoy-notifier/1", **cfg.headers}

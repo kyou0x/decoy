@@ -13,7 +13,7 @@ Conventions mirror Tracecat's backend, trimmed for MVP speed.
   `TypedDict` only when dict semantics are needed. `config JSONB` columns are
   validated by a per-type Pydantic model on the way in and out.
 - `@dataclass(frozen=True, slots=True)` for value objects.
-- `orjson` for JSON. `loguru` for logging.
+- `decoy.json_codec` for JSON (standard library; no native JSON dependency in the path of attacker data). `loguru` for logging.
 - Short docstrings on public functions; no essays.
 
 ## Module layout

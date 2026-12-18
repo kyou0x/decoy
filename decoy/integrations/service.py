@@ -5,12 +5,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
 from fastapi import HTTPException, status
 from pydantic import SecretStr, TypeAdapter
 from sqlalchemy import select
 
-from decoy import crypto
+from decoy import crypto, json_codec
 from decoy.audit.service import record
 from decoy.db.enums import DeliveryStatus, IntegrationType
 from decoy.db.models import Integration
@@ -42,7 +41,7 @@ def encrypt_config(
             data[field] = previous[field]
         else:
             data[field] = crypto.encrypt(value)
-    return orjson.loads(orjson.dumps(data))
+    return json_codec.loads(json_codec.dumps(data))
 
 
 def decrypt_config(stored: dict[str, Any]) -> IntegrationConfig:

@@ -5,8 +5,7 @@ import socket
 from datetime import datetime
 from typing import Any
 
-import orjson
-
+from decoy import json_codec
 from decoy.engine.mitre import technique_name
 from decoy.engine.notify.payload import AlertPayload
 from decoy.integrations.types import SyslogConfig, SyslogTransport
@@ -63,7 +62,7 @@ def format_rfc5424(cfg: SyslogConfig, payload: AlertPayload) -> bytes:
     pri = cfg.facility * 8 + _SYSLOG_SEVERITY.get(str(payload["severity"]), 5)
     ts = datetime.fromisoformat(str(payload["created_at"])).isoformat(timespec="milliseconds")
     host = socket.gethostname() or "-"
-    msg = orjson.dumps(ocsf_detection_finding(payload)).decode()
+    msg = json_codec.dumps(ocsf_detection_finding(payload)).decode()
     sd = f'[decoy@32473 alert_id="{payload["id"]}" severity="{payload["severity"]}"]'
     line = f"<{pri}>1 {ts} {host} {cfg.app_name} - DETECTION {sd} ﻿{msg}"
     return line.encode()
