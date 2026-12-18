@@ -170,6 +170,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [deploy] Helm secrets fail closed: `required` on JWT, Fernet, lure seed, sensor tokens and DB/Redis URIs unless `secrets.existingSecret` is set.
 - [deploy] Helm migrations run in a hook Job (`post-install,pre-upgrade`), not in API pods; sensors get no platform secret, only their own token.
 - [deploy] Helm images are per component (`decoy-api`, `decoy-ui`, `decoy-trap`, `decoy-ssh`) with tag = appVersion; `decoy-api` serves api, worker and mcp.
+- [decision] roadmap — post-MVP work follows `docs/spec/roadmap.md`: 100% Apache-2.0 with no paid tier or commercial service, zero mandatory cost (paid APIs are optional connectors with free or offline defaults), local LLM as the default provider.
+- [decision] roadmap — dependency license policy: OSI licenses compatible with Apache-2.0 only; no BSL, SSPL, Elastic License or Timescale License; GPL/AGPL tools only as separate processes. Analytics store is ClickHouse (Apache-2.0), not TimescaleDB, whose compression and continuous aggregates are under the Timescale License.
+- [decision] roadmap — LLMs never create or suppress alerts; detection stays deterministic and LLM output is advisory only.
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
