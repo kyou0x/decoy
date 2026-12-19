@@ -136,6 +136,12 @@ kubectl -n decoy get pods
 `helm lint` does not fail on missing required secrets; `helm template` and
 `helm install` do. Render with real values to catch those.
 
+Optional end-to-end check on a throwaway [kind](https://kind.sigs.k8s.io) cluster:
+`just e2e-kind` (or `scripts/e2e/kind.sh`; `KEEP=1` keeps the cluster). It builds the
+images, installs the chart with the bundled Postgres and Redis, two API replicas, a
+worker HPA and backups, waits for every rollout, signs a user in through the API and
+runs one backup. The same check runs on demand in GitHub Actions ("E2E (manual)").
+
 ## TLS
 
 With `ingress.tls.enabled=true` the ingress serves the certificate in

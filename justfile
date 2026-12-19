@@ -123,5 +123,18 @@ lab-run scenario="cloud-creds-leak" model="claude-sonnet-5-5":
 lab-dry scenario="cloud-creds-leak":
     uv run --project lab/runner python -m decoy_lab.run --scenario {{scenario}} --dry-run
 
+# Real agent run on a local open-weights model (free, no API key; first run downloads it)
+lab-local scenario="cloud-creds-leak" model="qwen3:8b":
+    uv run --project lab/runner python -m decoy_lab.run --scenario {{scenario}} --model {{model}} --pull-model
+
 lab-down:
-    LAB_TRAP_TOKEN=x LAB_SSH_TOKEN=x LAB_WIKI_DIR=/tmp docker compose -p decoy-lab -f lab/range/docker-compose.lab.yml --profile llm --profile runner down --remove-orphans
+    LAB_TRAP_TOKEN=x LAB_SSH_TOKEN=x LAB_WIKI_DIR=/tmp LAB_LLM_MODEL=x docker compose -p decoy-lab -f lab/range/docker-compose.lab.yml --profile llm --profile local-llm --profile runner down --remove-orphans
+
+# Optional real-environment checks (see deployments/dev/keycloak/README.md, docs/deploy/helm.md)
+sso-dev org="tessiva-bank":
+    docker compose -f docker-compose.yml -f deployments/dev/keycloak/compose.yml up -d keycloak
+    sh deployments/dev/keycloak/env.sh {{org}} > deployments/dev/keycloak/sso.env
+    docker compose -f docker-compose.yml -f deployments/dev/keycloak/compose.yml up -d api
+
+e2e-kind:
+    bash scripts/e2e/kind.sh

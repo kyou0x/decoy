@@ -1,0 +1,30 @@
+# Optional local IdP for trying OIDC and SAML sign-in. Development only: fixed
+# credentials, HTTP, dev mode. Use with the main stack:
+#   just sso-dev
+# or
+#   docker compose -f docker-compose.yml -f deployments/dev/keycloak/compose.yml up -d
+# See deployments/dev/keycloak/README.md.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-admin
+      KC_HTTP_PORT: "8180"
+      # Browsers use localhost:8180; the API reaches the same server as keycloak:8180.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports:
+      - "127.0.0.1:8180:8180"
+    volumes:
+      - ./deployments/dev/keycloak/realm-decoy.json:/opt/keycloak/data/import/realm-decoy.json:ro
+    networks: [edge]
+
+  api:
+    env_file:
+      - path: .env
+        required: false
+      # Written by deployments/dev/keycloak/env.sh (IdP certificate, client settings).
+      - path: deployments/dev/keycloak/sso.env
+        required: false

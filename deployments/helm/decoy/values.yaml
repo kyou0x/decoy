@@ -61,6 +61,8 @@ config:
     providerName: SSO
     # Default: <apiUrl>/v1/auth/oidc/callback. Register this URI at the IdP.
     redirectUri: ""
+    # Optional in-cluster discovery address when the API cannot reach the issuer URL.
+    discoveryUrl: ""
     scopes: openid email profile
     groupsClaim: groups
   # SAML 2.0. Empty idpEntityId disables it. Register <apiUrl>/v1/auth/saml/metadata

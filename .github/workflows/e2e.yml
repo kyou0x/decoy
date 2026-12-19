@@ -1,0 +1,35 @@
+name: E2E (manual)
+
+# Optional, heavier end-to-end checks. Run from the Actions tab when needed; nothing
+# else depends on them.
+on:
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: Install the Helm chart on kind and check it (scripts/e2e/kind.sh)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    name: helm chart on kind
+    if: inputs.chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: decoy-e2e
+      - name: Install and check the chart
+        env:
+          CLUSTER: decoy-e2e
+        run: bash scripts/e2e/kind.sh

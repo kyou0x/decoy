@@ -42,6 +42,7 @@ class FakeIdp:
         self.challenge = ""
         self.nonce = ""
         self.id_token_override: str | None = None
+        self.requested: list[str] = []
 
     def jwks(self) -> dict[str, Any]:
         jwk = json.loads(RSAAlgorithm.to_jwk(self.key.public_key()))
@@ -67,6 +68,7 @@ class FakeIdp:
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        self.requested.append(f"{request.url.host}{path}")
         if path == "/.well-known/openid-configuration":
             return httpx.Response(
                 200,
@@ -237,6 +239,21 @@ async def test_open_redirect_is_blocked(sso: tuple[httpx.AsyncClient, FakeIdp]) 
     client, idp = sso
     r = await _finish(client, await _start(client, idp, next_path="//evil.example.net/x"))
     assert r.headers["location"] == f"{APP}/"
+
+
+async def test_discovery_from_internal_address(
+    sso: tuple[httpx.AsyncClient, FakeIdp], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The API may fetch discovery from an in-cluster address; the issuer must still match."""
+    monkeypatch.setattr(
+        config,
+        "DECOY__OIDC_DISCOVERY_URL",
+        "http://idp.internal:8080/.well-known/openid-configuration",
+    )
+    client, idp = sso
+    r = await _finish(client, await _start(client, idp))
+    assert r.headers["location"] == f"{APP}/workspaces"
+    assert idp.requested[0] == "idp.internal/.well-known/openid-configuration"
 
 
 async def test_config_endpoint(sso: tuple[httpx.AsyncClient, FakeIdp]) -> None:

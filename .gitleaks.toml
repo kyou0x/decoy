@@ -19,4 +19,6 @@ paths = [
   '''^tests/''',
   '''^docs/demo-world\.md$''',
   '''^lab/''',
+  # Local-only Keycloak realm with public dev credentials (deployments/dev/keycloak/README.md).
+  '''^deployments/dev/keycloak/''',
 ]

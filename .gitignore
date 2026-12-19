@@ -7,6 +7,7 @@ frontend/src/client/
 *.pyc
 .claude/settings.local.json
 lab/runs/
+deployments/dev/keycloak/sso.env
 scripts/.demo_material.json
 
 # Local tooling and secrets (additions)
