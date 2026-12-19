@@ -194,6 +194,40 @@ ingress:
   tls:
     enabled: false
     secretName: decoy-tls
+    # With cert-manager installed, name a ClusterIssuer (e.g. letsencrypt-prod) and the
+    # certificate in secretName is issued and renewed automatically.
+    certManagerClusterIssuer: ""
+
+# High availability for the stateless components (api, worker, mcp, ui). Run them with
+# replicas >= 2 or autoscaling, and use a managed or HA Postgres and Redis.
+highAvailability:
+  # Spread replicas of each component across nodes (and zones when labeled).
+  spreadAcrossNodes: true
+  # PodDisruptionBudget (minAvailable: 1) for components running 2+ replicas.
+  podDisruptionBudget: true
+
+# HorizontalPodAutoscaler per component (CPU utilization). Replaces `replicas` when on.
+autoscaling:
+  api: {enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70}
+  worker: {enabled: false, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70}
+  ui: {enabled: false, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+
+# Scheduled logical backups of the Decoy database (pg_dump, custom format) to a volume.
+# Also back up DECOY__ENCRYPTION_KEY separately: without it, stored integration secrets
+# in a restored database cannot be decrypted.
+backup:
+  enabled: false
+  schedule: "0 3 * * *"
+  retentionDays: 14
+  image: postgres:16
+  # Use an existing PVC (e.g. backed by NFS or an object-storage CSI driver), or let the
+  # chart create one.
+  existingClaim: ""
+  storageSize: 20Gi
+  storageClassName: ""
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
 
 podSecurityContext:
   runAsNonRoot: true

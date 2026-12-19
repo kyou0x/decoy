@@ -72,7 +72,10 @@ jobs:
         # The chart fails closed on missing secrets; point it at an existing Secret to render.
         run: >-
           trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL
-          --helm-set secrets.existingSecret=decoy-secrets deployments/helm/decoy
+          --helm-set secrets.existingSecret=decoy-secrets
+          --helm-set backup.enabled=true
+          --helm-set autoscaling.api.enabled=true
+          deployments/helm/decoy
 
   trivy-images:
     name: trivy image (${{ matrix.name }})

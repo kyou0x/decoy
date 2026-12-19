@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Helm chart production options: automatic TLS through cert-manager
+  (`ingress.tls.certManagerClusterIssuer`), HorizontalPodAutoscalers
+  (`autoscaling.*`), PodDisruptionBudgets and node/zone spreading
+  (`highAvailability.*`), and scheduled `pg_dump` backups with retention
+  (`backup.*`). Restore steps are in `docs/deploy/helm.md`.
 - Single sign-on with any OpenID Connect provider (authorization code + PKCE,
   state, nonce, JWKS-verified ID tokens): accounts are matched by IdP
   identity, linked by verified email, or provisioned into a default

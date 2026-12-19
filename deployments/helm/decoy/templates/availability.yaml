@@ -1,0 +1,53 @@
+{{- /*
+PodDisruptionBudgets and HorizontalPodAutoscalers for the stateless components.
+A PDB is rendered only when a component can actually lose a pod (2+ replicas or an HPA
+with minReplicas >= 2); with one replica it would block node drains.
+*/}}
+{{- range $component := list "api" "worker" "mcp" "ui" }}
+{{- $cfg := index $.Values $component }}
+{{- $hpa := index ($.Values.autoscaling | default dict) $component | default dict }}
+{{- if $cfg.enabled }}
+{{- $min := $cfg.replicas | default 1 | int }}
+{{- if $hpa.enabled }}{{- $min = $hpa.minReplicas | int }}{{- end }}
+{{- if and $.Values.highAvailability.podDisruptionBudget (ge $min 2) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" $ "component" $component) }}
+  labels:
+    {{- include "decoy.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "decoy.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- if $hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "decoy.componentName" (dict "root" $ "component" $component) }}
+  labels:
+    {{- include "decoy.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "decoy.componentName" (dict "root" $ "component" $component) }}
+  minReplicas: {{ $hpa.minReplicas }}
+  maxReplicas: {{ $hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $hpa.targetCPUUtilizationPercentage }}
+{{- end }}
+{{- end }}
+{{- end }}
