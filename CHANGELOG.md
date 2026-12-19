@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Rules API: create, update and delete custom workspace rules, and add scoped
+  exceptions (with optional expiry) to any rule, built-in or custom. A new
+  `cidr` operator matches source ranges. Exceptions never hide an event that
+  presents a decoy or handed-off credential, and user-authored conditions are
+  validated (size, regex, CIDR) before they are stored. Workspace overrides of
+  built-in rules now always use the current built-in definition.
 - Sensor replicas can share tarpit sessions through Redis
   (`DECOY_TARPIT_REDIS_URL`), so per-session quotas and the concurrent-session
   cap hold across a load balancer instead of multiplying per replica. Redis
