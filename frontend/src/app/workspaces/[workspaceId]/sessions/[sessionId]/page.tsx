@@ -91,6 +91,12 @@ export default function SessionDetailPage() {
             : "none",
         ],
         ["Credential lineage", s.credential_lineage ?? "none"],
+        [
+          "Engagement",
+          s.engagement_strategy
+            ? `${s.engagement_strategy}: ${s.engagement_reason ?? ""}`
+            : "none",
+        ],
         ["Events", String(s.event_count)],
         ["Decoys involved", String(s.decoy_ids.length)],
         ["First seen", new Date(s.first_seen_at).toLocaleString()],

@@ -44,7 +44,10 @@ type Extras struct {
 	Lure       *contract.LureHit
 	Disclosure *contract.Disclosure
 	Tarpit     *contract.TarpitStats
-	Exempt     bool
+	Exempt     bool     // matched the lure exemptions (event exempt flag)
+	Plain      bool     // no lures, no tarpit: exempt or engagement observe
+	Burn       bool     // engagement burn: tarpit drip and earlier rate limits (within caps)
+	Served     []string // lure ids placed in the response (event lures_served)
 }
 
 // Capture reads (and restores) the body and builds HTTPDetails.

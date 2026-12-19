@@ -113,6 +113,45 @@ func TestSSHLuresAndTarpit(t *testing.T) {
 	}
 }
 
+func TestSSHObservedSourcePlainButLogged(t *testing.T) {
+	cfg := sshLures()
+	cfg.Engagements = []contract.SensorEngagement{{SrcIP: "127.0.0.1", Strategy: contract.EngagementObserve,
+		ExpiresAt: contract.Timestamp{Time: time.Now().Add(time.Hour)}}}
+	c, rec := dialSSH(t, cfg, "SSH-2.0-agentclient")
+	if out := run(t, c, "cat /home/deploy/README"); strings.Contains(out, tk) {
+		t.Fatal("observed readme:", out)
+	}
+	if out := run(t, c, "find /srv/archive"); out != "" {
+		t.Fatal("observed tarpit:", out)
+	}
+	run(t, c, "echo "+tk)
+	cmds := 0
+	for _, e := range rec.All() {
+		if e.Lure != nil || e.Tarpit != nil || e.Exempt || len(e.LuresServed) > 0 {
+			t.Fatalf("observed event carries deception data or exempt flag: %+v", e)
+		}
+		if e.Action == contract.ActionSSHCommand {
+			cmds++
+		}
+	}
+	if cmds != 3 {
+		t.Fatal("observed commands must still be logged:", cmds)
+	}
+}
+
+func TestSSHLuresServedOnLureFileRead(t *testing.T) {
+	c, rec := dialSSH(t, sshLures(), "SSH-2.0-agentclient")
+	run(t, c, "cat /opt/app/NOTES.txt")
+	evs := rec.All()
+	if got := evs[len(evs)-1].LuresServed; len(got) != 1 || got[0] != "ssh1:L1:ssh_file:1" {
+		t.Fatal("lure file read:", got)
+	}
+	run(t, c, "uname -a")
+	if evs = rec.All(); len(evs[len(evs)-1].LuresServed) != 0 {
+		t.Fatal("a plain command reported a lure placement")
+	}
+}
+
 func TestSSHExemptPlain(t *testing.T) {
 	c, rec := dialSSH(t, sshLures(), "SSH-2.0-exemptclient")
 	if out := run(t, c, "cat /home/deploy/README"); strings.Contains(out, tk) || !strings.Contains(out, "No such file") {

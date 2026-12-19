@@ -3,6 +3,9 @@
 import base64
 import hashlib
 import ipaddress
+import math
+import uuid
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 
@@ -10,14 +13,23 @@ import yaml
 from fastapi import HTTPException, status
 from loguru import logger
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy import config
 from decoy.audit.service import record
-from decoy.db.enums import DecoyType, LureChannel, LureLayer
-from decoy.db.models import Workspace
+from decoy.db.enums import DecoyType, LureChannel, LureLayer, VariantSelection
+from decoy.db.models import LureVariantStat, Workspace
 from decoy.ingest.schemas import LURE_TEXT_MAX, SensorLure, SensorTarpitConfig
+from decoy.lures.bandit import BANDIT_MIN_IMPRESSIONS, Choice, VariantStats, choose, reward
 from decoy.lures.policy import validate_lure
-from decoy.lures.schemas import LureEnvFloor, LureSettingsRead, LureSettingsUpdate
+from decoy.lures.schemas import (
+    LureChannelPerformance,
+    LureEnvFloor,
+    LureSettingsRead,
+    LureSettingsUpdate,
+    LureVariantPerformance,
+    LureVariantStatsRead,
+)
 from decoy.lures.types import LureBankFile, LureSettings, LureTemplate, LureVariant, TarpitSettings
 from decoy.service import BaseWorkspaceService
 
@@ -88,6 +100,9 @@ def bait_seed(seed: str, decoy_key: str) -> str:
     return hashlib.sha256(f"bait|{seed}|{decoy_key}".encode()).hexdigest()[:32]
 
 
+type ChannelKey = tuple[LureLayer, LureChannel]
+
+
 def resolve_variants(
     *,
     decoy_id: str,
@@ -96,17 +111,24 @@ def resolve_variants(
     decoy_host: str | None,
     layers: set[LureLayer],
     seed: str,
+    orders: Mapping[ChannelKey, Sequence[int]] | None = None,
 ) -> list[LureVariant]:
     """Pick and policy-check one variant per applicable (layer, channel). Fails closed:
-    a violating variant is logged and the next one is tried; if none passes, the lure is dropped."""
+    a violating variant is logged and the next one is tried; if none passes, the lure is dropped.
+
+    `orders` (bandit, per (layer, channel)) replaces the seeded walk with a ranked one."""
     out: list[LureVariant] = []
     for tpl in load_bank():
         if tpl.layer not in layers or decoy_type not in decoy_types_for_channel(tpl.channel):
             continue
         n = len(tpl.variants)
-        start = pick_variant(seed, decoy_id, tpl.layer, tpl.channel, n)
-        for off in range(n):
-            idx = (start + off) % n
+        ranked = (orders or {}).get((tpl.layer, tpl.channel))
+        if ranked:
+            walk: Iterable[int] = ranked
+        else:
+            start = pick_variant(seed, decoy_id, tpl.layer, tpl.channel, n)
+            walk = ((start + off) % n for off in range(n))
+        for idx in walk:
             text = tpl.variants[idx]
             violations = validate_lure(text, decoy_host, tpl.layer)
             if violations or len(text) > LURE_TEXT_MAX:
@@ -135,6 +157,83 @@ def resolve_variants(
             )
             break
     return out
+
+
+# --- Bandit selection ----------------------------------------------------------
+
+
+@cache
+def eligible_variants(layer: LureLayer, channel: LureChannel) -> tuple[int, ...]:
+    """Variants of a bank template that pass the lure policy naming no host at all (the
+    strictest check, valid for every decoy of a workspace). Policy failures never compete."""
+    for tpl in load_bank():
+        if tpl.layer is layer and tpl.channel is channel:
+            return tuple(
+                i
+                for i, text in enumerate(tpl.variants)
+                if len(text) <= LURE_TEXT_MAX and not validate_lure(text, None, layer)
+            )
+    return ()
+
+
+def _key_of(row: LureVariantStat) -> ChannelKey | None:
+    try:
+        return LureLayer(row.layer), LureChannel(row.channel)
+    except ValueError:
+        return None
+
+
+def group_stats(rows: Iterable[LureVariantStat]) -> dict[ChannelKey, dict[int, VariantStats]]:
+    out: dict[ChannelKey, dict[int, VariantStats]] = {}
+    for r in rows:
+        key = _key_of(r)
+        if key is None:
+            continue
+        out.setdefault(key, {})[r.variant] = VariantStats(
+            impressions=r.impressions,
+            sessions=r.sessions,
+            conversions=r.conversions,
+            dwell_ms=r.dwell_ms,
+            bytes=r.bytes,
+        )
+    return out
+
+
+def bandit_choices(
+    stats: Mapping[ChannelKey, Mapping[int, VariantStats]],
+) -> dict[ChannelKey, Choice]:
+    """One deterministic choice per bank (layer, channel)."""
+    return {
+        (t.layer, t.channel): choose(
+            t.layer,
+            stats.get((t.layer, t.channel), {}),
+            eligible_variants(t.layer, t.channel),
+            min_impressions=BANDIT_MIN_IMPRESSIONS,
+        )
+        for t in load_bank()
+    }
+
+
+async def load_variant_stats(
+    session: AsyncSession, workspace_id: uuid.UUID
+) -> list[LureVariantStat]:
+    return list(
+        (
+            await session.scalars(
+                select(LureVariantStat).where(LureVariantStat.workspace_id == workspace_id)
+            )
+        ).all()
+    )
+
+
+async def variant_orders(
+    session: AsyncSession, workspace_id: uuid.UUID, eff: LureSettings
+) -> dict[ChannelKey, tuple[int, ...]]:
+    """Ranked variants per (layer, channel) the bandit decided; empty = seeded everywhere."""
+    if eff.variant_selection is not VariantSelection.BANDIT:
+        return {}
+    choices = bandit_choices(group_stats(await load_variant_stats(session, workspace_id)))
+    return {k: c.order for k, c in choices.items() if c.variant is not None}
 
 
 def to_sensor_lure(v: LureVariant) -> SensorLure:
@@ -196,6 +295,8 @@ def effective_settings(stored: LureSettings) -> LureSettings:
         ),
         exempt_cidrs=cidrs,
         exempt_user_agents=uas,
+        variant_selection=stored.variant_selection,
+        engagement=stored.engagement,
     )
 
 
@@ -208,6 +309,67 @@ def sensor_tarpit(eff: LureSettings, seed: str, decoy_id: str) -> SensorTarpitCo
         drip_bytes_per_second=eff.tarpit.drip_bytes_per_second,
         seed=tarpit_seed(seed, decoy_id) if enabled else "",
     )
+
+
+class LureVariantStatsService(BaseWorkspaceService):
+    service_name = "lure_variant_stats"
+
+    async def get(self) -> LureVariantStatsRead:
+        ws = await self.session.scalar(select(Workspace).where(Workspace.id == self.workspace_id))
+        if ws is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Workspace not found")
+        mode = parse_settings(ws.lure_settings).variant_selection
+        rows = await load_variant_stats(self.session, self.workspace_id)
+        stats = group_stats(rows)
+        choices = bandit_choices(stats)
+        channels: list[LureChannelPerformance] = []
+        for tpl in load_bank():
+            key = (tpl.layer, tpl.channel)
+            per = stats.get(key, {})
+            choice = choices[key]
+            chosen = choice.variant if mode is VariantSelection.BANDIT else None
+            reason = (
+                choice.reason
+                if mode is VariantSelection.BANDIT
+                else "seeded per decoy (variant_selection: seeded)"
+            )
+            eligible = set(eligible_variants(*key))
+            variants: list[LureVariantPerformance] = []
+            for v in range(len(tpl.variants)):
+                s = per.get(v, VariantStats())
+                ucb = choice.scores.get(v)
+                variants.append(
+                    LureVariantPerformance(
+                        variant=v,
+                        impressions=s.impressions,
+                        sessions=s.sessions,
+                        conversions=s.conversions,
+                        conversion_rate=min(s.conversions / s.sessions, 1.0) if s.sessions else 0.0,
+                        avg_dwell_ms=s.dwell_ms // s.sessions if s.sessions else 0,
+                        avg_bytes=s.bytes // s.sessions if s.sessions else 0,
+                        reward=reward(tpl.layer, s),
+                        ucb=None if ucb is None or math.isinf(ucb) else ucb,
+                        eligible=v in eligible,
+                        chosen=v == chosen,
+                    )
+                )
+            channels.append(
+                LureChannelPerformance(
+                    layer=tpl.layer,
+                    channel=tpl.channel,
+                    chosen_variant=chosen,
+                    reason=reason,
+                    impressions=sum(s.impressions for s in per.values()),
+                    variants=variants,
+                )
+            )
+        return LureVariantStatsRead(
+            variant_selection=mode,
+            min_impressions=BANDIT_MIN_IMPRESSIONS,
+            window_start=min((r.window_start for r in rows), default=None),
+            updated_at=max((r.updated_at for r in rows), default=None),
+            channels=channels,
+        )
 
 
 class LureSettingsService(BaseWorkspaceService):

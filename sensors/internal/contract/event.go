@@ -147,7 +147,13 @@ type Event struct {
 	Fingerprint *ClientFingerprint `json:"fingerprint,omitempty"`
 	// Exempt: the client matched the lure exemptions (plain content, no lures or tarpit).
 	Exempt bool `json:"exempt,omitempty"`
+	// LuresServed: SensorLure.LureID of every lure text placed in this response (L1/L2
+	// text channels; at most LuresServedMax). Impressions for variant statistics only.
+	LuresServed []string `json:"lures_served,omitempty"`
 }
+
+// LuresServedMax bounds Event.LuresServed.
+const LuresServedMax = 32
 
 // EventBatch is the body of POST /ingest/v1/events (1..BatchMax events).
 type EventBatch struct {

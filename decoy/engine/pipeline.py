@@ -36,6 +36,7 @@ from decoy.engine.actors import (
     PolicySource,
     apply_policy,
     effective_policy,
+    is_exempt,
     match_session,
     session_policy,
 )
@@ -56,6 +57,7 @@ from decoy.engine.deception_store import (
     store_event_iocs,
     upsert_fingerprint,
 )
+from decoy.engine.engagement import decide_engagement
 from decoy.engine.enrich import enrich_event
 from decoy.engine.mitre import technique_sequence
 from decoy.engine.narrative import (
@@ -495,6 +497,15 @@ async def analyze_and_store(
     now = datetime.now(UTC)
     actor = match_session(await _workspace_actors(db, caches, ws), events, now)
     session.known_actor_id = actor.id if actor else None
+    engagement = decide_engagement(
+        analysis.features,
+        analysis.scoring,
+        analysis.intent,
+        known_actor=actor is not None,
+        exempt=all(is_exempt(e) for e in events),
+    )
+    session.engagement_strategy = engagement.strategy if engagement else None
+    session.engagement_reason = engagement.reason if engagement else None
     source = session_policy(
         actor,
         await _workspace_precision(db, caches, ws),

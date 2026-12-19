@@ -58,7 +58,12 @@ const ThrottleMinDepth = 3
 // for key, and the seconds until the window ends (the Retry-After value). One slot in
 // four is throttled per key, so a client that honors Retry-After gets through.
 func Throttled(seed, key string, depth int, now time.Time) (bool, int) {
-	if depth < ThrottleMinDepth {
+	return ThrottledFrom(seed, key, depth, ThrottleMinDepth, now)
+}
+
+// ThrottledFrom is Throttled with an explicit first throttled depth.
+func ThrottledFrom(seed, key string, depth, minDepth int, now time.Time) (bool, int) {
+	if depth < minDepth {
 		return false, 0
 	}
 	slot := now.Unix() / int64(ThrottleSlot/time.Second)

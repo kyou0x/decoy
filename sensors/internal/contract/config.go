@@ -86,6 +86,25 @@ type SensorDecoyConfig struct {
 	BaitSeed          string             `json:"bait_seed"` // per-decoy seed of the rendered bait profile (internal/bait)
 }
 
+// EngagementStrategy values (decoy.db.enums.EngagementStrategy).
+type EngagementStrategy string
+
+const (
+	// EngagementObserve: plain content like an exempt source (events still emitted).
+	EngagementObserve EngagementStrategy = "observe"
+	// EngagementAttribute: default behavior.
+	EngagementAttribute EngagementStrategy = "attribute"
+	// EngagementBurn: tarpit drip and simulated rate limits, within env and config caps.
+	EngagementBurn EngagementStrategy = "burn"
+)
+
+// SensorEngagement is the strategy of one source IP (an active session of the workspace).
+type SensorEngagement struct {
+	SrcIP     string             `json:"src_ip"`
+	Strategy  EngagementStrategy `json:"strategy"`
+	ExpiresAt Timestamp          `json:"expires_at"` // ignore the entry after this time
+}
+
 // SensorConfig is the response of GET /ingest/v1/config.
 type SensorConfig struct {
 	SensorID      string              `json:"sensor_id"`
@@ -99,4 +118,7 @@ type SensorConfig struct {
 	LureExemptCIDRs      []string `json:"lure_exempt_cidrs"`
 	LureExemptUserAgents []string `json:"lure_exempt_user_agents"` // case-insensitive substrings
 	TarpitMaxConcurrent  int      `json:"tarpit_max_concurrent"`
+	// Engagements: per-source strategies, most recent first (exempt sources unaffected;
+	// unlisted sources get attribute).
+	Engagements []SensorEngagement `json:"engagements"`
 }

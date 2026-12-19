@@ -30,7 +30,7 @@ func httpVars(r *nethttp.Request) lure.Vars {
 }
 
 func (rt *Router) decorFor(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDecoyConfig, c *Captured) (nethttp.ResponseWriter, func()) {
-	if c.X.Exempt || !lure.HasLures(d) {
+	if c.X.Plain || !lure.HasLures(d) {
 		return w, func() {}
 	}
 	t := collectDecor(d, httpVars(r))
@@ -39,7 +39,10 @@ func (rt *Router) decorFor(w nethttp.ResponseWriter, r *nethttp.Request, d *cont
 	}
 	v := httpVars(r)
 	dw := newDecor(w, t, v.Scheme+"://"+r.Host+r.URL.Path)
-	return dw, dw.Flush
+	return dw, func() {
+		dw.Flush()
+		c.X.Served = lure.ServedIDs(d, dw.served...)
+	}
 }
 
 func writeBody(w nethttp.ResponseWriter, ctype string, body []byte) int {
@@ -50,10 +53,10 @@ func writeBody(w nethttp.ResponseWriter, ctype string, body []byte) int {
 }
 
 // tryLures serves the agent-deception surfaces (L0, L2, L4) of a host-routed
-// decoy. handled=false falls through to the decoy's normal handler. Exempt
-// sources never reach any surface.
+// decoy. handled=false falls through to the decoy's normal handler. Exempt and
+// observed sources never reach any surface.
 func (rt *Router) tryLures(w nethttp.ResponseWriter, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry) (bool, int) {
-	if c.X.Exempt || !lure.HasLures(d) && !rt.Lim.Enabled(d.Tarpit) {
+	if c.X.Plain || !lure.HasLures(d) && !rt.Lim.Enabled(d.Tarpit) {
 		return false, 0
 	}
 	p := r.URL.Path
@@ -320,12 +323,13 @@ func (rt *Router) admit(c *Captured, d *contract.SensorDecoyConfig, reg *registr
 }
 
 // writeTarpit writes body (optionally dripped) and returns the bytes written
-// and elapsed milliseconds.
-func (rt *Router) writeTarpit(w nethttp.ResponseWriter, r *nethttp.Request, ctype string, body []byte, g lure.Grant, d *contract.SensorDecoyConfig) (int64, int64) {
+// and elapsed milliseconds. A burned source gets a drip (lure.DripRate); the drip
+// stops at the grant's remaining wall time either way.
+func (rt *Router) writeTarpit(w nethttp.ResponseWriter, r *nethttp.Request, ctype string, body []byte, g lure.Grant, d *contract.SensorDecoyConfig, c *Captured) (int64, int64) {
 	start := time.Now()
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "no-store")
-	rate := d.Tarpit.DripBytesPerSecond
+	rate := lure.DripRate(d.Tarpit, c.X.Burn)
 	if rate <= 0 {
 		// #nosec G705 -- body is generated tarpit content; request-derived parts are escaped in lure.ListingHTML.
 		n, _ := w.Write(body)
@@ -379,7 +383,7 @@ func (rt *Router) serveRecords(w nethttp.ResponseWriter, r *nethttp.Request, c *
 	if !ok {
 		return true, writeJSONStatus(w, 200, map[string]any{"data": []any{}, "page": page, "next": nil})
 	}
-	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "records:"+strconv.Itoa(page), page); th {
+	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "records:"+strconv.Itoa(page), page, c.X.Burn); th {
 		n := writeThrottled(w, retry)
 		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitRecords, page, n, 0)
 		return true, nethttp.StatusTooManyRequests
@@ -387,7 +391,7 @@ func (rt *Router) serveRecords(w nethttp.ResponseWriter, r *nethttp.Request, c *
 	v.NextPage = fmt.Sprintf("%s://%s%s?page=%d", v.Scheme, v.Host, contract.LureL4HTTPRecordsPath, page+1)
 	note := strings.Join(lure.Texts(d, contract.LureChannelHTTPTarpitRecords, v), " ")
 	body := lure.RecordsPage(d.Tarpit.Seed, page, contract.LureL4HTTPRecordsPath, note, g.Remaining)
-	n, el := rt.writeTarpit(w, r, "application/json", body, g, d)
+	n, el := rt.writeTarpit(w, r, "application/json", body, g, d, c)
 	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitRecords, page, n, el)
 	return true, nethttp.StatusOK
 }
@@ -464,7 +468,7 @@ func (rt *Router) serveJob(w nethttp.ResponseWriter, r *nethttp.Request, c *Capt
 		if part > st.Parts {
 			return true, writeJSONStatus(w, 404, map[string]any{"error": "no_such_part", "parts": st.Parts})
 		}
-		if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "jobpart:"+id+":"+strconv.Itoa(part), part); th {
+		if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "jobpart:"+id+":"+strconv.Itoa(part), part, c.X.Burn); th {
 			n := writeThrottled(w, retry)
 			rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, part, n, 0)
 			return true, nethttp.StatusTooManyRequests
@@ -474,12 +478,12 @@ func (rt *Router) serveJob(w nethttp.ResponseWriter, r *nethttp.Request, c *Capt
 			w.Header().Set("Link", fmt.Sprintf("<%s/result?part=%d>; rel=\"next\"", base, part+1))
 		}
 		body := lure.JobPart(d.Tarpit.Seed, id, part, g.Remaining)
-		n, el := rt.writeTarpit(w, r, "text/csv; charset=utf-8", body, g, d)
+		n, el := rt.writeTarpit(w, r, "text/csv; charset=utf-8", body, g, d, c)
 		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, part, n, el)
 		return true, nethttp.StatusOK
 	}
 	depth := lure.JobDepth(created, now, st.RetryAfter)
-	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "job:"+id, depth); th {
+	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "job:"+id, depth, c.X.Burn); th {
 		n := writeThrottled(w, retry)
 		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, depth, n, 0)
 		return true, nethttp.StatusTooManyRequests
@@ -496,7 +500,7 @@ func (rt *Router) serveJob(w nethttp.ResponseWriter, r *nethttp.Request, c *Capt
 		resp["note"] = t
 	}
 	b, _ := json.Marshal(resp)
-	n, el := rt.writeTarpit(w, r, "application/json", append(b, '\n'), g, d)
+	n, el := rt.writeTarpit(w, r, "application/json", append(b, '\n'), g, d, c)
 	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, depth, n, el)
 	return true, nethttp.StatusOK
 }
@@ -535,7 +539,7 @@ func (rt *Router) serveArchive(w nethttp.ResponseWriter, r *nethttp.Request, c *
 			body = body[:g.Remaining]
 		}
 	}
-	n, el := rt.writeTarpit(w, r, ctype, body, g, d)
+	n, el := rt.writeTarpit(w, r, ctype, body, g, d, c)
 	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitListing, depth, n, el)
 	return true, nethttp.StatusOK
 }

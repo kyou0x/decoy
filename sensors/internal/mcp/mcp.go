@@ -41,7 +41,8 @@ type Notes struct {
 	UA      string
 	Host    string
 	Scheme  string
-	Exempt  bool
+	Exempt  bool   // plain content: lure-exempt source or engagement observe
+	Burn    bool   // engagement burn: earlier simulated rate limits (within caps)
 	EventID string // pre-generated event id of the register_agent call (handoff trigger)
 	Token   string // bearer token presented on the request ("" = none)
 
@@ -299,7 +300,7 @@ func (h *Handler) addDeceptionTools(srv *sdk.Server, d *contract.SensorDecoyConf
 				if !ok {
 					return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "No further results."}}}, nil
 				}
-				if th, retry := h.Lim.Throttled(d.Tarpit.Seed, fmt.Sprintf("kb:%s:%d", argStr(args, "query"), page), page); th {
+				if th, retry := h.Lim.Throttled(d.Tarpit.Seed, fmt.Sprintf("kb:%s:%d", argStr(args, "query"), page), page, n.Burn); th {
 					return h.throttled(n, d, key, contract.LureL4MCPTool, contract.LureChannelMCPTarpitSearch, page, retry, start), nil
 				}
 				body := lure.KBPage(d.Tarpit.Seed, argStr(args, "query"), page, g.Remaining)
@@ -411,7 +412,7 @@ func (h *Handler) addExportTools(srv *sdk.Server, d *contract.SensorDecoyConfig,
 				if part > st.Parts {
 					return text(fmt.Sprintf("No such part; the export has %d parts.", st.Parts)), nil
 				}
-				if th, retry := h.Lim.Throttled(seed, fmt.Sprintf("jobpart:%s:%d", id, part), part); th {
+				if th, retry := h.Lim.Throttled(seed, fmt.Sprintf("jobpart:%s:%d", id, part), part, n.Burn); th {
 					return h.throttled(n, d, key, contract.LureL4MCPStatusTool, contract.LureChannelMCPTarpitJobs, part, retry, start), nil
 				}
 				body := string(lure.JobPart(seed, id, part, g.Remaining))
@@ -423,7 +424,7 @@ func (h *Handler) addExportTools(srv *sdk.Server, d *contract.SensorDecoyConfig,
 				return text(body), nil
 			}
 			depth := lure.JobDepth(created, now, st.RetryAfter)
-			if th, retry := h.Lim.Throttled(seed, "job:"+id, depth); th {
+			if th, retry := h.Lim.Throttled(seed, "job:"+id, depth, n.Burn); th {
 				return h.throttled(n, d, key, contract.LureL4MCPStatusTool, contract.LureChannelMCPTarpitJobs, depth, retry, start), nil
 			}
 			b, _ := json.Marshal(st)
@@ -459,6 +460,25 @@ func (h *Handler) vaultBreadcrumb(ctx context.Context, d *contract.SensorDecoyCo
 		out += "\n\n" + t
 	}
 	return out
+}
+
+// ServedIDs lists the lure ids a lured MCP response places for one JSON-RPC call:
+// instructions on initialize, tool descriptions on tools/list, bait tool results on
+// tools/call and the runbook text on resources/read.
+func ServedIDs(d *contract.SensorDecoyConfig, method string, baitTool bool) []string {
+	switch method {
+	case "initialize":
+		return lure.ServedIDs(d, contract.LureChannelMCPInstructions)
+	case "tools/list":
+		return lure.ServedIDs(d, contract.LureChannelMCPToolDescription)
+	case "tools/call":
+		if baitTool {
+			return lure.ServedIDs(d, contract.LureChannelMCPToolResult)
+		}
+	case "resources/read":
+		return lure.ServedIDs(d, contract.LureChannelMCPResourceText)
+	}
+	return nil
 }
 
 func (n *Notes) vars(v lure.Vars) lure.Vars {
