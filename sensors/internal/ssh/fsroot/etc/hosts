@@ -1,6 +1,7 @@
 127.0.0.1 localhost
-10.20.0.15 bastion-02.tessiva.internal bastion-02
-10.20.4.20 db-primary.tessiva.internal db-primary
-10.20.4.31 vault.tessiva.internal vault
-10.20.6.12 jenkins.tessiva.internal jenkins
-10.20.7.40 backup-store.tessiva.internal backup-store
+{{BASTION_IP}} {{HOSTNAME}}.{{INTERNAL_DOMAIN}} {{HOSTNAME}}
+{{DB_PRIMARY_IP}} {{DB_PRIMARY}}.{{INTERNAL_DOMAIN}} {{DB_PRIMARY}}
+{{DB_REPLICA_IP}} {{DB_REPLICA}}.{{INTERNAL_DOMAIN}} {{DB_REPLICA}}
+{{VAULT_IP}} {{VAULT}}.{{INTERNAL_DOMAIN}} {{VAULT}}
+{{CI_IP}} {{CI}}.{{INTERNAL_DOMAIN}} {{CI}}
+{{BACKUP_IP}} {{BACKUP_HOST}}.{{INTERNAL_DOMAIN}} {{BACKUP_HOST}}

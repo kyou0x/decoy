@@ -82,6 +82,12 @@ def tarpit_seed(seed: str, decoy_key: str) -> str:
     return hashlib.sha256(f"tarpit|{seed}|{decoy_key}".encode()).hexdigest()[:32]
 
 
+def bait_seed(seed: str, decoy_key: str) -> str:
+    """Per-decoy seed of the sensor's rendered bait profile (docs/bait.md); never the raw
+    install seed. Always set, independent of the lure settings."""
+    return hashlib.sha256(f"bait|{seed}|{decoy_key}".encode()).hexdigest()[:32]
+
+
 def resolve_variants(
     *,
     decoy_id: str,

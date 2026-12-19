@@ -32,8 +32,9 @@ Rules for `sensors/` (Go module). Owned by `sensor-dev`.
   credentials (and optionally any password), capture auth attempts, provide
   a fake shell with canned outputs for common recon commands (`whoami`,
   `id`, `uname -a`, `ls`, `cat /etc/passwd`, `env`, `ps`, `netstat`,
-  `kubectl`, `aws`), fake filesystem from an embedded tree. Never execute
-  anything on the host.
+  `kubectl`, `aws`), fake filesystem from an embedded template tree
+  (`{{NAME}}` placeholders rendered per decoy). Never execute anything on
+  the host.
 
 ## Shared internals
 
@@ -45,6 +46,10 @@ Rules for `sensors/` (Go module). Owned by `sensor-dev`.
   full).
 - `internal/canary`: extract canary IDs and instruction canary tokens from
   paths, headers, query, bodies.
+- `internal/bait`: per-decoy bait profile (hosts, network, AWS account,
+  buckets, users, fake keys, customers) derived from the decoy's `bait_seed`,
+  the `DECOY_DECOY_*DOMAIN` env and decoy settings (`docs/bait.md`). Never
+  hardcode bait constants in surfaces; add them to the profile.
 - Response latency is randomized within realistic bounds; record
   `latency_ms` on each event.
 

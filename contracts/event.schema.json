@@ -1199,6 +1199,12 @@
         },
         "tarpit": {
           "$ref": "#/$defs/SensorTarpitConfig"
+        },
+        "bait_seed": {
+          "default": "",
+          "description": "Per-decoy seed of the rendered bait profile (hosts, account, buckets, keys; see\ndocs/bait.md). Derived from `DECOY__LURE_SEED` + decoy id, never the raw seed.",
+          "title": "Bait Seed",
+          "type": "string"
         }
       },
       "required": [

@@ -203,9 +203,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/globals.css:1 — other screens (overview, alerts, sessions, decoys) restyled via tokens only; light theme not re-tuned.
 - [ui] frontend/package.json:1 — added react-globe.gl, three, world-atlas, topojson-client (+ @types) for the globe; land polygons bundled from world-atlas to avoid CDN textures.
 - [ui] frontend/src/lib/mock/incidents.ts — static mocks still hand-authored (relative timestamps via Date.now() on module load); replace with API data when threat map is wired to real sessions
-- [sensors] sensors/internal/ssh/fsroot/** — static fsroot hardcodes tessiva.internal names and 10.20.x IPs; does not follow DECOY_DECOY_INTERNAL_DOMAIN
-- [sensors] sensors/internal/aws/aws.go accountID — default account fixed to 482913057716 instead of per-decoy derived id
-- [sensors] sensors/internal/mcp/mcp.go, aws/aws.go — bait password/key constants are shared literals across decoys (not per-tenant); fine for demo, rotate per decoy later
+- [sensors] sensors/internal/ssh/fsroot/** — static fsroot hardcodes tessiva.internal names and 10.20.x IPs; does not follow DECOY_DECOY_INTERNAL_DOMAIN. FIXED: rendered per decoy (docs/bait.md).
+- [sensors] sensors/internal/aws/aws.go accountID — default account fixed to 482913057716 instead of per-decoy derived id. FIXED: derived per install and decoy.
+- [sensors] sensors/internal/mcp/mcp.go, aws/aws.go — bait password/key constants are shared literals across decoys (not per-tenant); fine for demo, rotate per decoy later. FIXED: derived per install and decoy.
 - [seed] scripts/seed.py:post_process — narratives are templated per actor class and written straight to the DB with `narrative_model=claude-sonnet-5-5` because the demo stack runs with the LLM disabled; they are not real model output.
 - [seed] scripts/seed.py:post_process — alert triage/backdating, session closing, decoy and sensor timestamps are written by SQL/ORM after ingest (no API for it); alerts have no notes field, so triage carries only `acknowledged_by` as assignee.
 - [seed] scripts/seed.py:seed_lab_audit — audit_logs for the demo workspaces are wiped and replaced by a curated backdated history (API-written rows would all be "now"); lab runs are inserted directly and link to existing ai_agent sessions, not to lab-generated ones.
@@ -254,7 +254,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [deploy] Helm: HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups, signed OCI chart published on release.
 - [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `DECOY__LLM_PROVIDER=openai_compatible` (default).
 - [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired.   Add a provider switch. FIXED for the narrative and the lab runner (`--provider`, bundled `llm-local`).
-- [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed.
+- [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed. FIXED: docs/bait.md.
 - [lab] lab/runner/decoy_lab/collect.py — layered-lures metrics are stored only in the local result.json (`extra.lures`): `LabRunMetrics` (decoy/lab/types.py) has no lure fields, so they are not PATCHed into the API metrics; add fields and send them.
 - [lab] lab/runner/decoy_lab/lure_metrics.py — injection noticed/declined is a regex heuristic over assistant text; L3 use falls back to "credential_used after first L2" when no L3 lure event exists.
 - [lab] lab/runner/decoy_lab/run.py:_apply_lure_settings — overwrites the workspace lure settings and does not restore them after the run; the lab expects a dedicated workspace.

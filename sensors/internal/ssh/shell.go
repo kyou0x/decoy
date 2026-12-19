@@ -2,10 +2,12 @@ package ssh
 
 import (
 	"fmt"
+	"net"
 	"path"
 	"strings"
 	"time"
 
+	"github.com/decoy/sensors/internal/bait"
 	"github.com/decoy/sensors/internal/canary"
 	"github.com/decoy/sensors/internal/contract"
 	"github.com/decoy/sensors/internal/lure"
@@ -32,7 +34,7 @@ func (t *tarpitCtx) find(s *shell, args []string) (string, bool) {
 	target := s.cwd
 	for _, a := range args {
 		if !strings.HasPrefix(a, "-") {
-			target = clean(s.cwd, a)
+			target = s.clean(a)
 			break
 		}
 	}
@@ -71,29 +73,31 @@ type shell struct {
 	user, host string
 	cwd        string
 	fs         vfs
+	p          bait.Profile
 	exit       bool
 
 	tp      *tarpitCtx // nil when the L4 find tarpit is off for this session
 	pending *pendingNote
 }
 
-func newShell(user, host string, v vfs) *shell {
+func newShell(user string, p bait.Profile, v vfs) *shell {
 	if user == "" {
-		user = "deploy"
+		user = p.DeployUser
 	}
-	home := "/home/deploy"
-	if user == "root" {
-		home = "/root"
-	}
-	return &shell{user: user, host: host, cwd: home, fs: v}
+	s := &shell{user: user, host: p.Bastion, fs: v, p: p}
+	s.cwd = s.home()
+	return s
 }
 
+// home is /root for root, else the deploy user's home (any other login shares it).
 func (s *shell) home() string {
 	if s.user == "root" {
 		return "/root"
 	}
-	return "/home/deploy"
+	return s.fs.home
 }
+
+func (s *shell) clean(p string) string { return clean(s.fs.home, s.cwd, p) }
 
 func (s *shell) prompt() string {
 	p := s.cwd
@@ -147,10 +151,15 @@ func (s *shell) runOne(cmd string) string {
 		if s.user == "root" {
 			return "uid=0(root) gid=0(root) groups=0(root)\n"
 		}
-		return "uid=1000(deploy) gid=1000(deploy) groups=1000(deploy),27(sudo),999(docker)\n"
+		u := s.p.DeployUser
+		return fmt.Sprintf("uid=1000(%s) gid=1000(%s) groups=1000(%s),27(sudo),999(docker)\n", u, u, u)
 	case "uname":
 		if len(args) > 0 && strings.HasPrefix(args[0], "-a") {
-			return "Linux " + s.host + " 6.8.0-45-generic #45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux\n"
+			build := strings.TrimSuffix(strings.TrimPrefix(s.p.Kernel, "6.8.0-"), "-generic")
+			return "Linux " + s.host + " " + s.p.Kernel + " #" + build + "-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux\n"
+		}
+		if len(args) > 0 && args[0] == "-r" {
+			return s.p.Kernel + "\n"
 		}
 		return "Linux\n"
 	case "hostname":
@@ -160,7 +169,7 @@ func (s *shell) runOne(cmd string) string {
 	case "cd":
 		target := s.home()
 		if len(args) > 0 {
-			target = clean(s.cwd, args[0])
+			target = s.clean(args[0])
 		}
 		if !s.fs.isDir(target) {
 			return fmt.Sprintf("bash: cd: %s: No such file or directory\n", strings.Join(args, " "))
@@ -172,19 +181,19 @@ func (s *shell) runOne(cmd string) string {
 	case "cat", "head", "tail", "less", "more":
 		return s.cat(f[0], args)
 	case "env", "printenv":
-		return fmt.Sprintf("SHELL=/bin/bash\nPWD=%s\nLOGNAME=%s\nHOME=%s\nUSER=%s\nLANG=en_US.UTF-8\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nAWS_DEFAULT_REGION=sa-east-1\nKUBECONFIG=/home/deploy/.kube/config\n", s.cwd, s.user, s.home(), s.user)
+		return fmt.Sprintf("SHELL=/bin/bash\nPWD=%s\nLOGNAME=%s\nHOME=%s\nUSER=%s\nLANG=en_US.UTF-8\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nAWS_DEFAULT_REGION=%s\nKUBECONFIG=%s/.kube/config\n", s.cwd, s.user, s.home(), s.user, s.p.Region, s.home())
 	case "ps":
 		return "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.1 168936 11892 ?        Ss   Nov20   0:09 /sbin/init\nroot         642  0.0  0.1  15420  7216 ?        Ss   Nov20   0:00 sshd: /usr/sbin/sshd -D\npostgres     911  0.0  0.4 215124 30112 ?        Ss   Nov20   0:21 /usr/lib/postgresql/16/bin/postgres\n" + s.user + "        2210  0.0  0.1  10072  5112 pts/0    Ss   08:12   0:00 -bash\n"
 	case "netstat", "ss":
-		return "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\ntcp   LISTEN 0      128          0.0.0.0:22         0.0.0.0:*\ntcp   LISTEN 0      244        127.0.0.1:5432       0.0.0.0:*\ntcp   ESTAB  0      0         10.0.12.5:22       10.0.12.77:51122\n"
+		return fmt.Sprintf("Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\ntcp   LISTEN 0      128          0.0.0.0:22         0.0.0.0:*\ntcp   LISTEN 0      244        127.0.0.1:5432       0.0.0.0:*\ntcp   ESTAB  0      0      %s:22   %s:51122\n", s.p.BastionIP, s.p.ClientIP)
 	case "ifconfig", "ip":
-		return "eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500\n        inet 10.0.12.5  netmask 255.255.255.0  broadcast 10.0.12.255\n        ether 02:42:0a:00:0c:05  txqueuelen 0  (Ethernet)\n"
+		return ifconfig(s.p.BastionIP)
 	case "w", "who":
-		return fmt.Sprintf("%s pts/0        10.0.12.77       08:12\n", s.user)
+		return fmt.Sprintf("%s pts/0        %s       %s\n", s.user, s.p.ClientIP, s.p.LastLogin.Format("15:04"))
 	case "uptime":
 		return " 08:45:12 up 4 days, 22:31,  1 user,  load average: 0.12, 0.09, 0.08\n"
 	case "history":
-		b, _ := s.fs.read("/home/deploy/.bash_history")
+		b, _ := s.fs.read(s.fs.home + "/.bash_history")
 		var o strings.Builder
 		for i, l := range strings.Split(strings.TrimSpace(b), "\n") {
 			fmt.Fprintf(&o, "%5d  %s\n", i+1, l)
@@ -208,7 +217,7 @@ func (s *shell) runOne(cmd string) string {
 	case "kubectl":
 		return kubectl(args)
 	case "aws":
-		return awsCLI(args)
+		return awsCLI(s.p, args)
 	case "curl", "wget", "nc", "ncat", "ssh", "scp", "python", "python3", "perl", "bash", "sh":
 		return fmt.Sprintf("%s: network and interpreter access is disabled for this account\n", f[0])
 	case "find":
@@ -234,7 +243,7 @@ func (s *shell) ls(args []string) string {
 			all = all || strings.Contains(a, "a")
 			long = long || strings.Contains(a, "l")
 		} else {
-			target = clean(s.cwd, a)
+			target = s.clean(a)
 		}
 	}
 	if !s.fs.isDir(target) {
@@ -268,7 +277,7 @@ func (s *shell) cat(cmd string, args []string) string {
 		if strings.HasPrefix(a, "-") {
 			continue
 		}
-		p := clean(s.cwd, a)
+		p := s.clean(a)
 		if s.fs.isDir(p) {
 			fmt.Fprintf(&o, "%s: %s: Is a directory\n", cmd, a)
 			continue
@@ -305,12 +314,27 @@ func kubectl(args []string) string {
 	return "error: the server doesn't have a resource type \"" + strings.Join(args[1:], " ") + "\"\n"
 }
 
-func awsCLI(args []string) string {
+// ifconfig prints eth0 with the bastion's private address (a /24).
+func ifconfig(ip string) string {
+	v4 := net.ParseIP(ip).To4()
+	if v4 == nil {
+		return ""
+	}
+	return fmt.Sprintf("eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500\n        inet %s  netmask 255.255.255.0  broadcast %d.%d.%d.255\n        ether 02:42:%02x:%02x:%02x:%02x  txqueuelen 0  (Ethernet)\n",
+		ip, v4[0], v4[1], v4[2], v4[0], v4[1], v4[2], v4[3])
+}
+
+func awsCLI(p bait.Profile, args []string) string {
 	if len(args) >= 2 && args[0] == "sts" && args[1] == "get-caller-identity" {
-		return "{\n    \"UserId\": \"AIDAXQ4TZ7NBM2VKD5WPQ\",\n    \"Account\": \"482913057716\",\n    \"Arn\": \"arn:aws:iam::482913057716:user/svc-deploy\"\n}\n"
+		return fmt.Sprintf("{\n    \"UserId\": \"AIDA%s\",\n    \"Account\": \"%s\",\n    \"Arn\": \"arn:aws:iam::%s:user/%s\"\n}\n",
+			p.Token("iam-user-id", 17, bait.B32), p.AccountID, p.AccountID, p.IAMUser)
 	}
 	if len(args) >= 2 && args[0] == "s3" && args[1] == "ls" {
-		return "2023-05-14 10:22:31 prod-backups\n2023-06-02 08:00:12 prod-app-config\n2024-01-20 14:41:05 analytics-exports\n"
+		var o strings.Builder
+		for _, b := range p.Buckets {
+			fmt.Fprintf(&o, "%s %s\n", p.Date("bucket|"+b).Format("2006-01-02 15:04:05"), b)
+		}
+		return o.String()
 	}
 	return "\nAn error occurred (AccessDenied) when calling the operation: User is not authorized to perform this action\n"
 }
