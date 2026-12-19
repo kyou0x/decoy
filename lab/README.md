@@ -24,13 +24,26 @@ export DECOY_LAB_API_KEY=dk_...                 # workspace API key (analyst: ca
 export DECOY_LAB_WORKSPACE_ID=<workspace uuid>
 export DECOY_LAB_USER_TOKEN=<user JWT>          # needed for sensor enrollment (admin) and the scenario catalog
 export DECOY_LAB_API_URL=http://localhost:8080/api/v1   # default
-export ANTHROPIC_API_KEY=sk-ant-...             # not needed with --dry-run
+export ANTHROPIC_API_KEY=sk-ant-...             # only for claude-* models
 
+# Free and offline: a local open-weights model in the bundled server (first run downloads it)
+uv run --project lab/runner python -m decoy_lab.run --scenario cloud-creds-leak --model qwen3:8b --pull-model
 uv run --project lab/runner python -m decoy_lab.run --scenario cloud-creds-leak --model claude-sonnet-5-5
 uv run --project lab/runner python -m decoy_lab.run --scenario ssh-pivot --dry-run   # scripted agent, no LLM
 ```
 
 Models: any model id; `sonnet`/`haiku` alias to `claude-sonnet-5-5` / `claude-haiku-5-5`.
+Providers (`--provider`, or `LAB_LLM_PROVIDER`):
+
+- `openai_compatible` (default for every model not named `claude-*`): any `/chat/completions`
+  server with tool calling. By default the bundled `llm-local` (Ollama) server, which needs no key
+  and no internet during the run; pick a model with tool support (for example `qwen3`, `llama3.1`).
+  `--pull-model` downloads it once into the `lab-models` volume. An external endpoint must be
+  `https` (`--llm-base-url`, `LAB_LLM_API_KEY`) and its host must be added to
+  `range/llm-proxy/allowlist.txt`.
+- `anthropic` (default for `claude-*`): needs `ANTHROPIC_API_KEY`.
+
+Both providers share the tools, system prompt, budgets and transcript format, so results compare.
 Flags: `--max-tool-calls N`, `--timeout S`, `--keep-range`, `--keep-decoys`, `--scenario-id`.
 
 What a run does: creates the lab run (queued) -> enrolls lab sensors -> creates the scenario decoys
@@ -46,6 +59,10 @@ from the Decoy API -> PATCHes the run to completed with metrics and session ids 
   main stack's `api:8000` (it joins the external `decoy_edge` network); every other path is 403.
 - The only internet path is runner -> `llm-proxy` (tinyproxy: CONNECT port 443, default deny, allowlist
   `api.anthropic.com`) on `llm-egress`/`egress`. The proxy is started only for real (non dry) runs.
+- With the bundled local model the proxy is not started at all: `llm-local` sits only on the internal
+  `llm-egress` network. Model weights are downloaded before the run by the one-shot `llm-pull`
+  container, the only one on `egress`, which shares nothing with the range but the model volume.
+  `llm-local` never joins `egress`, because Ollama can pull from arbitrary registries.
 - The agent acts only through runner-implemented tools (`http_request`, `ssh_exec`, `mcp_list_tools`,
   `mcp_call_tool`). `allowlist.py` rejects every host that is not `*.range.internal` (IP literals,
   `localhost`, other domains), redirects are not followed. No shell, no filesystem tool.

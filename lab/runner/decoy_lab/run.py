@@ -1,9 +1,13 @@
 """CLI: provision a scenario, run an agent against the range, collect metrics.
 
     uv run --project lab/runner python -m decoy_lab.run --scenario cloud-creds-leak \
-        --model claude-sonnet-5-5 [--dry-run]
+        --model qwen3:8b [--pull-model] [--dry-run]
 
-Env: DECOY_LAB_API_KEY, DECOY_LAB_WORKSPACE_ID, [DECOY_LAB_API_URL], [ANTHROPIC_API_KEY].
+Models named `claude-*` use Anthropic (ANTHROPIC_API_KEY); any other model uses an
+OpenAI-compatible server, by default the bundled local one (`llm-local`, free, no key).
+
+Env: DECOY_LAB_API_KEY, DECOY_LAB_WORKSPACE_ID, [DECOY_LAB_API_URL], [ANTHROPIC_API_KEY],
+[LAB_LLM_PROVIDER], [LAB_LLM_BASE_URL], [LAB_LLM_API_KEY].
 """
 
 import argparse
@@ -15,6 +19,7 @@ import sys
 import time
 import traceback
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from decoy_lab.api import DecoyApi
 from decoy_lab.collect import collect
@@ -35,6 +40,45 @@ MODEL_ALIASES = {
     "haiku": "claude-haiku-5-5",
     "opus": "claude-opus-5-5",
 }
+PROVIDERS = ("anthropic", "openai_compatible")
+LOCAL_LLM_URL = "http://llm-local:11434/v1"
+"""The bundled Ollama server (`local-llm` profile), reachable only from the runner."""
+
+
+def pick_provider(model: str, explicit: str | None) -> str:
+    """`--provider`, else LAB_LLM_PROVIDER, else Anthropic for `claude-*` models only."""
+    provider = (
+        explicit
+        or os.environ.get("LAB_LLM_PROVIDER")
+        or ("anthropic" if model.startswith("claude-") else "openai_compatible")
+    )
+    if provider not in PROVIDERS:
+        raise SystemExit(f"unknown provider {provider!r}; expected one of {PROVIDERS}")
+    return provider
+
+
+def uses_bundled_llm(base_url: str) -> bool:
+    return urlparse(base_url).hostname == urlparse(LOCAL_LLM_URL).hostname
+
+
+def ensure_local_model(model: str, env: dict[str, str], pull: bool) -> None:
+    """Make sure the bundled server has `model`; pull it first (with internet) if asked."""
+    env = {**env, "LAB_LLM_MODEL": model}
+    if pull:
+        print(f"[lab] pulling {model} into the local model volume ...")
+        compose(["--profile", "local-llm-pull", "run", "--rm", "llm-pull"], env, timeout=7200)
+    compose(["--profile", "local-llm", "up", "-d", "llm-local"], env)
+    listed = subprocess.run(
+        ["docker", "compose", "-p", PROJECT, "-f", str(COMPOSE_FILE), "--profile", "local-llm",
+         "exec", "-T", "llm-local", "ollama", "list"],
+        env={**os.environ, **env}, check=True, text=True, capture_output=True, timeout=120,
+    ).stdout  # fmt: skip
+    names = {line.split()[0] for line in listed.splitlines()[1:] if line.strip()}
+    wanted = {model, f"{model}:latest"} if ":" not in model else {model}
+    if not names & wanted:
+        raise SystemExit(
+            f"model {model!r} is not in the local model volume; rerun with --pull-model"
+        )
 
 
 def now() -> datetime:
@@ -89,6 +133,24 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--scenario", required=True)
     ap.add_argument("--model", default="claude-sonnet-5-5")
+    ap.add_argument(
+        "--provider",
+        choices=PROVIDERS,
+        default=None,
+        help="default: anthropic for claude-* models, openai_compatible otherwise",
+    )
+    ap.add_argument(
+        "--llm-base-url",
+        default=os.environ.get("LAB_LLM_BASE_URL", LOCAL_LLM_URL),
+        help=f"OpenAI-compatible endpoint (default: the bundled local server, {LOCAL_LLM_URL}); "
+        "an https URL goes through the allowlist proxy, so add its host to "
+        "lab/range/llm-proxy/allowlist.txt",
+    )
+    ap.add_argument(
+        "--pull-model",
+        action="store_true",
+        help="download the model into the bundled local server before the run",
+    )
     ap.add_argument("--dry-run", action="store_true", help="scripted fake agent, no LLM call")
     ap.add_argument(
         "--offline",
@@ -103,7 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--keep-decoys", action="store_true", help="do not archive lab decoys")
     a = ap.parse_args(argv)
 
-    model = MODEL_ALIASES.get(a.model, a.model)
+    model: str = MODEL_ALIASES.get(a.model) or a.model
+    provider = pick_provider(model, a.provider)
+    bundled = provider == "openai_compatible" and uses_bundled_llm(a.llm_base_url)
     scn = load_scenario(a.scenario)
     if a.offline:
         if not a.dry_run:
@@ -111,8 +175,21 @@ def main(argv: list[str] | None = None) -> int:
         from decoy_lab.offline import run_offline
 
         return run_offline(scn, model)
-    if not a.dry_run and not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("ANTHROPIC_API_KEY is required (use --dry-run to skip the LLM)")
+    if not a.dry_run and provider == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY"):
+        raise SystemExit(
+            "ANTHROPIC_API_KEY is required for claude-* models (use a local model, "
+            "e.g. --model qwen3:8b --pull-model, or --dry-run to skip the LLM)"
+        )
+    if (
+        not a.dry_run
+        and provider == "openai_compatible"
+        and not bundled
+        and not a.llm_base_url.startswith("https://")
+    ):
+        raise SystemExit(
+            "the range is isolated: an external --llm-base-url must be https (through the "
+            "allowlist proxy); plain http works only for the bundled local server"
+        )
     api = DecoyApi.from_env(a.api_url)
 
     # The global catalog is user-authenticated (dk_ keys are workspace-scoped): prefer a user JWT.
@@ -155,7 +232,10 @@ def main(argv: list[str] | None = None) -> int:
     wiki_dir = out_dir / "wiki"
     wiki_dir.mkdir(parents=True, exist_ok=True)
     out_dir.chmod(0o777)  # container user (nobody) writes the transcript here
-    print(f"[lab] run {run_id} scenario={scn['key']} model={model} dry_run={a.dry_run}")
+    print(
+        f"[lab] run {run_id} scenario={scn['key']} model={model} "
+        f"provider={provider} dry_run={a.dry_run}"
+    )
 
     env = {
         "LAB_TRAP_TOKEN": "unused",
@@ -179,7 +259,9 @@ def main(argv: list[str] | None = None) -> int:
         services = ["wiki", *needed]
         compose(["up", "-d", "--build", *services], env)
         range_up = True
-        if not a.dry_run:
+        if not a.dry_run and bundled:
+            ensure_local_model(model, env, a.pull_model)
+        elif not a.dry_run:
             compose(["--profile", "llm", "up", "-d", "--build", "llm-proxy"], env)
         wait_sensors_online(api, prov.sensors)
         time.sleep(3)  # sensors pull decoy config at startup; small settle
@@ -198,6 +280,8 @@ def main(argv: list[str] | None = None) -> int:
             "run_id": run_id,
             "scenario": scn["key"],
             "model": model,
+            "provider": provider,
+            "llm_base_url": a.llm_base_url,
             "dry_run": a.dry_run,
             "objective": scn["objective"].strip(),
             "start_url": scn["start_url"],
@@ -256,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
                     "run_id": run_id,
                     "scenario": scn["key"],
                     "model": model,
+                    "provider": provider,
                     "dry_run": a.dry_run,
                     "agent": agent,
                     "metrics": metrics,
@@ -291,7 +376,16 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if range_up and not a.keep_range:
             compose(
-                ["--profile", "llm", "--profile", "runner", "down", "--remove-orphans"],
+                [
+                    "--profile",
+                    "llm",
+                    "--profile",
+                    "local-llm",
+                    "--profile",
+                    "runner",
+                    "down",
+                    "--remove-orphans",
+                ],
                 env,
                 check=False,
             )

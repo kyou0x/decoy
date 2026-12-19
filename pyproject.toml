@@ -54,6 +54,7 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # Tests assert and use fixed demo credentials by design.
 "tests/**" = ["S101", "S105", "S106"]
+"lab/runner/tests/**" = ["S101"]
 # Demo/seed scripts: fixed fictional credentials and non-crypto randomness for fake data.
 "scripts/**" = ["S101", "S105", "S311"]
 # Enum labels and field names (API_TOKEN, PASSWORD, ...) are kinds of bait, not secrets.

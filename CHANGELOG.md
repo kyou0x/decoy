@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The lab runs agents on local open-weights models through any
+  OpenAI-compatible server, by default a bundled Ollama server that stays off
+  the internet during the run (`--model qwen3:8b --pull-model`). `claude-*`
+  models keep using Anthropic.
 - Rules API: create, update and delete custom workspace rules, and add scoped
   exceptions (with optional expiry) to any rule, built-in or custom. A new
   `cidr` operator matches source ranges. Exceptions never hide an event that
