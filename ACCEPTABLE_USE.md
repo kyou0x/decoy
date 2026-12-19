@@ -27,10 +27,44 @@ operator's data anywhere, modify or delete anything outside the decoy, or
 attack any system. This is enforced in code (`decoy/lures/policy.py`, which
 fails closed) and in tests. Do not modify or bypass it. Decoys are inert: fake
 credentials grant no real access and honeypots run unprivileged in isolated
-containers.
+containers. The high-interaction honeynet (below) is the only exception to "nothing
+executes", and it stays inside sandboxed cells with no egress.
 
 Tarpit sessions are capped per session (bytes, wall time) and per sensor
 (concurrency), and can be disabled globally with `DECOY_TARPIT_ENABLED=false`.
+
+## High-interaction honeynet
+
+The honeynet (`docs/honeynet.md`) is optional, off by default, and the only
+Decoy feature where an attacker's commands actually execute. You may enable it
+only if all of the following hold:
+
+- it runs on a host dedicated to the honeynet, in its own network segment (and
+  cloud account or project), **never on or next to a production network**;
+- `decoy doctor --high-interaction` passes. It checks the sandbox runtime
+  (gVisor), the dedicated host label, that the real cloud metadata service,
+  the internet and your production CIDRs are unreachable at the infrastructure
+  layer, and that the Docker API is not exposed to cells. Do not bypass or fake
+  any of these checks; any failure keeps cells off and stops running ones;
+- cells contain only Decoy's synthetic, watermarked data and honeytokens. Never
+  put real data, real credentials or real systems inside a cell;
+- if you enable the optional download-only egress proxy, you are responsible
+  for what it allows. It must never let a cell send data or traffic to a third
+  party.
+
+What high interaction allows: an attacker who reaches a cell may run programs,
+read and change files, and move between the cell's own fake hosts. Everything
+stays inside the sandboxed cell, is recorded, and is torn down after the
+cell's time-to-live or idle timeout. What it never allows: reaching the
+internet, your networks or any third party; being used to attack anyone; any
+action against the attacker's own systems.
+
+Legal note for high interaction: letting an intruder operate inside an
+environment you control can raise additional questions. These include
+liability if the environment were misused against others, evidence handling,
+and the privacy of the recorded sessions (LGPD, GDPR). Keep the cells isolated,
+keep the recordings only as long as you need them, and get legal advice before
+enabling the feature.
 
 ## Legitimate agents
 

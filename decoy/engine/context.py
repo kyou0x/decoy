@@ -127,7 +127,18 @@ def endpoint_key(event: Event) -> str:
         return f"ssh:cmd:{cmd.split(' ')[0] if cmd else ''}:{cmd}"
     if action == EventAction.DB_CONNECT:
         return f"db:{section(event, 'db').get('database') or ''}"
+    if action in _HOST_ACTIONS:
+        host = section(event, "host")
+        target = {
+            EventAction.PROCESS_EXEC: host.get("exe"),
+            EventAction.FILE_READ: host.get("file_path"),
+            EventAction.NET_FLOW: f"{host.get('dst_ip') or ''}:{host.get('dst_port') or 0}",
+        }[action]
+        return f"host:{action.value}:{target or ''}"
     return action.value
+
+
+_HOST_ACTIONS = frozenset({EventAction.PROCESS_EXEC, EventAction.FILE_READ, EventAction.NET_FLOW})
 
 
 _VOLATILE_HEADERS = {
@@ -199,6 +210,7 @@ _ACTION_ACTIONS = {
     EventAction.AWS_API_CALL,
     EventAction.SSH_COMMAND,
     EventAction.DB_CONNECT,
+    EventAction.PROCESS_EXEC,
 }
 
 

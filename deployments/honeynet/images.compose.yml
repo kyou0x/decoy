@@ -1,0 +1,30 @@
+# Builds the honeynet images on the dedicated honeynet host:
+#   docker compose -f deployments/honeynet/images.compose.yml build
+# Base images are pinned by digest in each Dockerfile. Tags match the DECOY__HONEYNET_IMAGE_*
+# defaults; push them to your registry and pin those by digest too if you build elsewhere.
+services:
+  web:
+    image: decoy-honeynet/web:0.1.0
+    build: ./images/web
+  host:
+    image: decoy-honeynet/host:0.1.0
+    build: ./images/host
+  db:
+    image: decoy-honeynet/db:0.1.0
+    build: ./images/db
+  dc:
+    image: decoy-honeynet/dc:0.1.0
+    build: ./images/dc
+  imds:
+    image: decoy-honeynet/imds:0.1.0
+    build: ./images/imds
+  probe:
+    image: decoy-honeynet/probe:0.1.0
+    build:
+      context: ../../sensors
+      target: hnprobe
+  hostfwd:
+    image: decoy-honeynet/hostfwd:0.1.0
+    build:
+      context: ../../sensors
+      target: hostfwd

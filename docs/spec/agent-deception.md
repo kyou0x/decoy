@@ -49,6 +49,19 @@ attack any system. No hack-back. Enforcement:
 - Disclosed free text is truncated to 2 KiB and stored as data. It is never
   executed, never rendered as HTML, and never fed into our own LLM without
   being wrapped as untrusted quoted data.
+- **High interaction (`docs/honeynet.md`)** is the one place where an attacker's
+  commands really run. They run only inside a disposable per-attacker cell on a
+  dedicated host: gVisor sandbox, internal network without egress, no host mounts,
+  dropped capabilities, synthetic watermarked data and honeytokens only. The
+  feature is off by default and fails closed. Cells start only while
+  `decoy doctor --high-interaction` passed for the current configuration. That
+  preflight proves the sandbox runtime, the dedicated host, the real IMDS, egress
+  and production routes blocked at the infrastructure layer, and no Docker API
+  exposure. Lures never point an agent at a cell. Routing into a cell is a sensor
+  decision on the attacker's own connection to the decoy, so the boundary above is
+  unchanged. Nothing in a cell can reach a third party, so a cell cannot be used for
+  hack-back or as an attack relay. The only exception is the optional download-only
+  proxy, which the operator controls.
 
 ## Lure ladder
 

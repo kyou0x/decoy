@@ -102,6 +102,9 @@ func (s *Server) decoyFor(user, pass string) (d *registry.Registry, decoy *contr
 func (s *Server) handle(ctx context.Context, nc net.Conn, key gossh.Signer) {
 	defer nc.Close()
 	src := emit.SrcFromAddr(nc.RemoteAddr().String())
+	if s.relayToCell(nc, src) {
+		return
+	}
 	var matched *contract.SensorDecoyConfig
 	var user, pass, clientVer string
 

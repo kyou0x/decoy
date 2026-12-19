@@ -31,6 +31,8 @@ class SensorKind(StrEnum):
     DNS = "dns"
     """Authoritative DNS sensor for the workspace's decoy zone (`dns_zone`); serves every
     active decoy's DNS canary, so no decoy type maps to it."""
+    HONEYNET = "honeynet"
+    """Host telemetry forwarder of the high-interaction honeynet (`protocol: host` events)."""
 
 
 class SensorStatus(StrEnum):
@@ -106,10 +108,14 @@ class Protocol(StrEnum):
     DNS = "dns"
     AWS = "aws"
     DB = "db"
+    HOST = "host"
+    """Host telemetry from a honeynet cell (Falco/Tetragon via the `honeynet` sensor)."""
 
 
 class EventAction(StrEnum):
-    """Normalized action of an event. Prefix matches the protocol."""
+    """Normalized action of an event. Prefix matches the protocol, except the `host`
+    protocol whose actions name what happened on the host (`process.exec`, `file.read`,
+    `net.flow`)."""
 
     HTTP_REQUEST = "http.request"
     SSH_CONNECT = "ssh.connect"
@@ -123,6 +129,9 @@ class EventAction(StrEnum):
     AWS_API_CALL = "aws.api_call"
     DB_CONNECT = "db.connect"
     DNS_QUERY = "dns.query"
+    PROCESS_EXEC = "process.exec"
+    FILE_READ = "file.read"
+    NET_FLOW = "net.flow"
 
 
 class SessionStatus(StrEnum):
@@ -467,6 +476,27 @@ class IocState(StrEnum):
     """Not sighted for longer than its type's validity; a new sighting reactivates it."""
     REVOKED = "revoked"
     """Withdrawn by an analyst (false positive, own infrastructure). Stays revoked."""
+
+
+class HoneynetCellStatus(StrEnum):
+    """Lifecycle of a high-interaction honeynet cell (`honeynet_cells.status`)."""
+
+    STARTING = "starting"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+class HoneynetStopReason(StrEnum):
+    """Why a cell was torn down (`honeynet_cells.stop_reason`)."""
+
+    IDLE = "idle"
+    TTL = "ttl"
+    MANUAL = "manual"
+    PREFLIGHT = "preflight"
+    """The latest preflight no longer passes for the current configuration (fail closed)."""
+    DISABLED = "disabled"
+    ERROR = "error"
 
 
 class IocExportFormat(StrEnum):

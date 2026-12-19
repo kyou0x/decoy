@@ -2,6 +2,7 @@
 package registry
 
 import (
+	"net"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,10 @@ type Registry struct {
 	TarpitMaxConcurrent int
 	Engagements         *lure.Engagements
 	lureTokens          []lure.TokenEntry
+
+	// High-interaction honeynet: running cells by attacker source (first route wins).
+	cells []*contract.HoneynetRoute
+	bySrc map[string]*contract.HoneynetRoute
 }
 
 // New builds a registry from a config. Non-active decoys are skipped.
@@ -63,7 +68,55 @@ func New(cfg contract.SensorConfig) *Registry {
 		}
 	}
 	r.lureTokens = lure.TokensOf(r.Decoys)
+	r.bySrc = map[string]*contract.HoneynetRoute{}
+	for i := range cfg.HoneynetRoutes {
+		route := &cfg.HoneynetRoutes[i]
+		r.cells = append(r.cells, route)
+		for _, ip := range route.SrcIPs {
+			key := normIP(ip)
+			if _, taken := r.bySrc[key]; !taken {
+				r.bySrc[key] = route
+			}
+		}
+	}
 	return r
+}
+
+func normIP(ip string) string {
+	if p := net.ParseIP(strings.TrimSpace(ip)); p != nil {
+		return p.String()
+	}
+	return strings.TrimSpace(ip)
+}
+
+// CellFor returns the unexpired honeynet cell route of a source, or nil.
+func (r *Registry) CellFor(ip string, now time.Time) *contract.HoneynetRoute {
+	route := r.bySrc[normIP(ip)]
+	if route == nil || !now.Before(route.ExpiresAt.Time) {
+		return nil
+	}
+	return route
+}
+
+// CellOfContainer finds the cell owning a container by id (full or truncated, at least 12
+// hex chars) or by name (`decoy-hn-<key>-<role>`), and returns the route and the role.
+func (r *Registry) CellOfContainer(id, name string) (*contract.HoneynetRoute, string) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+	for _, route := range r.cells {
+		if len(id) >= 12 {
+			for role, cid := range route.Containers {
+				c := strings.ToLower(cid)
+				if len(c) >= 12 && (strings.HasPrefix(c, id) || strings.HasPrefix(id, c)) {
+					return route, role
+				}
+			}
+		}
+		if route.ContainerPrefix != "" && strings.HasPrefix(name, route.ContainerPrefix) {
+			return route, strings.TrimPrefix(name, route.ContainerPrefix)
+		}
+	}
+	return nil, ""
 }
 
 // LureTokens is every L1 token watched by the active decoys.

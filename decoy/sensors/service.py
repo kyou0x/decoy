@@ -36,8 +36,12 @@ def install_command(kind: SensorKind, token: str) -> str:
     return (
         f"docker run -d --name decoy-{kind.value} --restart unless-stopped "
         f"-e DECOY_API_URL={config.DECOY__API_URL} -e DECOY_SENSOR_TOKEN={token} "
-        f"decoy/{kind.value}:latest"
+        f"decoy/{_IMAGES.get(kind, kind.value)}:latest"
     )
+
+
+_IMAGES = {SensorKind.HONEYNET: "hostfwd"}
+"""Sensor image per kind when it differs from the kind name."""
 
 
 class SensorService(BaseWorkspaceService):

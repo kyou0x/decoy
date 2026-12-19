@@ -4,9 +4,10 @@ package contract
 type SensorKind string
 
 const (
-	SensorKindTrap SensorKind = "trap"
-	SensorKindSSH  SensorKind = "ssh"
-	SensorKindDNS  SensorKind = "dns"
+	SensorKindTrap     SensorKind = "trap"
+	SensorKindSSH      SensorKind = "ssh"
+	SensorKindDNS      SensorKind = "dns"
+	SensorKindHoneynet SensorKind = "honeynet" // host telemetry forwarder (cmd/hostfwd)
 )
 
 // DecoyType values (decoy.db.enums.DecoyType).
@@ -106,6 +107,19 @@ type SensorEngagement struct {
 	ExpiresAt Timestamp          `json:"expires_at"` // ignore the entry after this time
 }
 
+// HoneynetRoute routes the listed sources into one running honeynet cell. Trap and SSH
+// sensors forward them (falling back to the normal decoy when the cell is unreachable); the
+// honeynet sensor attributes host telemetry of the cell's containers to them.
+type HoneynetRoute struct {
+	CellID          string            `json:"cell_id"`
+	SrcIPs          []string          `json:"src_ips"` // first = the address that triggered the cell
+	HTTPUpstream    *string           `json:"http_upstream"`
+	SSHUpstream     *string           `json:"ssh_upstream"`
+	ContainerPrefix string            `json:"container_prefix"` // "decoy-hn-<key>-"
+	Containers      map[string]string `json:"containers"`       // role -> container id
+	ExpiresAt       Timestamp         `json:"expires_at"`
+}
+
 // SensorConfig is the response of GET /ingest/v1/config.
 type SensorConfig struct {
 	SensorID      string              `json:"sensor_id"`
@@ -124,4 +138,6 @@ type SensorConfig struct {
 	Engagements []SensorEngagement `json:"engagements"`
 	// DNSZone is the workspace's decoy zone (`dns` sensors only); empty = DNS canaries off.
 	DNSZone string `json:"dns_zone"`
+	// HoneynetRoutes: running honeynet cells and the sources routed into them.
+	HoneynetRoutes []HoneynetRoute `json:"honeynet_routes"`
 }

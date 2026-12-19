@@ -1,0 +1,31 @@
+# Tetragon TracingPolicy (Apache-2.0) mapped by `hostfwd` (DECOY_HOSTFWD_SOURCE=tetragon):
+# process_exec events plus file reads and TCP connects. eBPF sees the kernel the sandbox runs
+# on, so use it where that kernel is the cell's own (inside a Kata/Firecracker guest, or for
+# cells run without gVisor in a lab); with gVisor use Falco's gVisor engine instead.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: decoy-honeynet
+spec:
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      return: false
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchArgs:
+            - index: 1
+              operator: Equal
+              values: ["4"]   # MAY_READ
+            - index: 0
+              operator: Prefix
+              values: ["/etc/shadow", "/etc/passwd", "/home/", "/root/", "/var/lib/samba/private/"]
+    - call: tcp_connect
+      syscall: false
+      args:
+        - index: 0
+          type: sock

@@ -112,6 +112,9 @@ export function EnrollSensorDialog({
                     <SelectItem value="dns">
                       DNS (authoritative for the decoy zone)
                     </SelectItem>
+                    <SelectItem value="honeynet">
+                      Honeynet telemetry (Falco/Tetragon forwarder)
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>

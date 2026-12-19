@@ -34,6 +34,7 @@ dependencies = [
 dataset = ["pyarrow==26.0.1"]
 
 [project.scripts]
+decoy = "decoy.cli:main"
 decoy-dataset = "decoy.dataset.cli:main"
 
 [dependency-groups]
@@ -75,6 +76,9 @@ ignore = ["E501"]
 "lab/runner/decoy_lab/offline.py" = ["S106"]
 # Synthetic lab traffic: seeded non-crypto randomness is the point (deterministic plans).
 "lab/runner/decoy_lab/traffic/*.py" = ["S311"]
+# Honeynet cell images: stdlib apps run only inside a sandboxed cell with no egress; the web
+# app is intentionally weak (command injection by design, see docs/honeynet.md).
+"deployments/honeynet/images/**" = ["S104", "S108", "S602", "S603", "S606", "S607"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["decoy"]

@@ -32,6 +32,10 @@ TECHNIQUES: dict[str, TechniqueInfo] = {
     "T1552": TechniqueInfo("Unsecured Credentials", "credential-access"),
     "T1552.001": TechniqueInfo("Unsecured Credentials: Credentials In Files", "credential-access"),
     "T1552.007": TechniqueInfo("Unsecured Credentials: Container API", "credential-access"),
+    "T1552.005": TechniqueInfo(
+        "Unsecured Credentials: Cloud Instance Metadata API", "credential-access"
+    ),
+    "T1003": TechniqueInfo("OS Credential Dumping", "credential-access"),
     "T1555": TechniqueInfo("Credentials from Password Stores", "credential-access"),
     "T1555.006": TechniqueInfo(
         "Credentials from Password Stores: Cloud Secrets Management Stores", "credential-access"
@@ -78,14 +82,12 @@ def technique_name(technique_id: str) -> str:
     return info.name if info else technique_id
 
 
+_CRED_FILE_RE = re.compile(r"(passwd|shadow|\.aws|\.ssh|\.env|id_rsa|credentials|kube/config)")
 _SSH_CMD_MAP: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
     (re.compile(r"\b(whoami|id|groups|w|who|last)\b"), ("T1033",)),
     (re.compile(r"\bsudo\s+-l\b|/etc/(sudoers|group)"), ("T1069",)),
     (re.compile(r"\b(ls|find|tree|locate)\b"), ("T1083",)),
-    (
-        re.compile(r"(passwd|shadow|\.aws|\.ssh|\.env|id_rsa|credentials|kube/config)"),
-        ("T1552.001",),
-    ),
+    (_CRED_FILE_RE, ("T1552.001",)),
     (re.compile(r"\b(netstat|ss|ip\s+a|ifconfig|nmap|arp|nc)\b"), ("T1046",)),
     (re.compile(r"\b(ps|top)\b"), ("T1057",)),
     (re.compile(r"\b(uname|hostname|cat\s+/etc/os-release|lscpu)\b"), ("T1082",)),
@@ -186,9 +188,29 @@ def map_event(event: Event, decoys: DecoyMap) -> set[str]:
             out.add("T1083")
         case EventAction.DB_CONNECT:
             out.update({"T1078", "T1213"})
+        case EventAction.PROCESS_EXEC:
+            out.add("T1059.004")
+            cmd = str(section(event, "host").get("cmdline") or "")
+            for pattern, ids in _SSH_CMD_MAP:
+                if pattern.search(cmd):
+                    out.update(ids)
+        case EventAction.FILE_READ:
+            path = str(section(event, "host").get("file_path") or "")
+            out.add("T1552.001" if _CRED_FILE_RE.search(path) else "T1005")
+        case EventAction.NET_FLOW:
+            host = section(event, "host")
+            if host.get("dst_ip") == IMDS_ADDRESS or host.get("role") == "imds":
+                out.add("T1552.005")
+            elif int(host.get("dst_port") or 0) in LATERAL_PORTS:
+                out.add("T1021")
         case _:
             pass
     return out
+
+
+IMDS_ADDRESS = "169.254.169.254"
+LATERAL_PORTS = frozenset({22, 88, 135, 139, 389, 445, 636, 3389, 5432, 5985})
+"""Remote service ports of the cell (SSH, Kerberos, RPC, SMB, LDAP, RDP, Postgres, WinRM)."""
 
 
 def map_features(features: SessionFeatures) -> set[str]:

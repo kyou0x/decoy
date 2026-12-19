@@ -25,6 +25,7 @@ from decoy.db.enums import (
 from decoy.db.models import Decoy, Event, HandoffCredential, Sensor, Session, Workspace
 from decoy.decoys.generators.mcp_server import BAIT_TOOL_SPECS
 from decoy.decoys.types import DecoyPublicMaterial, McpBaitTool
+from decoy.honeynet.routes import honeynet_routes
 from decoy.ingest.schemas import (
     ENGAGEMENTS_MAX,
     EventBatch,
@@ -102,6 +103,7 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
         "disclosure": ev.disclosure,
         "tarpit": ev.tarpit,
         "fingerprint": ev.fingerprint,
+        "host": ev.host,
     }
     out: dict[str, Any] = {
         k: v.model_dump(mode="json") for k, v in sections.items() if v is not None
@@ -110,6 +112,8 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
         out["exempt"] = True
     if ev.lures_served:
         out["lures_served"] = ev.lures_served
+    if ev.cell_id:
+        out["cell_id"] = str(ev.cell_id)
     return out
 
 
@@ -490,6 +494,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
         cfg.bait_seed = bait_seed(seed, str(d.id))
         decoys.append(cfg)
     engagements = await _engagements(session, sensor.workspace_id) if eff.engagement else []
+    routes = await honeynet_routes(session, sensor.workspace_id)
     digest = hashlib.sha256(
         json_codec.dumps(
             {
@@ -498,6 +503,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
                 "exempt_user_agents": eff.exempt_user_agents,
                 "tarpit_max_concurrent": eff.tarpit.max_concurrent,
                 "engagements": [e.model_dump(mode="json") for e in engagements],
+                "honeynet_routes": [r.model_dump(mode="json") for r in routes],
             },
             sort_keys=True,
         )
@@ -514,6 +520,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
         lure_exempt_user_agents=eff.exempt_user_agents,
         tarpit_max_concurrent=eff.tarpit.max_concurrent,
         engagements=engagements,
+        honeynet_routes=routes,
     )
 
 

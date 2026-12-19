@@ -15,6 +15,7 @@ const (
 	ProtocolDNS  Protocol = "dns"
 	ProtocolAWS  Protocol = "aws"
 	ProtocolDB   Protocol = "db"
+	ProtocolHost Protocol = "host" // honeynet host telemetry (sensor kind honeynet)
 )
 
 // Action is the normalized event action; its prefix matches the protocol.
@@ -33,6 +34,10 @@ const (
 	ActionAWSAPICall       Action = "aws.api_call"
 	ActionDBConnect        Action = "db.connect"
 	ActionDNSQuery         Action = "dns.query"
+	// Host telemetry of a honeynet cell (protocol "host").
+	ActionProcessExec Action = "process.exec"
+	ActionFileRead    Action = "file.read"
+	ActionNetFlow     Action = "net.flow"
 )
 
 // Capture limits.
@@ -129,6 +134,29 @@ type DNSDetails struct {
 	ECS        *string  `json:"ecs"`         // EDNS Client Subnet ("203.0.113.0/24"), when sent
 }
 
+// HostFieldMax caps every HostDetails string field (bytes).
+const HostFieldMax = 1024
+
+// HostDetails is one host-telemetry observation inside a honeynet cell (Falco/Tetragon).
+type HostDetails struct {
+	Source        string `json:"source"` // falco | tetragon
+	Rule          string `json:"rule"`
+	ContainerID   string `json:"container_id"`
+	ContainerName string `json:"container_name"`
+	Role          string `json:"role"` // web | host | db | dc | imds
+	PID           int    `json:"pid"`
+	PPID          int    `json:"ppid"`
+	UID           *int   `json:"uid,omitempty"`
+	User          string `json:"user"`
+	Exe           string `json:"exe"`
+	Cmdline       string `json:"cmdline"`
+	Cwd           string `json:"cwd"`
+	FilePath      string `json:"file_path"`
+	DstIP         string `json:"dst_ip"`
+	DstPort       int    `json:"dst_port"`
+	L4            string `json:"l4"` // tcp | udp
+}
+
 type ResponseDetails struct {
 	Status    int `json:"status"` // HTTP status, or 0/1 (success/failure) for non-HTTP protocols
 	LatencyMS int `json:"latency_ms"`
@@ -162,6 +190,9 @@ type Event struct {
 	// LuresServed: SensorLure.LureID of every lure text placed in this response (L1/L2
 	// text channels; at most LuresServedMax). Impressions for variant statistics only.
 	LuresServed []string `json:"lures_served,omitempty"`
+	// Honeynet: host telemetry, and the cell that served or observed the event.
+	Host   *HostDetails `json:"host,omitempty"`
+	CellID *string      `json:"cell_id,omitempty"`
 }
 
 // LuresServedMax bounds Event.LuresServed.

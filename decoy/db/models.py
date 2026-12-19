@@ -48,6 +48,7 @@ from decoy.db.enums import (
     EngagementStrategy,
     EventAction,
     HandoffCredentialKind,
+    HoneynetCellStatus,
     IntegrationType,
     IntentStage,
     IocType,
@@ -941,6 +942,91 @@ class LabRun(TimestampedBase):
         PGUUID(as_uuid=True), ForeignKey("known_actors.id", ondelete="SET NULL"), index=True
     )
     """Internal AI agent under test (injection-resistance runs)."""
+
+
+# --- High-interaction honeynet (docs/honeynet.md) ------------------------------
+
+
+class HoneynetPreflight(TimestampedBase):
+    """One `decoy doctor --high-interaction` run. Global: the honeynet host is shared by every
+    workspace. Cells start only while the latest run passed for the current config hash."""
+
+    __tablename__ = "honeynet_preflights"
+    __table_args__ = (Index("ix_honeynet_preflights_created", text("created_at DESC")),)
+
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    """`decoy.honeynet.settings.HoneynetSettings.config_hash()` at the time of the run."""
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    checks: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[`decoy.honeynet.types.PreflightCheck`]."""
+    runtime_host: Mapped[str] = mapped_column(String(255), nullable=False, server_default="")
+    """Docker endpoint the checks ran against."""
+    triggered_by: Mapped[str] = mapped_column(String(32), nullable=False, server_default="cli")
+    """`cli` (`decoy doctor`) or `controller` (periodic re-run)."""
+
+
+class HoneynetCell(TimestampedBase):
+    """Disposable per-attacker cell (web app, internal host, Postgres, AD DC, fake IMDS)."""
+
+    __tablename__ = "honeynet_cells"
+    __table_args__ = (
+        Index("ix_honeynet_cells_workspace_created", "workspace_id", text("created_at DESC")),
+        Index(
+            "uq_honeynet_cells_live_actor",
+            "workspace_id",
+            "actor_key",
+            unique=True,
+            postgresql_where=text("status IN ('starting', 'running')"),
+        ),
+        Index("ix_honeynet_cells_markers", "markers", postgresql_using="gin"),
+        Index("ix_honeynet_cells_status", "status"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    cell_key: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
+    """Short id used in container and network names (`decoy-hn-<cell_key>-<role>`)."""
+    status: Mapped[HoneynetCellStatus] = mapped_column(
+        pg_enum(HoneynetCellStatus, "honeynet_cell_status"),
+        nullable=False,
+        server_default=HoneynetCellStatus.STARTING.value,
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    """Session whose threshold crossing allocated the cell."""
+    actor_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    """Actor of that session; host events of the cell join this actor's session."""
+    src_ips: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, server_default=text("'{}'")
+    )
+    """Sources routed into the cell by the trap and SSH sensors."""
+    trigger: Mapped[str] = mapped_column(String(64), nullable=False)
+    """Why the cell was allocated (`l3_use`, `malicious>=80`)."""
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    preflight_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("honeynet_preflights.id", ondelete="SET NULL")
+    )
+    """Passing preflight that allowed the allocation."""
+    watermark: Mapped[str] = mapped_column(String(64), nullable=False)
+    markers: Mapped[list[str]] = mapped_column(
+        ARRAY(String(128)), nullable=False, server_default=text("'{}'")
+    )
+    """Every attributable value planted in the cell (watermark, canary ids, honeytoken ids,
+    synthetic usernames); `GET .../honeynet/attribution?value=` searches it."""
+    network: Mapped[str] = mapped_column(String(128), nullable=False, server_default="")
+    containers: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """Cell role (`web`, `host`, `db`, `dc`, `imds`) -> container id."""
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stop_reason: Mapped[str | None] = mapped_column(String(32))
+    """`decoy.db.enums.HoneynetStopReason`."""
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 # --- Audit -------------------------------------------------------------------
