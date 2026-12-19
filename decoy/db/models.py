@@ -473,6 +473,7 @@ class Ioc(TimestampedBase):
         UniqueConstraint("workspace_id", "type", "value", name="uq_iocs_ws_type_value"),
         Index("ix_iocs_workspace_last_seen", "workspace_id", text("last_seen_at DESC")),
         Index("ix_iocs_workspace_updated", "workspace_id", "updated_at"),
+        Index("ix_iocs_workspace_state_changed", "workspace_id", "state_changed_at", "id"),
         Index("ix_iocs_agent_fingerprint", "agent_fingerprint_id"),
         CheckConstraint("confidence >= 0 AND confidence <= 100", name="ck_iocs_confidence_range"),
     )
@@ -502,6 +503,11 @@ class Ioc(TimestampedBase):
     revoked_reason: Mapped[str | None] = mapped_column(Text)
     stix_generation: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     """Bumped on restore: STIX cannot un-revoke, so a restored IOC gets new object ids."""
+    state_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    """First sighting, revocation, restore, or a sighting after expiry: what integrations
+    that receive IOCs are sent."""
 
 
 class HandoffCredential(TimestampedBase):
@@ -674,6 +680,14 @@ class Integration(TimestampedBase):
     )
     last_status_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    send_iocs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    """Also push IOC changes (`ioc.upserted`, `ioc.revoked`); not for Slack."""
+    ioc_min_confidence: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("60")
+    )
+    ioc_cursor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Position in `iocs.state_changed_at` already delivered (with `ioc_cursor_id`)."""
+    ioc_cursor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
 
 # --- Lab ---------------------------------------------------------------------

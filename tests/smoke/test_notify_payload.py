@@ -1,11 +1,18 @@
+import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from decoy.db.enums import AlertSource, AlertStatus, Severity
-from decoy.db.models import Alert
+from pydantic import SecretStr
+
+from decoy.db.enums import AlertSource, AlertStatus, IocType, Severity
+from decoy.db.models import Alert, Ioc
 from decoy.engine.notify import slack
+from decoy.engine.notify.iocs import hec_batch, ioc_item
 from decoy.engine.notify.payload import AlertContext, alert_payload
-from decoy.engine.notify.syslog import ocsf_detection_finding
+from decoy.engine.notify.syslog import frame, ocsf_detection_finding
+from decoy.integrations.types import SplunkHecConfig, SyslogConfig
+
+T0 = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
 
 def _alert() -> Alert:
@@ -63,3 +70,38 @@ def test_slack_lists_source_ips_without_markup() -> None:
     msg = slack.blocks(alert_payload(_alert(), ctx))
     texts = [e["text"] for b in msg["blocks"] if b["type"] == "context" for e in b["elements"]]
     assert "actor: unknown from `203.0.113.9*x*`" in texts
+
+
+def _ioc_row(value: str, revoked: bool = False) -> Ioc:
+    t = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    return Ioc(
+        id=uuid.uuid4(),
+        workspace_id=uuid.uuid4(),
+        type=IocType.IPV4,
+        value=value,
+        first_seen_at=t,
+        last_seen_at=t,
+        sighting_count=2,
+        confidence=80,
+        valid_until=t + timedelta(days=30),
+        revoked_at=t if revoked else None,
+        revoked_reason="own scanner" if revoked else None,
+        state_changed_at=t,
+    )
+
+
+def test_ioc_push_formats() -> None:
+    items = [ioc_item(_ioc_row("203.0.113.9")), ioc_item(_ioc_row("203.0.113.10", revoked=True))]
+    assert [i["event"] for i in items] == ["ioc.upserted", "ioc.revoked"]
+    assert items[0]["observable"] == {
+        "name": "decoy.ipv4", "type_id": 2, "type": "IP Address", "value": "203.0.113.9"
+    }  # fmt: skip
+    cfg = SplunkHecConfig(url="https://hec.example.com", token=SecretStr("t"), index="sec")
+    lines = hec_batch(cfg, items).split(b"\n")
+    assert len(lines) == 2
+    first = json.loads(lines[0])
+    assert (first["sourcetype"], first["index"], first["event"]["value"]) == (
+        "decoy:ioc", "sec", "203.0.113.9"
+    )  # fmt: skip
+    msg = frame(SyslogConfig(host="siem.example.com"), "IOC", "-", T0, items[1])
+    assert b" IOC - \xef\xbb\xbf{" in msg and b'"ioc.revoked"' in msg

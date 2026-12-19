@@ -169,11 +169,16 @@ export function IntegrationDialog({
   const [name, setName] = useState("");
   const [severity, setSeverity] = useState<Severity>("high");
   const [form, setForm] = useState<FormState>({});
+  const [sendIocs, setSendIocs] = useState(false);
+  const [iocConfidence, setIocConfidence] = useState(60);
+  const canSendIocs = type !== "slack";
 
   useEffect(() => {
     if (!open) return;
     setName(existing?.name ?? meta.title);
     setSeverity(existing?.min_severity ?? "high");
+    setSendIocs(existing?.send_iocs ?? false);
+    setIocConfidence(existing?.ioc_min_confidence ?? 60);
     const init: FormState = { verify_tls: true };
     if (existing) {
       for (const [k, v] of Object.entries(existing.config)) {
@@ -196,13 +201,19 @@ export function IntegrationDialog({
       },
       onError: (e: unknown) => toast.error(apiErrorMessage(e)),
     };
+    const iocs = canSendIocs
+      ? { send_iocs: sendIocs, ioc_min_confidence: iocConfidence }
+      : {};
     if (existing) {
       update.mutate(
-        { id: existing.id, body: { name, config, min_severity: severity } },
+        {
+          id: existing.id,
+          body: { name, config, min_severity: severity, ...iocs },
+        },
         done,
       );
     } else {
-      create.mutate({ name, config, min_severity: severity }, done);
+      create.mutate({ name, config, min_severity: severity, ...iocs }, done);
     }
   }
 
@@ -272,6 +283,44 @@ export function IntegrationDialog({
               </SelectContent>
             </Select>
           </div>
+          {canSendIocs ? (
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="int-send-iocs"
+                  checked={sendIocs}
+                  onCheckedChange={(c) => setSendIocs(c === true)}
+                />
+                <Label
+                  htmlFor="int-send-iocs"
+                  className="flex-col items-start gap-0.5"
+                >
+                  Also push IOC changes
+                  <span className="text-xs font-normal text-muted-foreground">
+                    New indicators, revocations and restores, sent in batches
+                    about every minute. Only changes after enabling; use TAXII
+                    or the export for the backlog.
+                  </span>
+                </Label>
+              </div>
+              {sendIocs ? (
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="int-ioc-confidence" className="text-xs">
+                    Minimum confidence
+                  </Label>
+                  <Input
+                    id="int-ioc-confidence"
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="w-24"
+                    value={iocConfidence}
+                    onChange={(e) => setIocConfidence(Number(e.target.value))}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           <Button size="sm" onClick={submit} disabled={!name || pending}>

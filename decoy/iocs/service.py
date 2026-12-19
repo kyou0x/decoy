@@ -90,11 +90,12 @@ class IocService(BaseWorkspaceService):
     async def revoke(self, ioc_id: uuid.UUID, params: IocRevoke) -> IocRead:
         """Withdraw an IOC from feeds and exports; TAXII consumers get `revoked: true`."""
         row = await self._row(ioc_id)
+        now = datetime.now(UTC)
         if row.revoked_at is None:
-            row.revoked_at = datetime.now(UTC)
+            row.revoked_at = row.state_changed_at = now
         row.revoked_by = self.role.user_id
         row.revoked_reason = params.reason
-        row.updated_at = datetime.now(UTC)
+        row.updated_at = now
         await record(
             self.session, self.role, "ioc.revoke", "ioc", row.id,
             meta={"type": row.type.value, "reason": params.reason},
@@ -109,6 +110,7 @@ class IocService(BaseWorkspaceService):
         row = await self._row(ioc_id)
         if row.revoked_at is not None:
             row.stix_generation += 1
+            row.state_changed_at = datetime.now(UTC)
         row.revoked_at = row.revoked_by = row.revoked_reason = None
         row.updated_at = datetime.now(UTC)
         await record(self.session, self.role, "ioc.restore", "ioc", row.id)
