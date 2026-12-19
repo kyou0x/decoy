@@ -9,6 +9,33 @@ roadmap closes the loop to response, extends coverage to the real network,
 protects the organization's own AI agents, and adds high-interaction
 deception, while staying free to run at any scale.
 
+## Delivery status
+
+Every phase below is implemented on `main` (see `CHANGELOG.md` for the user-facing
+summary). "Implemented" means the code, tests, docs and deployment hooks exist; items
+that still need field validation at scale are listed in `docs/TODO-HARDENING.md`.
+
+| Phase | Status | Main docs |
+| --- | --- | --- |
+| 1. Reliable foundation | implemented | `docs/deploy/*` |
+| 2. Precision and false-positive control | implemented | `docs/precision.md` |
+| 3. Response and intelligence | implemented | `docs/iocs.md`, `docs/connectors.md`, `docs/operations.md` |
+| 4. Adaptive engagement against AI agents | implemented | `docs/engagement.md`, `docs/deception-chains.md`, `docs/bait.md`, `docs/lab/token-calibration.md` |
+| 5. DNS and the real network | implemented (analytics plane optional) | `docs/dns.md`, `docs/analytics.md` |
+| 6. Protect the organization's own AI agents | implemented | `docs/internal-agents.md` |
+| 7. High-interaction honeynet | implemented, off by default, behind a preflight | `docs/honeynet.md` |
+| 8. Lab as data factory and benchmark | implemented | `docs/lab.md` |
+| Cross-cutting: profiles, benchmark, privacy, real threat map | implemented | `docs/deploy/profiles.md`, `docs/privacy.md`, `docs/incidents.md` |
+
+Decisions taken when the phases were built (previously "open decisions"):
+
+- H2 order: Phase 4 first, then Phase 5.
+- C2 in the lab: synthetic generators only; no real C2 tools.
+- High interaction: gVisor (`runsc`) first; microVM (Kata/Firecracker) is the documented
+  next step.
+- JA4H: kept on by default with a switch (`DECOY_JA4H_ENABLED`), because FoxIO licenses
+  JA4+ under the FoxIO License 1.1 (see `NOTICE`).
+
 ## Project rules (non-negotiable)
 
 1. **100% open source, Apache-2.0.** No open-core, no paid tier, no
@@ -175,8 +202,5 @@ Phase 8 feeds Phases 4, 5 and 7
 
 ## Open decisions
 
-- H2 order: Phase 4 (AI engagement) or Phase 5 (DNS) first.
-- Real C2 tools (Sliver, dnscat2, iodine) in the lab, or synthetic generators.
-- High interaction: gVisor first or microVM directly.
 - Synthetic identity and card data policy (valid check digits in unissued
   ranges), pending legal review.

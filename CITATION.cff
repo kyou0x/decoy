@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Decoy in research or publications, please cite it as below."
+title: "Decoy: open-source deception platform against attacking AI agents"
+type: software
+authors:
+  - family-names: "Guedes De Lima"
+    given-names: "Victor"
+    alias: "kyou0x"
+repository-code: "https://github.com/kyou0x/decoy"
+license: Apache-2.0
+version: "0.1.0"
+keywords:
+  - deception
+  - honeypot
+  - honeytoken
+  - AI agents
+  - prompt injection
+  - threat intelligence
