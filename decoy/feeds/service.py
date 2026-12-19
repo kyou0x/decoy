@@ -15,6 +15,7 @@ from decoy.db.enums import IocState
 from decoy.db.models import Ioc, KnownActor, Session, Workspace
 from decoy.feeds.types import FEED_TYPES, Allowlist, FeedKind, FeedSettings, feed_entries
 from decoy.iocs.service import state_clause
+from decoy.privacy.types import PrivacySettings
 from decoy.service import BaseWorkspaceService
 
 OVERFETCH = 2
@@ -34,16 +35,18 @@ def own_hosts() -> list[str]:
 async def workspace_allowlist(
     db: AsyncSession, workspace_id: uuid.UUID, settings: FeedSettings | None = None
 ) -> Allowlist:
-    """Never block or report: the operator allowlist, this install's own hosts and every
-    enabled known actor's networks (plus the built-in non-routable protection)."""
+    """Never block or report: the operator allowlist, this install's own hosts, every
+    enabled known actor's networks and the privacy internal networks (plus the built-in
+    non-routable protection)."""
+    ws = await db.get(Workspace, workspace_id)
     if settings is None:
-        ws = await db.get(Workspace, workspace_id)
         settings = FeedSettings.model_validate((ws.feed_settings if ws else None) or {})
+    internal = PrivacySettings.model_validate((ws.privacy_settings if ws else None) or {})
     actor_matches = await db.scalars(
         select(KnownActor.match).where(KnownActor.workspace_id == workspace_id, KnownActor.enabled)
     )
     actor_cidrs = [c for m in actor_matches for c in (m or {}).get("cidrs") or []]
-    return Allowlist.of([*settings.allowlist, *own_hosts(), *actor_cidrs])
+    return Allowlist.of([*settings.allowlist, *own_hosts(), *actor_cidrs, *internal.internal_cidrs])
 
 
 class FeedService(BaseWorkspaceService):

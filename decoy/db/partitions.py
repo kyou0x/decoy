@@ -10,7 +10,9 @@ worker replica may run it.
 """
 
 import re
-from dataclasses import dataclass
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import text
@@ -50,6 +52,9 @@ class MaintenanceResult:
     created: list[str]
     dropped: list[str]
     deleted_default_rows: int
+    held: list[str] = field(default_factory=list)
+    """Expired partitions kept because a workspace under legal hold has rows in them; the
+    other workspaces' rows were deleted from them instead."""
 
 
 async def monthly_partitions(db: AsyncSession) -> dict[date, str]:
@@ -100,9 +105,11 @@ async def maintain_event_partitions(
     now: datetime | None = None,
     months_ahead: int = 2,
     retention_days: int = 0,
+    held_workspace_ids: Sequence[uuid.UUID] = (),
 ) -> MaintenanceResult:
     """Create partitions through `months_ahead` future months; with `retention_days > 0`,
     drop partitions that end before the cutoff and delete older default-partition rows.
+    Rows of `held_workspace_ids` (legal hold) are never deleted.
 
     Commits. Partition names are generated from dates, never from input.
     """
@@ -119,17 +126,33 @@ async def maintain_event_partitions(
         month = next_month(month)
 
     dropped: list[str] = []
+    held: list[str] = []
     deleted = 0
+    hold = {"held": list(held_workspace_ids)}
     if retention_days > 0:
         cutoff = now - timedelta(days=retention_days)
         for start, name in sorted(existing.items()):
-            if month_start_utc(next_month(start)) <= cutoff:
-                await db.execute(text(f"DROP TABLE {name}"))
-                dropped.append(name)
+            if month_start_utc(next_month(start)) > cutoff:
+                continue
+            if held_workspace_ids and await db.scalar(
+                text(f"SELECT EXISTS (SELECT 1 FROM {name} WHERE workspace_id = ANY(:held))"),  # noqa: S608
+                hold,
+            ):
+                await db.execute(
+                    text(f"DELETE FROM {name} WHERE workspace_id <> ALL(:held)"),  # noqa: S608
+                    hold,
+                )
+                held.append(name)
+                continue
+            await db.execute(text(f"DROP TABLE {name}"))
+            dropped.append(name)
         result = await db.execute(
-            text(f"DELETE FROM {DEFAULT_PARTITION} WHERE occurred_at < :cutoff"),  # noqa: S608
-            {"cutoff": cutoff},
+            text(
+                f"DELETE FROM {DEFAULT_PARTITION} WHERE occurred_at < :cutoff "  # noqa: S608
+                "AND workspace_id <> ALL(:held)"
+            ),
+            {"cutoff": cutoff, **hold},
         )
         deleted = result.rowcount or 0  # pyright: ignore[reportAttributeAccessIssue]
     await db.commit()
-    return MaintenanceResult(created, dropped, deleted)
+    return MaintenanceResult(created, dropped, deleted, held)

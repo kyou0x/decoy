@@ -208,6 +208,12 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] analytics — retro-hunts and telemetry detectors run in the engine worker's 60 s sweep (no extra service); the hunt queue is the `hunts` table (`FOR UPDATE SKIP LOCKED`). Detector findings get their own table (`analytics_findings`) next to a plain alert with source `analytics`, so the `alerts` table keeps its shape and decoy alerts are never touched.
 - [decision] analytics — Isolation Forest (pure Python, seed 0) is fit on the hosts' past windows plus the current ones: a point the forest never saw only follows the extreme branch and scores around 0.6 even when far out. The supervised detector is an in-repo logistic regression (deterministic full-batch gradient descent); no scikit-learn/NumPy dependency.
 - [decision] analytics — Vector 0.64 does not interpolate environment variables in config files by default, so the pipeline reads `DECOY_TENANT` at runtime (`get_env_var`) and the ClickHouse password from a secret file (`/run/secrets`).
+- [decision] privacy — employee telemetry (internal CIDRs, known-actor sessions) gets a 30/90/90-day retention class by default (privacy by default); standard data is kept unless configured. Sessions with an open or acknowledged alert are never purged. Classification runs in SQL at sweep time, so CIDR changes apply retroactively.
+- [decision] privacy — pseudonyms are irreversible keyed HMACs (per workspace); "reversibility" for admins comes from `read` mode storing raw values, not from a lookup table. Erasure matches the raw value and its pseudonym.
+- [decision] privacy — legal hold is per workspace and also blocks partition drops: an expired partition holding a held workspace's rows is kept and other workspaces' rows are deleted from it.
+
+- [privacy] decoy/privacy/service.py:redact — read-time pseudonymization round-trips each response through `model_dump`/`model_validate` (only for non-admins with pseudonymization on); new read routes must call `redact` themselves. Alert notifications and IOC pushes to integrations are not pseudonymized (admin-configured destinations).
+- [privacy] decoy/privacy/retention.py — IOCs, agent fingerprints and operations are outside the retention classes (IOC lifecycle and erasure cover them); deleted sessions leave operation counters stale until the next clustering.
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.

@@ -30,6 +30,7 @@ from decoy.iocs.stix import StixItem, build_bundle, build_csv, build_items, buil
 from decoy.iocs.types import EXPORT_MEDIA_TYPES, TAXII_API_ROOT_PATH
 from decoy.pagination import CursorPage, CursorParams
 from decoy.paging import paginate
+from decoy.privacy.service import read_view
 from decoy.service import BaseWorkspaceService
 
 EXPORT_MAX = 10_000
@@ -165,6 +166,8 @@ class IocService(BaseWorkspaceService):
             case IocExportFormat.CSV:
                 body = build_csv(rows)
                 ext = "csv"
+        if view := await read_view(self.session, self.role):
+            body = view.text(body)
         return Response(
             content=body,
             media_type=EXPORT_MEDIA_TYPES[fmt],

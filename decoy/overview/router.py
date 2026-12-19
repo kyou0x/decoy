@@ -8,6 +8,7 @@ from decoy.auth.dependencies import WorkspaceRole
 from decoy.db.engine import AsyncDBSession
 from decoy.overview.schemas import OverviewRead, OverviewWindow
 from decoy.overview.service import OverviewService
+from decoy.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/overview", tags=["overview"])
 
@@ -18,4 +19,4 @@ async def overview_get(
     db: AsyncDBSession,
     window: Annotated[OverviewWindow, Query()] = OverviewWindow.D7,
 ) -> OverviewRead:
-    return await OverviewService(db, role).get(window)
+    return await redact(db, role, await OverviewService(db, role).get(window))
