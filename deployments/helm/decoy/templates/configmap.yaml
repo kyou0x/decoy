@@ -29,5 +29,17 @@ data:
   DECOY_TARPIT_ENABLED: {{ .Values.config.tarpitEnabled | toString | quote }}
   DECOY_DECOY_DOMAIN: {{ .Values.config.decoyDomain | quote }}
   DECOY_DECOY_INTERNAL_DOMAIN: {{ .Values.config.decoyInternalDomain | quote }}
+  DECOY__OIDC_ISSUER: {{ .Values.config.oidc.issuer | quote }}
+  DECOY__OIDC_CLIENT_ID: {{ .Values.config.oidc.clientId | quote }}
+  DECOY__OIDC_PROVIDER_NAME: {{ .Values.config.oidc.providerName | quote }}
+  {{- with .Values.config.oidc.redirectUri }}
+  DECOY__OIDC_REDIRECT_URI: {{ . | quote }}
+  {{- end }}
+  DECOY__OIDC_SCOPES: {{ .Values.config.oidc.scopes | quote }}
+  DECOY__OIDC_ALLOWED_DOMAINS: {{ .Values.config.oidc.allowedDomains | quote }}
+  DECOY__OIDC_DEFAULT_ORG: {{ .Values.config.oidc.defaultOrg | quote }}
+  DECOY__OIDC_DEFAULT_ROLE: {{ .Values.config.oidc.defaultRole | quote }}
+  DECOY__OIDC_GROUPS_CLAIM: {{ .Values.config.oidc.groupsClaim | quote }}
+  DECOY__OIDC_ROLE_MAP: {{ .Values.config.oidc.roleMap | quote }}
   DECOY__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   DECOY__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}

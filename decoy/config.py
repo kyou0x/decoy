@@ -78,6 +78,28 @@ DECOY__SESSION_COOKIE_NAME: str = "decoy_session"
 DECOY__COOKIE_SECURE: bool = env_bool("DECOY__COOKIE_SECURE", False)
 DECOY__ALLOW_REGISTRATION: bool = env_bool("DECOY__ALLOW_REGISTRATION", True)
 
+# --- Single sign-on (OpenID Connect, authorization code + PKCE) --------------
+DECOY__OIDC_ISSUER: str = (os.environ.get("DECOY__OIDC_ISSUER") or "").rstrip("/")
+"""IdP issuer URL (`/.well-known/openid-configuration` is appended). Empty disables SSO."""
+DECOY__OIDC_CLIENT_ID: str = os.environ.get("DECOY__OIDC_CLIENT_ID") or ""
+DECOY__OIDC_PROVIDER_NAME: str = os.environ.get("DECOY__OIDC_PROVIDER_NAME") or "SSO"
+"""Label of the sign-in button."""
+DECOY__OIDC_REDIRECT_URI: str = (
+    os.environ.get("DECOY__OIDC_REDIRECT_URI") or f"{DECOY__API_URL}/v1/auth/oidc/callback"
+)
+DECOY__OIDC_SCOPES: str = os.environ.get("DECOY__OIDC_SCOPES") or "openid email profile"
+DECOY__OIDC_ALLOWED_DOMAINS: list[str] = [
+    d.lower() for d in env_list("DECOY__OIDC_ALLOWED_DOMAINS", [])
+]
+"""Email domains allowed to sign in with SSO (empty: any domain the IdP vouches for)."""
+DECOY__OIDC_DEFAULT_ORG: str = os.environ.get("DECOY__OIDC_DEFAULT_ORG") or ""
+"""Organization slug SSO users join on first sign-in. Empty: only existing users may sign in."""
+DECOY__OIDC_DEFAULT_ROLE: str = os.environ.get("DECOY__OIDC_DEFAULT_ROLE") or "viewer"
+DECOY__OIDC_GROUPS_CLAIM: str = os.environ.get("DECOY__OIDC_GROUPS_CLAIM") or "groups"
+DECOY__OIDC_ROLE_MAP: list[str] = env_list("DECOY__OIDC_ROLE_MAP", [])
+"""`group=role` pairs (roles: viewer, analyst, admin) applied to the default organization on
+every SSO sign-in; the highest matching role wins. `owner` is never granted by SSO."""
+
 # --- Engine ------------------------------------------------------------------
 DECOY__SESSION_GAP_SECONDS: int = env_int("DECOY__SESSION_GAP_SECONDS", 30 * 60)
 DECOY__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("DECOY__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
@@ -129,6 +151,11 @@ DECOY__TARPIT_MAX_CONCURRENT: int = env_int("DECOY__TARPIT_MAX_CONCURRENT", 20)
 def jwt_secret() -> str:
     """`DECOY__JWT_SECRET`: HS256 signing key for user session JWTs."""
     return _require("DECOY__JWT_SECRET")
+
+
+def oidc_client_secret() -> str:
+    """`DECOY__OIDC_CLIENT_SECRET` (empty for public clients that rely on PKCE only)."""
+    return os.environ.get("DECOY__OIDC_CLIENT_SECRET") or ""
 
 
 @cache
