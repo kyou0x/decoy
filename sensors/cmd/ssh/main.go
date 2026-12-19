@@ -11,6 +11,7 @@ import (
 	"github.com/decoy/sensors/internal/client"
 	"github.com/decoy/sensors/internal/config"
 	"github.com/decoy/sensors/internal/contract"
+	"github.com/decoy/sensors/internal/lure"
 	"github.com/decoy/sensors/internal/registry"
 	sshd "github.com/decoy/sensors/internal/ssh"
 )
@@ -26,6 +27,9 @@ func main() {
 		return
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("sensor", "ssh")
+	if err := lure.ConfigureSharedLimiter(os.Getenv, log); err != nil {
+		log.Error("tarpit state stays per process", "err", err)
+	}
 	token := os.Getenv("DECOY_SENSOR_TOKEN")
 	if token == "" {
 		log.Error("DECOY_SENSOR_TOKEN is empty; ingest calls will be rejected")

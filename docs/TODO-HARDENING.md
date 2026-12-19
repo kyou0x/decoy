@@ -236,7 +236,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [tests] tests/smoke — ingest of the new event objects, handoff and TAXII HTTP paths are only covered by manual curl, not by smoke tests.
 - [sensors] sensors/internal/http/sniff.go:wireHeaders — header wire order is recovered by sniffing the TCP stream; behind Caddy it is Caddy's order, not the client's, and HTTP/2 falls back to Host + sorted names; `ja4` stays null (no TLS termination).
 - [sensors] sensors/internal/lure/ja4h.go:JA4H — written from memory of the public FoxIO spec (header names hashed as seen on the wire, case kept); not cross-checked against the reference test vectors.
-- [sensors] sensors/internal/lure/limiter.go:Admit — "session" for tarpit caps is (canary_id, source IP) with a 30 min idle reset; concurrency counts sessions active in the last 2 min; state is in memory per process.
+- [sensors] sensors/internal/lure/limiter.go:Admit — "session" for tarpit caps is (canary_id, source IP) with a 30 min idle reset; concurrency counts sessions active in the last 2 min; state is in memory per process unless `DECOY_TARPIT_REDIS_URL` shares it across replicas (`limiter_redis.go`).
 - [sensors] sensors/internal/ssh/shell.go:find — `find /srv/archive` returns one bounded chunk (max 256 KiB or the remaining quota) per command instead of streaming endlessly; SSH tarpit has no drip.
 - [sensors] sensors/internal/http/lures.go:applyExtras — one `lure` object per event: an L1 echo wins over a served L0 surface on the same request; serving L1 text channels emits no lure event.
 - [sensors] sensors/internal/mcp/mcp.go:server — lured MCP servers are rebuilt per request (host and exemption vary); `{{host}}` is the request Host header, so a spoofed Host appears in served lure text.

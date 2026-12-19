@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sensor replicas can share tarpit sessions through Redis
+  (`DECOY_TARPIT_REDIS_URL`), so per-session quotas and the concurrent-session
+  cap hold across a load balancer instead of multiplying per replica. Redis
+  errors refuse the tarpit (fail closed).
 - Database integration tests (`tests/integration`, `just test-db`) and a CI
   job that applies, rolls back and re-applies every migration on Postgres and
   checks the models match them.

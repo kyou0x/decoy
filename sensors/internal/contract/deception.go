@@ -103,6 +103,11 @@ const (
 	EnvTarpitMaxBytes      = "DECOY_TARPIT_MAX_BYTES"
 	EnvTarpitMaxSeconds    = "DECOY_TARPIT_MAX_SECONDS"
 	EnvTarpitMaxConcurrent = "DECOY_TARPIT_MAX_CONCURRENT"
+	// EnvTarpitRedisURL shares tarpit sessions and caps across sensor replicas
+	// (redis:// or rediss://). Empty keeps state per process.
+	EnvTarpitRedisURL = "DECOY_TARPIT_REDIS_URL"
+	// EnvTarpitRedisPrefix namespaces the keys (default "{decoy:tarpit}:").
+	EnvTarpitRedisPrefix = "DECOY_TARPIT_REDIS_PREFIX"
 )
 
 // Fixed lure surfaces (lure text references them via placeholders).
