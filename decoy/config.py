@@ -81,7 +81,11 @@ DECOY__ALLOW_REGISTRATION: bool = env_bool("DECOY__ALLOW_REGISTRATION", True)
 # --- Engine ------------------------------------------------------------------
 DECOY__SESSION_GAP_SECONDS: int = env_int("DECOY__SESSION_GAP_SECONDS", 30 * 60)
 DECOY__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("DECOY__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
-DECOY__ENGINE_CONSUMER_NAME: str = os.environ.get("DECOY__ENGINE_CONSUMER_NAME") or "engine-1"
+DECOY__ENGINE_CONSUMER_NAME: str = os.environ.get("DECOY__ENGINE_CONSUMER_NAME") or ""
+"""Redis consumer name; empty uses `<hostname>-<pid>`, unique per worker replica."""
+DECOY__ENGINE_CONCURRENCY: int = max(1, env_int("DECOY__ENGINE_CONCURRENCY", 8))
+"""Partitions (source IPs) one worker processes at once, per stream. Each needs a DB
+connection: keep `DB_POOL_SIZE + DB_MAX_OVERFLOW` above twice this value."""
 DECOY__REDELIVER_AFTER_SECONDS: int = env_int("DECOY__REDELIVER_AFTER_SECONDS", 120)
 """Stored events still unprocessed after this long are published to the stream again."""
 DECOY__REDELIVER_WINDOW_SECONDS: int = env_int("DECOY__REDELIVER_WINDOW_SECONDS", 24 * 3600)

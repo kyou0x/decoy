@@ -429,7 +429,7 @@ async def redeliver_unprocessed(db: AsyncSession, redis: Redis, now: datetime | 
     now = now or datetime.now(UTC)
     rows = (
         await db.execute(
-            select(Event.id, Event.workspace_id)
+            select(Event.id, Event.workspace_id, Event.src_ip)
             .where(
                 Event.session_id.is_(None),
                 Event.received_at < now - timedelta(seconds=config.DECOY__REDELIVER_AFTER_SECONDS),
@@ -440,7 +440,7 @@ async def redeliver_unprocessed(db: AsyncSession, redis: Redis, now: datetime | 
             .limit(config.DECOY__REDELIVER_BATCH)
         )
     ).all()
-    return await publish_events(redis, ((r.id, r.workspace_id) for r in rows))
+    return await publish_events(redis, ((r.id, r.workspace_id, r.src_ip) for r in rows))
 
 
 async def close_idle_sessions(

@@ -12,9 +12,10 @@ after `MAX_ATTEMPTS`.
 import argparse
 import asyncio
 import contextlib
+import os
 import signal
+import socket
 import sys
-import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -53,6 +54,21 @@ RECLAIM_IDLE_MS = 60_000
 MAX_ATTEMPTS = 5
 
 type Handler = Callable[[dict[Any, Any]], Awaitable[None]]
+type Partitioner = Callable[[str, dict[Any, Any]], str]
+"""Maps `(message key, fields)` to a lane; messages of one lane run in stream order."""
+
+
+def _key(msg_id: Any) -> str:
+    return msg_id.decode() if isinstance(msg_id, bytes) else str(msg_id)
+
+
+def per_message(key: str, _fields: dict[Any, Any]) -> str:
+    return key
+
+
+def event_partition_of(_key: str, fields: dict[Any, Any]) -> str:
+    """Lane of an event entry; legacy entries without a partition share one ordered lane."""
+    return EventStreamMessage.from_fields(fields).partition
 
 
 async def ensure_groups(redis: Redis) -> None:
@@ -69,16 +85,30 @@ async def ensure_groups(redis: Redis) -> None:
 
 
 class Consumer:
-    def __init__(self, redis: Redis, stream: str, group: str, name: str, handler: Handler) -> None:
+    """One stream consumer. A batch is split into lanes by `partition`; up to `concurrency`
+    lanes run at once and each lane handles its messages in stream order."""
+
+    def __init__(
+        self,
+        redis: Redis,
+        stream: str,
+        group: str,
+        name: str,
+        handler: Handler,
+        partition: Partitioner = per_message,
+        concurrency: int = 1,
+    ) -> None:
         self.redis = redis
         self.stream = stream
         self.group = group
         self.name = name
         self.handler = handler
+        self.partition = partition
+        self.slots = asyncio.Semaphore(concurrency)
         self.failures: Counter[str] = Counter()
 
     async def _handle(self, msg_id: Any, fields: dict[Any, Any]) -> None:
-        key = msg_id.decode() if isinstance(msg_id, bytes) else str(msg_id)
+        key = _key(msg_id)
         try:
             await self.handler(fields)
         except Exception:
@@ -92,7 +122,36 @@ class Consumer:
         self.failures.pop(key, None)
         await self.redis.xack(self.stream, self.group, msg_id)
 
-    async def _reclaim(self) -> None:
+    def _lane(self, msg_id: Any, fields: dict[Any, Any]) -> str:
+        key = _key(msg_id)
+        try:
+            return self.partition(key, fields)
+        except Exception:
+            # A malformed entry gets its own lane; the handler reports and drops it.
+            return key
+
+    async def _run_lane(self, items: list[tuple[Any, dict[Any, Any]]], stop: asyncio.Event) -> None:
+        async with self.slots:
+            for msg_id, fields in items:
+                if stop.is_set():
+                    return
+                await self._handle(msg_id, fields)
+
+    async def handle_batch(self, entries: list[Any], stop: asyncio.Event) -> None:
+        lanes: dict[str, list[tuple[Any, dict[Any, Any]]]] = {}
+        trimmed: list[Any] = []
+        for msg_id, fields in entries:
+            if fields:
+                lanes.setdefault(self._lane(msg_id, fields), []).append((msg_id, fields))
+            else:
+                trimmed.append(msg_id)
+        if trimmed:
+            # Pending entries whose data MAXLEN trimmed cannot be handled; retrying them would
+            # stall the backlog. Lost events come back through Postgres redelivery.
+            await self.redis.xack(self.stream, self.group, *trimmed)
+        await asyncio.gather(*(self._run_lane(items, stop) for items in lanes.values()))
+
+    async def _reclaim(self, stop: asyncio.Event) -> None:
         result = await self.redis.xautoclaim(
             self.stream,
             self.group,
@@ -101,9 +160,7 @@ class Consumer:
             start_id="0-0",
             count=READ_COUNT,
         )
-        for msg_id, fields in result[1] if len(result) > 1 else []:
-            if fields:
-                await self._handle(msg_id, fields)
+        await self.handle_batch(list(result[1]) if len(result) > 1 else [], stop)
 
     async def run(self, stop: asyncio.Event) -> None:
         backlog = True
@@ -113,7 +170,7 @@ class Consumer:
             try:
                 if loop.time() - last_reclaim > RECLAIM_IDLE_MS / 1000:
                     last_reclaim = loop.time()
-                    await self._reclaim()
+                    await self._reclaim(stop)
                 start = "0" if backlog else ">"
                 resp = await self.redis.xreadgroup(
                     self.group,
@@ -126,11 +183,8 @@ class Consumer:
                 if backlog and not entries:
                     backlog = False
                     continue
-                for msg_id, fields in entries:
-                    if stop.is_set():
-                        break
-                    await self._handle(msg_id, fields)
-                if backlog and all(self.failures.get(str(m)) for m, _ in entries):
+                await self.handle_batch(entries, stop)
+                if backlog and all(self.failures.get(_key(m)) for m, _ in entries):
                     backlog = False
             except (ConnectionError, OSError) as exc:
                 logger.warning("{} consumer connection error: {}; retrying", self.stream, exc)
@@ -216,15 +270,25 @@ async def run(max_seconds: float | None = None) -> None:
             n = await sync_builtin_rules(db)
         logger.info("synced {} built-in rules", n)
         caches = EngineCaches()
-        name = config.DECOY__ENGINE_CONSUMER_NAME or f"engine-{uuid.uuid4().hex[:8]}"
+        name = config.DECOY__ENGINE_CONSUMER_NAME or f"{socket.gethostname()}-{os.getpid()}"
+        concurrency = config.DECOY__ENGINE_CONCURRENCY
         events = Consumer(
             redis,
             EVENTS_STREAM,
             ENGINE_CONSUMER_GROUP,
             name,
             lambda f: handle_event(redis, caches, f),
+            partition=event_partition_of,
+            concurrency=concurrency,
         )
-        alerts = Consumer(redis, ALERTS_STREAM, NOTIFY_CONSUMER_GROUP, name, handle_alert)
+        alerts = Consumer(
+            redis,
+            ALERTS_STREAM,
+            NOTIFY_CONSUMER_GROUP,
+            name,
+            handle_alert,
+            concurrency=concurrency,
+        )
         tasks = [
             asyncio.create_task(events.run(stop)),
             asyncio.create_task(alerts.run(stop)),
@@ -232,7 +296,7 @@ async def run(max_seconds: float | None = None) -> None:
         ]
         if max_seconds:
             loop.call_later(max_seconds, stop.set)
-        logger.info("engine worker {} started", name)
+        logger.info("engine worker {} started ({} parallel partitions)", name, concurrency)
         await stop.wait()
         for t in tasks:
             t.cancel()

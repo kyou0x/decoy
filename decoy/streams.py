@@ -3,6 +3,7 @@
 Stream entries are flat string maps; use `to_fields()` / `from_fields()`.
 """
 
+import hashlib
 import uuid
 from collections.abc import Iterable
 from typing import Any, Self, cast
@@ -43,9 +44,20 @@ class _StreamMessage(BaseModel):
         return cls.model_validate(decoded)
 
 
+def event_partition(workspace_id: uuid.UUID, src_ip: str) -> str:
+    """Ordering key of an event: one source IP in one workspace.
+
+    Every actor key (`decoy.engine.sessionize.actor_key`) maps to exactly one partition, so
+    a worker that processes each partition in order keeps per-actor event order.
+    """
+    return hashlib.sha256(f"{workspace_id}|{src_ip}".encode()).hexdigest()[:16]
+
+
 class EventStreamMessage(_StreamMessage):
     event_id: uuid.UUID
     workspace_id: uuid.UUID
+    partition: str = ""
+    """`event_partition(...)`; empty on entries published before the field existed."""
 
 
 class AlertStreamMessage(_StreamMessage):
@@ -53,12 +65,16 @@ class AlertStreamMessage(_StreamMessage):
     workspace_id: uuid.UUID
 
 
-async def publish_events(redis: Redis, events: Iterable[tuple[uuid.UUID, uuid.UUID]]) -> int:
-    """XADD one `EventStreamMessage` per `(event_id, workspace_id)`; returns the count."""
+async def publish_events(redis: Redis, events: Iterable[tuple[uuid.UUID, uuid.UUID, str]]) -> int:
+    """XADD one `EventStreamMessage` per `(event_id, workspace_id, src_ip)`; returns the count."""
     pipe = redis.pipeline()
     n = 0
-    for event_id, workspace_id in events:
-        msg = EventStreamMessage(event_id=event_id, workspace_id=workspace_id)
+    for event_id, workspace_id, src_ip in events:
+        msg = EventStreamMessage(
+            event_id=event_id,
+            workspace_id=workspace_id,
+            partition=event_partition(workspace_id, src_ip),
+        )
         pipe.xadd(EVENTS_STREAM, cast(Any, msg.to_fields()), maxlen=STREAM_MAXLEN, approximate=True)
         n += 1
     if n:
