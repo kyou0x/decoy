@@ -34,10 +34,16 @@ repository (`deployments/helm/decoy`) works the same way.
    - `ghcr.io/kyou0x/decoy/ui`
    - `ghcr.io/kyou0x/decoy/trap`
    - `ghcr.io/kyou0x/decoy/ssh`
+   - `ghcr.io/kyou0x/decoy/dns` (only with `dns.enabled`)
+
+   Releases also publish `ghcr.io/kyou0x/decoy/hostfwd` (honeynet host telemetry
+   forwarder) and `ghcr.io/kyou0x/decoy/hnprobe` (honeynet preflight probe), used by the
+   optional honeynet described in [honeynet.md](../honeynet.md); the cell images
+   themselves are built locally from `deployments/honeynet/images`.
 
    For a fork or an internal mirror set `image.registry` and `image.repository`
    (images are `<registry>/<repository>/<component>:<tag>`). The Dockerfile targets
-   are `api`, `ui`, `trap` and `ssh`.
+   are `api`, `ui`, `trap`, `ssh`, `dns`, `hostfwd` and `hnprobe`.
 2. Provision Postgres 16 and Redis 7 (or use the bundled options below).
 3. Generate platform secrets. `just init` writes them to `.env`, or use:
    ```bash
