@@ -54,3 +54,15 @@ func TestALPNChars(t *testing.T) {
 		t.Errorf("no ALPN = %s", got)
 	}
 }
+
+func TestJA4HSwitch(t *testing.T) {
+	hs := []Header{{Name: "Host", Value: "a.example.com"}, {Name: "Accept", Value: "*/*"}}
+	if fp := Fingerprint("GET", "11", hs, nil); fp.JA4H == nil || fp.HeaderOrder == nil {
+		t.Fatal("JA4H is on by default")
+	}
+	JA4HEnabled = false
+	defer func() { JA4HEnabled = true }()
+	if fp := Fingerprint("GET", "11", hs, nil); fp.JA4H != nil || fp.HeaderOrder == nil || *fp.HeaderOrder != "host,accept" {
+		t.Fatalf("off: %+v", fp)
+	}
+}

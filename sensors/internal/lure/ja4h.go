@@ -101,11 +101,20 @@ func HeaderOrder(headers []Header) string {
 	return s
 }
 
+// JA4HEnabled turns the JA4H field on (DECOY_JA4H_ENABLED, default true). JA4H is part of
+// FoxIO's JA4+ suite (FoxIO License 1.1, see NOTICE); operators who monetize Decoy-based
+// services can turn it off and keep header_order.
+var JA4HEnabled = true
+
 // Fingerprint builds the event fingerprint for an HTTP request. ja4 and tls_sni are set
 // only when this sensor terminated TLS (hello non-nil).
 func Fingerprint(method, version string, headers []Header, hello *TLSHello) *contract.ClientFingerprint {
-	j, o := JA4H(method, version, headers), HeaderOrder(headers)
-	fp := &contract.ClientFingerprint{JA4H: &j, HeaderOrder: &o}
+	o := HeaderOrder(headers)
+	fp := &contract.ClientFingerprint{HeaderOrder: &o}
+	if JA4HEnabled {
+		j := JA4H(method, version, headers)
+		fp.JA4H = &j
+	}
 	if hello != nil {
 		ja4 := JA4(*hello)
 		fp.JA4 = &ja4

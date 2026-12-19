@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `DECOY_JA4H_ENABLED` on the trap sensor (default `true`) to turn the JA4H
+  fingerprint off. `NOTICE` now names the copyright holder and records the
+  third-party method and data notices (JA4 BSD-3, JA4H FoxIO License 1.1,
+  DB-IP CC BY 4.0). New `TRADEMARKS.md`.
 - New L4 token-burn surfaces in the trap (Phase 4):
   - opaque cursors on `/api/v2/records`;
   - simulated `429` + `Retry-After` on deep tarpit pages (`DECOY_TARPIT_THROTTLE`);
