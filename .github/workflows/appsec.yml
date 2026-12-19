@@ -65,9 +65,10 @@ jobs:
       - name: Install trivy (checksum verified)
         run: bash .github/scripts/install-trivy.sh
       - name: Vulnerable dependencies and Dockerfile misconfigurations
+        # .trivyignore.yaml: path-scoped, justified exceptions only.
         run: >-
           trivy fs --quiet --exit-code 1 --scanners vuln,misconfig
-          --severity HIGH,CRITICAL --ignore-unfixed .
+          --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml .
       - name: Helm chart misconfigurations
         # The chart fails closed on missing secrets; point it at an existing Secret to render.
         run: >-

@@ -1,0 +1,13 @@
+# Accepted Trivy findings (`trivy fs --ignorefile .trivyignore.yaml`, .github/workflows/appsec.yml).
+# Keep every entry path-scoped and justified; everything else must be fixed instead.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - "deployments/honeynet/images/host/Dockerfile"
+      - "deployments/honeynet/images/dc/Dockerfile"
+    statement: >-
+      Honeynet cell images that need root inside their gVisor sandbox: sshd must authenticate
+      the per-cell user by password (shadow access, privilege separation) and the Samba
+      AD DC provisions and serves the domain as root. Both run under runsc with capabilities
+      dropped to a short allowlist, no-new-privileges, no host mounts and no egress; the cell
+      is disposable. See docs/honeynet.md (threat model).

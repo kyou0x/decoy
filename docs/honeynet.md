@@ -46,8 +46,11 @@ Every cell container gets the following:
 - the sandbox runtime `runsc` (gVisor);
 - its own Docker network with `internal: true` and masquerading off, so there is no
   gateway out and no published ports;
-- `cap_drop: ALL` plus a short per-role allowlist: none for `web` and `db`,
-  `NET_BIND_SERVICE` for `imds`, and the minimum sshd and samba need for `host` and `dc`;
+- `cap_drop: ALL` plus a short per-role allowlist: none for `web`, `db` and `imds`, and
+  the minimum sshd and samba need for `host` and `dc`;
+- a non-root user for `web` (uid 10001), `imds` (uid 10001, port 8080, advertised as
+  `http://metadata:8080/`) and `db` (the image's `postgres` user). `host` and `dc` run
+  as root inside the sandbox (see the threat model);
 - `no-new-privileges`, no privileged mode, no host mounts, a private IPC namespace, and
   memory, CPU and PID limits;
 - a read-only root filesystem with tmpfs scratch space. The exceptions are the interactive
@@ -205,6 +208,7 @@ honeynet host and treat them as evidence.
 | Attacker learns it is a honeypot | accepted: realism is best effort; per-cell data avoids identical cross-install tells |
 | Telemetry flooding | per-cell event cap in the forwarder; PID/memory/CPU limits in the cell |
 | Fail-open after config drift | config hash bound to the preflight; periodic re-run; gate closes and tears cells down |
+| Root inside the `host` and `dc` containers | accepted, scoped exception: sshd must authenticate the per-cell user by password (shadow access, privilege separation) and Samba provisions and serves the AD domain as root. Both run under gVisor with capabilities cut to a short allowlist, no-new-privileges, no host mounts and no egress, and the cell is disposable. These are the only two images exempt from Trivy's non-root check (`DS-0002`, path-scoped in `.trivyignore.yaml`); every other cell image runs non-root |
 
 Some limits are known. The literal address `169.254.169.254` is not served inside cells,
 because Docker refuses overlapping subnets across concurrent cells. The fake IMDS is

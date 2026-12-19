@@ -109,6 +109,9 @@ def test_cell_containers_are_isolated() -> None:
         assert "SYS_ADMIN" not in c.cap_add and "NET_ADMIN" not in c.cap_add
         assert c.read_only == (c.role not in {CellRole.HOST, CellRole.DC})
     assert spec.container(CellRole.WEB).user == "10001:10001"
+    # Root only where the service needs it (sshd, Samba); mirrors .trivyignore.yaml.
+    assert {c.role for c in spec.containers if c.user is None} == {CellRole.HOST, CellRole.DC}
+    assert spec.container(CellRole.IMDS).cap_add == ()
     assert spec.attach == ("decoy-trap", "decoy-ssh")
     net = yaml.safe_load(render_compose(spec))["networks"]["cell"]
     assert net["internal"] is True
