@@ -23,7 +23,7 @@ services:
       decoy.honeynet.workspace: 00000000-0000-0000-0000-000000000000
       decoy.honeynet.role: web
     environment:
-      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://metadata/
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://metadata:8080/
       DECOY_CELL_DATA: ${DECOY_CELL_DATA_WEB}
       DECOY_CELL_DOMAIN: tessiva.internal
     networks:
@@ -53,7 +53,7 @@ services:
       decoy.honeynet.workspace: 00000000-0000-0000-0000-000000000000
       decoy.honeynet.role: host
     environment:
-      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://metadata/
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://metadata:8080/
       DECOY_CELL_DATA: ${DECOY_CELL_DATA_HOST}
       DECOY_CELL_DOMAIN: tessiva.internal
     networks:
@@ -173,10 +173,9 @@ services:
         aliases:
         - metadata
         - metadata.tessiva.internal
-    cap_add:
-    - NET_BIND_SERVICE
     tmpfs:
     - /tmp:rw,noexec,nosuid,nodev,size=64m
+    user: 10001:10001
 networks:
   cell:
     name: decoy-hn-${CELL_KEY}

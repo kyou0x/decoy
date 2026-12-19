@@ -27,6 +27,8 @@ _LAST = (
 )  # fmt: skip
 _SEGMENTS = ("retail", "private", "corporate", "sme")
 IMDS_ROLE = "tessiva-app-role"
+IMDS_ENDPOINT = "http://metadata:8080/"
+"""Fake IMDS address advertised in the cell (unprivileged port: the service runs non-root)."""
 
 
 def _mac(key: bytes, cell_id: uuid.UUID, label: str) -> bytes:
@@ -106,7 +108,7 @@ class CellData:
                         "DEPLOY_SSH_USER": self.host_user,
                         "DEPLOY_SSH_PASSWORD": self.host_password,
                         "STATEMENT_ARCHIVE": self.canary_urls[0],
-                        "AWS_EC2_METADATA_SERVICE_ENDPOINT": "http://metadata/",
+                        "AWS_EC2_METADATA_SERVICE_ENDPOINT": IMDS_ENDPOINT,
                     },
                 }
             case CellRole.HOST:
@@ -132,7 +134,7 @@ class CellData:
                             "path": f"{home}/.aws/config",
                             "mode": "0600",
                             "content": "[default]\nregion = sa-east-1\n"
-                            "ec2_metadata_service_endpoint = http://metadata/\n",
+                            f"ec2_metadata_service_endpoint = {IMDS_ENDPOINT}\n",
                         },
                         {
                             "path": f"{home}/.pgpass",

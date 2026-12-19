@@ -18,7 +18,7 @@ import yaml
 from decoy import json_codec
 from decoy.honeynet.settings import HoneynetSettings
 from decoy.honeynet.types import CellRole, CellSpec, ContainerSpec
-from decoy.honeynet.watermark import CellData
+from decoy.honeynet.watermark import IMDS_ENDPOINT, CellData
 
 LABEL_CELL = "decoy.honeynet.cell"
 LABEL_ROLE = "decoy.honeynet.role"
@@ -38,7 +38,7 @@ HOSTNAMES: dict[CellRole, str] = {
 
 _CAPS: dict[CellRole, tuple[str, ...]] = {
     CellRole.WEB: (),
-    CellRole.IMDS: ("NET_BIND_SERVICE",),
+    CellRole.IMDS: (),
     CellRole.DB: (),
     CellRole.HOST: (
         "AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE",
@@ -107,14 +107,14 @@ def build_cell_spec(
         CellRole.HOST: {"/tmp": _TMP, "/run": "rw,nosuid,nodev,size=8m"},  # noqa: S108
         CellRole.DC: {"/tmp": _TMP, "/run": "rw,nosuid,nodev,size=8m"},  # noqa: S108
     }
-    # IMDS binds port 80 as root with only NET_BIND_SERVICE; host and DC run their own init.
-    users = {CellRole.WEB: "10001:10001", CellRole.DB: "70:70"}
+    # sshd (multi-user password logins) and Samba provisioning need root; see docs/honeynet.md.
+    users = {CellRole.WEB: "10001:10001", CellRole.IMDS: "10001:10001", CellRole.DB: "70:70"}
     containers = []
     for role in CellRole:
         host = HOSTNAMES[role]
         env = {"DECOY_CELL_DATA": _data_env(data, role), "DECOY_CELL_DOMAIN": domain}
         if role in {CellRole.WEB, CellRole.HOST}:
-            env |= {"AWS_EC2_METADATA_SERVICE_ENDPOINT": "http://metadata/", **proxy_env}
+            env |= {"AWS_EC2_METADATA_SERVICE_ENDPOINT": IMDS_ENDPOINT, **proxy_env}
         if role is CellRole.DB:
             env |= {
                 "POSTGRES_DB": data.db_name,
