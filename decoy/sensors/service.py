@@ -36,7 +36,7 @@ def install_command(kind: SensorKind, token: str) -> str:
     return (
         f"docker run -d --name decoy-{kind.value} --restart unless-stopped "
         f"-e DECOY_API_URL={config.DECOY__API_URL} -e DECOY_SENSOR_TOKEN={token} "
-        f"decoy/{'trap' if kind is SensorKind.TRAP else 'ssh'}:latest"
+        f"decoy/{kind.value}:latest"
     )
 
 

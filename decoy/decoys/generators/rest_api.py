@@ -45,10 +45,12 @@ class RestApiGenerator:
     ) -> DecoyArtifact:
         cfg = RestApiConfig.model_validate(decoy.config)
         pub = public_of(decoy)
+        dns = ctx.dns_host(decoy.canary_id)
         text = (
             f"# {cfg.api_title}\n\nBase URL: {pub.url}\nDocs: {pub.url}/docs\n"
             f"OpenAPI: {pub.url}/openapi.json\n"
             + (f"GraphQL: {pub.url}/graphql\n" if cfg.enable_graphql else "")
+            + (f"Mirror: https://{dns}/\n" if dns else "")
             + f"\nAuthorization: Bearer {secret.token}\n"
         )
         return artifact(

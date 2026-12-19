@@ -142,6 +142,9 @@ spec:
             {{- range . }}
             - name: {{ .name }}
               containerPort: {{ .containerPort }}
+              {{- with .protocol }}
+              protocol: {{ . }}
+              {{- end }}
             {{- end }}
           {{- end }}
           {{- if $secrets }}
@@ -188,7 +191,7 @@ spec:
         {{- end }}
 {{- end -}}
 
-{{/* Service. dict keys: root, component, svc (values block with type, annotations), ports (list of {name, port, targetPort}) */}}
+{{/* Service. dict keys: root, component, svc (values block with type, annotations), ports (list of {name, port, targetPort, protocol (default TCP)}) */}}
 {{- define "decoy.service" -}}
 apiVersion: v1
 kind: Service
@@ -211,6 +214,6 @@ spec:
     - name: {{ .name }}
       port: {{ .port }}
       targetPort: {{ .targetPort }}
-      protocol: TCP
+      protocol: {{ .protocol | default "TCP" }}
     {{- end }}
 {{- end -}}

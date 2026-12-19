@@ -15,6 +15,7 @@ from decoy.decoys.generators import GENERATORS, DecoyDraft, GeneratedMaterial, G
 from decoy.decoys.generators.base import new_canary_id
 from decoy.decoys.schemas import DecoyCreate, DecoyRead, DecoyUpdate, DecoyWithSecret
 from decoy.decoys.types import DecoyArtifact, DecoySecretMaterial
+from decoy.dns.service import workspace_zone
 from decoy.pagination import CursorPage, CursorParams
 from decoy.paging import paginate
 from decoy.service import BaseWorkspaceService
@@ -48,7 +49,15 @@ class DecoyService(BaseWorkspaceService):
 
     def __init__(self, session, role) -> None:
         super().__init__(session, role)
-        self.ctx = GeneratorContext()
+        self._ctx: GeneratorContext | None = None
+
+    async def ctx(self) -> GeneratorContext:
+        """Public endpoints plus the workspace's DNS zone (loaded once per service)."""
+        if self._ctx is None:
+            self._ctx = GeneratorContext(
+                dns_zone=await workspace_zone(self.session, self.workspace_id)
+            )
+        return self._ctx
 
     async def _get_row(self, decoy_id: uuid.UUID) -> Decoy:
         row = await self.session.scalar(
@@ -103,6 +112,7 @@ class DecoyService(BaseWorkspaceService):
         await self._check_sensor(params.sensor_id)
         cfg = _validate_config(params.type, params.config)
         gen = GENERATORS[params.type]
+        ctx = await self.ctx()
         for _ in range(5):
             canary = new_canary_id()
             mat = gen.generate(
@@ -113,7 +123,7 @@ class DecoyService(BaseWorkspaceService):
                     canary_id=canary,
                     placement=params.placement,
                 ),
-                self.ctx,
+                ctx,
             )
             row = Decoy(
                 workspace_id=self.workspace_id,
@@ -143,13 +153,15 @@ class DecoyService(BaseWorkspaceService):
         )
         await self.session.commit()
         await self.session.refresh(row)
-        return self._with_secret(row, mat.secret)
+        return self._with_secret(row, mat.secret, ctx)
 
-    def _with_secret(self, row: Decoy, secret: DecoySecretMaterial) -> DecoyWithSecret:
+    def _with_secret(
+        self, row: Decoy, secret: DecoySecretMaterial, ctx: GeneratorContext
+    ) -> DecoyWithSecret:
         return DecoyWithSecret(
             decoy=DecoyRead.model_validate(row),
             secret=secret,
-            artifact=GENERATORS[row.type].artifact(row, self.ctx, secret),
+            artifact=GENERATORS[row.type].artifact(row, ctx, secret),
         )
 
     async def update(self, decoy_id: uuid.UUID, params: DecoyUpdate) -> DecoyRead:
@@ -176,6 +188,7 @@ class DecoyService(BaseWorkspaceService):
     async def rotate(self, decoy_id: uuid.UUID) -> DecoyWithSecret:
         row = await self._get_row(decoy_id)
         cfg = _validate_config(row.type, row.config)
+        ctx = await self.ctx()
         mat = GENERATORS[row.type].generate(
             DecoyDraft(
                 name=row.name,
@@ -184,14 +197,14 @@ class DecoyService(BaseWorkspaceService):
                 canary_id=row.canary_id,
                 placement=row.placement,
             ),
-            self.ctx,
+            ctx,
         )
         _apply_material(row, mat)
         await record(self.session, self.role, "decoy.rotate", "decoy", row.id)
         await self.session.commit()
         await self.session.refresh(row)
-        return self._with_secret(row, mat.secret)
+        return self._with_secret(row, mat.secret, ctx)
 
     async def artifact(self, decoy_id: uuid.UUID) -> DecoyArtifact:
         row = await self._get_row(decoy_id)
-        return GENERATORS[row.type].artifact(row, self.ctx, load_secret(row))
+        return GENERATORS[row.type].artifact(row, await self.ctx(), load_secret(row))

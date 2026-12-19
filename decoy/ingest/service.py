@@ -18,6 +18,7 @@ from decoy.db.enums import (
     DecoyStatus,
     DecoyType,
     HandoffCredentialKind,
+    SensorKind,
     SensorStatus,
     SessionStatus,
 )
@@ -95,6 +96,7 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
         "mcp": ev.mcp,
         "aws": ev.aws,
         "db": ev.db,
+        "dns": ev.dns,
         "response": ev.response,
         "lure": ev.lure,
         "disclosure": ev.disclosure,
@@ -408,7 +410,49 @@ async def _engagements(session: AsyncSession, workspace_id: uuid.UUID) -> list[S
     return list(out.values())
 
 
+async def _dns_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorConfig:
+    """Config of a `dns` sensor: the workspace zone and every active decoy's canary id
+    (DNS canaries are embedded in every decoy type, whichever sensor serves it)."""
+    ws = await session.get(Workspace, sensor.workspace_id)
+    zone = ws.dns_zone if ws else ""
+    rows = (
+        await session.execute(
+            select(Decoy.id, Decoy.canary_id, Decoy.type, Decoy.name)
+            .where(Decoy.workspace_id == sensor.workspace_id, Decoy.status == DecoyStatus.ACTIVE)
+            .order_by(Decoy.created_at, Decoy.id)
+        )
+    ).all()
+    decoys = [
+        SensorDecoyConfig(
+            decoy_id=r.id,
+            canary_id=r.canary_id,
+            type=r.type,
+            status=DecoyStatus.ACTIVE,
+            name=r.name,
+        )
+        for r in rows
+    ]
+    digest = hashlib.sha256(
+        json_codec.dumps(
+            {"decoys": [d.model_dump(mode="json") for d in decoys], "dns_zone": zone},
+            sort_keys=True,
+        )
+    ).hexdigest()[:16]
+    return SensorConfig(
+        sensor_id=sensor.id,
+        workspace_id=sensor.workspace_id,
+        kind=sensor.kind,
+        config_version=digest,
+        generated_at=datetime.now(UTC),
+        poll_interval_s=config.DECOY__SENSOR_POLL_INTERVAL_SECONDS,
+        decoys=decoys,
+        dns_zone=zone,
+    )
+
+
 async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorConfig:
+    if sensor.kind is SensorKind.DNS:
+        return await _dns_sensor_config(session, sensor)
     kind_types = [t for t, k in DECOY_TYPE_SENSOR_KIND.items() if k == sensor.kind]
     rows = (
         await session.scalars(

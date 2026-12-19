@@ -5,7 +5,7 @@ package contract
 
 import "time"
 
-// Protocol of an event. "dns" is reserved; no MVP sensor emits it.
+// Protocol of an event.
 type Protocol string
 
 const (
@@ -32,6 +32,7 @@ const (
 	ActionMCPResourceRead  Action = "mcp.resource_read"
 	ActionAWSAPICall       Action = "aws.api_call"
 	ActionDBConnect        Action = "db.connect"
+	ActionDNSQuery         Action = "dns.query"
 )
 
 // Capture limits.
@@ -118,6 +119,16 @@ type DBDetails struct {
 	ApplicationName string `json:"application_name"`
 }
 
+// DNSDetails is one query received by the authoritative DNS sensor (docs/dns.md).
+type DNSDetails struct {
+	QName      string   `json:"qname"`       // lowercased, no trailing dot
+	QType      string   `json:"qtype"`       // e.g. "A", "TXT", "NULL", "TYPE65534"
+	Labels     []string `json:"labels"`      // labels left of the zone apex, leftmost first
+	RCode      string   `json:"rcode"`       // e.g. "NOERROR", "NXDOMAIN", "REFUSED"
+	ResolverIP string   `json:"resolver_ip"` // UDP/TCP source (the recursive resolver)
+	ECS        *string  `json:"ecs"`         // EDNS Client Subnet ("203.0.113.0/24"), when sent
+}
+
 type ResponseDetails struct {
 	Status    int `json:"status"` // HTTP status, or 0/1 (success/failure) for non-HTTP protocols
 	LatencyMS int `json:"latency_ms"`
@@ -137,6 +148,7 @@ type Event struct {
 	MCP               *MCPDetails      `json:"mcp,omitempty"`
 	AWS               *AWSDetails      `json:"aws,omitempty"`
 	DB                *DBDetails       `json:"db,omitempty"`
+	DNS               *DNSDetails      `json:"dns,omitempty"`
 	Response          *ResponseDetails `json:"response,omitempty"`
 	CredentialUsed    *string          `json:"credential_used,omitempty"`
 	InstructionCanary *string          `json:"instruction_canary,omitempty"`

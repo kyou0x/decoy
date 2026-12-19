@@ -155,6 +155,30 @@ class DbDetails(_Contract):
     application_name: str = ""
 
 
+DNS_NAME_MAX = 1024
+"""Max chars of `dns.qname` (253 octets in presentation form, non-printable bytes as `\\DDD`)."""
+DNS_LABELS_MAX = 127
+
+
+class DnsDetails(_Contract):
+    """Event `dns`: one query received by the authoritative DNS sensor (docs/dns.md)."""
+
+    qname: Annotated[str, _truncate(DNS_NAME_MAX), Field(max_length=DNS_NAME_MAX)] = ""
+    """Query name, lowercased, without the trailing dot."""
+    qtype: str = Field(default="", max_length=16)
+    """Query type mnemonic (`A`, `TXT`, `NULL`, ...) or `TYPE<n>`."""
+    labels: Annotated[list[str], _truncate(DNS_LABELS_MAX), Field(max_length=DNS_LABELS_MAX)] = (
+        Field(default_factory=list)
+    )
+    """Labels left of the zone apex, leftmost first (empty for the apex itself)."""
+    rcode: str = Field(default="", max_length=16)
+    """Response code sent (`NOERROR`, `NXDOMAIN`, `REFUSED`, ...)."""
+    resolver_ip: str = Field(default="", max_length=64)
+    """Source of the query: the recursive resolver, rarely the client itself."""
+    ecs: str | None = Field(default=None, max_length=64)
+    """EDNS Client Subnet sent by the resolver (`203.0.113.0/24`), if any."""
+
+
 class ResponseDetails(_Contract):
     status: int = 0
     """HTTP status, or 0/1 (success/failure) for non-HTTP protocols."""
@@ -239,6 +263,7 @@ class EventIn(_Contract):
     mcp: McpDetails | None = None
     aws: AwsDetails | None = None
     db: DbDetails | None = None
+    dns: DnsDetails | None = None
     response: ResponseDetails | None = None
     credential_used: str | None = None
     """Decoy credential presented (token, access key id, `user:password`), if any."""
@@ -405,6 +430,9 @@ class SensorConfig(_Contract):
     """Per-source engagement of the workspace's active sessions (most recent first, one entry
     per IP). Exempt sources are unaffected; sources not listed get `attribute`. Older sensors
     ignore it."""
+    dns_zone: str = ""
+    """Workspace decoy zone answered by `dns` sensors (empty = DNS canaries off). `dns`
+    sensors get every active decoy of the workspace (canary ids only)."""
 
 
 # --- L3 handoff (POST /ingest/v1/handoff) ------------------------------------

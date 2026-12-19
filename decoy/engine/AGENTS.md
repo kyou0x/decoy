@@ -82,7 +82,8 @@ Workspace rows (API `POST/PATCH/DELETE .../rules`):
 - `exceptions` (`RuleException`: `when`, `comment`, `expires_at`) are
   evaluated per event: event-scope rules skip covered events; session-scope
   rules skip the session when every event is covered. An event presenting a
-  decoy or handed-off credential is never covered (`dsl.uses_decoy_credential`).
+  decoy or handed-off credential, or resolving a decoy's DNS canary, is never
+  covered (`dsl.uses_decoy_credential`).
 
 ## Prediction
 

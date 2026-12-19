@@ -58,6 +58,7 @@ Create a Secret yourself with these keys (names match the env vars the code read
 | `DECOY__LURE_SEED` | yes | 32 hex chars |
 | `DECOY_SENSOR_TOKEN_TRAP` | yes | trap enrollment token |
 | `DECOY_SENSOR_TOKEN_SSH` | yes | SSH enrollment token |
+| `DECOY_SENSOR_TOKEN_DNS` | with `dns.enabled` | DNS sensor enrollment token |
 | `DECOY__DB_URI` | yes | `postgresql+asyncpg://user:pw@host:5432/decoy` |
 | `DECOY__REDIS_URL` | yes | `redis://host:6379/0` |
 | `ANTHROPIC_API_KEY` | no | only with `config.llmEnabled=true` |
@@ -116,6 +117,12 @@ the release is marked failed; check `kubectl logs job/<release>-migrate`.
   and DNS. It needs a CNI that enforces NetworkPolicy. Set
   `sensorNetworkPolicy.dnsNamespace` if DNS runs somewhere other than `kube-system`.
 - Sensors do not receive the platform Secret. They get only their own token.
+- The DNS sensor is off by default. With `dns.enabled=true` and
+  `secrets.sensorTokenDns`, it runs as a Deployment that listens on port 5353. A
+  Service publishes it on UDP and TCP 53 (`dns.service.port`). Set
+  `dns.service.type=LoadBalancer` and delegate the decoy zone to that address.
+  See [DNS canaries](../dns.md). `dns.answerA` / `dns.answerAAAA` stay empty by
+  default, so answers are inert. `dns.rateLimit` caps queries per source prefix.
 
 ## Security defaults
 

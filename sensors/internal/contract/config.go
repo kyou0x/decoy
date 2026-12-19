@@ -6,6 +6,7 @@ type SensorKind string
 const (
 	SensorKindTrap SensorKind = "trap"
 	SensorKindSSH  SensorKind = "ssh"
+	SensorKindDNS  SensorKind = "dns"
 )
 
 // DecoyType values (decoy.db.enums.DecoyType).
@@ -121,4 +122,6 @@ type SensorConfig struct {
 	// Engagements: per-source strategies, most recent first (exempt sources unaffected;
 	// unlisted sources get attribute).
 	Engagements []SensorEngagement `json:"engagements"`
+	// DNSZone is the workspace's decoy zone (`dns` sensors only); empty = DNS canaries off.
+	DNSZone string `json:"dns_zone"`
 }

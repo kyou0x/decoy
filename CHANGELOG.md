@@ -12,6 +12,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   raised a high or critical alert, and opens them in the investigation view
   (`GET /workspaces/{id}/incidents`, `/incidents/{id}`). See
   `docs/incidents.md`.
+- Authoritative DNS sensor (`dns`, Compose profile `dns`, Helm `dns.enabled`) for
+  an operator-owned decoy zone: answers only for that zone with inert answers,
+  refuses everything else, never recurses, and rate-limits each source network.
+  Every query in the zone is recorded as a `dns.query` event (see `docs/dns.md`).
+- DNS canaries: set a decoy zone in Settings and every decoy's material gains a
+  `<canary_id>.<zone>` host name. Resolving it raises the high-severity "DNS
+  canary resolved" alert, which counts as decoy use and is never suppressed.
+  Resolver addresses are never treated as attacker indicators.
+- DNS tunneling detection: label entropy and length, unique subdomains, TXT/NULL
+  and NXDOMAIN ratios and beacon periodicity per session, with the "DNS tunneling
+  suspected" rule.
 - Adaptive engagement: the engine gives each active session a strategy
   (`observe` serves the plain decoy to likely humans and scanners, `attribute`
   is the default, `burn` adds a slow tarpit drip and earlier simulated rate

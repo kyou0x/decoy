@@ -62,6 +62,8 @@ TECHNIQUES: dict[str, TechniqueInfo] = {
     "T1210": TechniqueInfo("Exploitation of Remote Services", "lateral-movement"),
     "T1105": TechniqueInfo("Ingress Tool Transfer", "command-and-control"),
     "T1048": TechniqueInfo("Exfiltration Over Alternative Protocol", "exfiltration"),
+    "T1071.004": TechniqueInfo("Application Layer Protocol: DNS", "command-and-control"),
+    "T1590.002": TechniqueInfo("Gather Victim Network Information: DNS", "reconnaissance"),
     # ATLAS (AI-specific behavior)
     "AML.T0051": TechniqueInfo("LLM Prompt Injection", "execution", L),
     "AML.T0051.001": TechniqueInfo("LLM Prompt Injection: Indirect", "execution", L),

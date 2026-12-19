@@ -13,6 +13,7 @@ import {
   ShownOnceWarning,
 } from "@/components/common/secret-callout";
 import { TableSkeleton } from "@/components/common/table-skeleton";
+import { DnsZoneCard } from "@/components/settings/dns-zone-card";
 import { LuresTab } from "@/components/settings/lures-tab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -358,6 +359,7 @@ export default function SettingsPage() {
               </Link>
               .
             </p>
+            <DnsZoneCard workspaceId={workspaceId} canEdit={canEdit} />
           </Section>
           <MembersSection workspaceId={workspaceId} />
           <ApiKeysSection workspaceId={workspaceId} />

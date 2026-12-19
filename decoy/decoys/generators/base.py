@@ -15,6 +15,7 @@ from decoy import config
 from decoy.db.enums import DecoyType
 from decoy.db.models import Decoy
 from decoy.decoys.types import ArtifactFile, DecoyArtifact, DecoyPublicMaterial, DecoySecretMaterial
+from decoy.dns.types import canary_hostname
 
 _ALNUM = string.ascii_letters + string.digits
 
@@ -28,6 +29,12 @@ class GeneratorContext:
     db_port: int = field(default_factory=lambda: config.DECOY__PUBLIC_TRAP_DB_PORT)
     ssh_host: str = field(default_factory=lambda: config.DECOY__PUBLIC_SSH_HOST)
     ssh_port: int = field(default_factory=lambda: config.DECOY__PUBLIC_SSH_PORT)
+    dns_zone: str = ""
+    """Workspace decoy zone; empty = no DNS canary in the material."""
+
+    def dns_host(self, canary_id: str) -> str | None:
+        """DNS canary name (`<canary_id>.<zone>`) to embed, or None when the zone is unset."""
+        return canary_hostname(canary_id, self.dns_zone)
 
     @property
     def trap_host(self) -> str:
