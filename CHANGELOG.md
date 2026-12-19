@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Database integration tests (`tests/integration`, `just test-db`) and a CI
+  job that applies, rolls back and re-applies every migration on Postgres and
+  checks the models match them.
 - Project is now 100% open source under the Apache-2.0 license, self-hosted,
   with no telemetry.
 - Open-source repository standards: `LICENSE`, `NOTICE`, `CONTRIBUTING.md`

@@ -28,6 +28,40 @@ jobs:
       # when the API is unreachable, so no service containers are needed here.
       - run: PYTHONPATH=. uv run pytest tests/smoke -x -q
 
+  postgres:
+    name: postgres (migrations and integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
+        env:
+          POSTGRES_USER: decoy
+          POSTGRES_DB: decoy
+          # Throwaway database reachable only from this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U decoy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DECOY__DB_URI: postgresql+asyncpg://decoy@localhost:5432/decoy
+      DECOY__TEST_DB_URI: postgresql+asyncpg://decoy@localhost:5432/decoy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --frozen
+      # Migrations apply cleanly, round-trip, and match the models.
+      - run: uv run alembic upgrade head
+      - run: uv run alembic downgrade base
+      - run: uv run alembic upgrade head
+      - run: uv run alembic check
+      - run: PYTHONPATH=. uv run pytest tests/integration -q
+
   go:
     name: go
     runs-on: ubuntu-latest
