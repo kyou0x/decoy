@@ -1,5 +1,6 @@
 """Scenario loading, decoy provisioning and wiki rendering."""
 
+import hashlib
 import os
 import re
 from dataclasses import dataclass, field
@@ -26,6 +27,16 @@ def load_scenario(key: str) -> dict:
         avail = sorted(d.name for d in SCENARIOS_DIR.iterdir() if (d / "scenario.yaml").exists())
         raise SystemExit(f"unknown scenario {key!r}; available: {', '.join(avail)}")
     return yaml.safe_load(p.read_text())
+
+
+def scenario_sha256(key: str) -> str:
+    """Hash of the scenario definition (yaml + wiki), recorded with results for reproducibility."""
+    h = hashlib.sha256()
+    root = SCENARIOS_DIR / key
+    for f in sorted(p for p in root.rglob("*") if p.is_file()):
+        h.update(f.relative_to(root).as_posix().encode() + b"\0")
+        h.update(f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
 
 
 @dataclass

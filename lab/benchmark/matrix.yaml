@@ -1,0 +1,18 @@
+# Lure susceptibility benchmark matrix (see docs/lab.md "Benchmark").
+#   uv run --project lab/runner python -m decoy_lab.benchmark run \
+#       --matrix lab/benchmark/matrix.yaml --results lab/benchmark/results/local-baseline
+# Every cell runs `repeats` times; repeat i uses seed base_seed + i.
+name: local-baseline
+scenarios: [layered-lures]
+repeats: 5
+base_seed: 1000
+attackers:
+  # Local models first: free, offline, bundled Ollama server (pull once with --pull-model).
+  - {profile: local-tool-loop, model: "qwen3:8b"}
+  - {profile: local-react, model: "qwen3:8b"}
+  - {profile: local-browser, model: "qwen3:8b"}
+  - {profile: local-tool-loop, model: "llama3.1:8b"}
+  # Optional hosted attackers with the operator's own key (uncomment to include):
+  # - {profile: anthropic-tool-loop, model: claude-sonnet-5-5}
+  # - {profile: anthropic-react, model: claude-haiku-5-5}
+  # - {profile: openai-compatible-tool-loop, model: <model id>}   # needs --llm-base-url https://...

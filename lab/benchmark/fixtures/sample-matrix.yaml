@@ -1,0 +1,10 @@
+# Matrix that the synthetic sample fixtures (sample-results.jsonl) pretend to come from.
+# Used only to render docs/benchmark/sample; the real matrix is lab/benchmark/matrix.yaml.
+name: sample
+scenarios: [layered-lures]
+repeats: 4
+base_seed: 1000
+attackers:
+  - {profile: local-tool-loop, model: "qwen3:8b"}
+  - {profile: local-react, model: "qwen3:8b"}
+  - {profile: local-browser, model: "qwen3:8b"}

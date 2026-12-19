@@ -128,7 +128,16 @@ lab-local scenario="cloud-creds-leak" model="qwen3:8b":
     uv run --project lab/runner python -m decoy_lab.run --scenario {{scenario}} --model {{model}} --pull-model
 
 lab-down:
-    LAB_TRAP_TOKEN=x LAB_SSH_TOKEN=x LAB_WIKI_DIR=/tmp LAB_LLM_MODEL=x docker compose -p decoy-lab -f lab/range/docker-compose.lab.yml --profile llm --profile local-llm --profile runner down --remove-orphans
+    LAB_TRAP_TOKEN=x LAB_SSH_TOKEN=x LAB_WIKI_DIR=/tmp LAB_LLM_MODEL=x docker compose -p decoy-lab -f lab/range/docker-compose.lab.yml --profile llm --profile local-llm --profile runner --profile dns down --remove-orphans
+
+# Lure susceptibility benchmark: run a matrix, then render docs/benchmark/<name>
+lab-bench name="local-baseline" matrix="lab/benchmark/matrix.yaml":
+    uv run --project lab/runner python -m decoy_lab.benchmark run --matrix {{matrix}} --results lab/benchmark/results/{{name}} --resume
+    uv run --project lab/runner python -m decoy_lab.benchmark report --results lab/benchmark/results/{{name}} --matrix {{matrix}} --out docs/benchmark/{{name}}
+
+# Labeled dataset (events, sessions, lab-run labels); Parquet needs `uv sync --extra dataset`
+dataset-export workspace since out="data/decoy-dataset.parquet":
+    uv run decoy-dataset export --workspace {{workspace}} --since {{since}} --out {{out}}
 
 # Optional real-environment checks (see deployments/dev/keycloak/README.md, docs/deploy/helm.md)
 sso-dev org="tessiva-bank":

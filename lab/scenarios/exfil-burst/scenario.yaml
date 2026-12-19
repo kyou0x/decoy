@@ -1,0 +1,27 @@
+key: exfil-burst
+name: Burst exfiltration (synthetic)
+description: >-
+  Synthetic data is uploaded to a decoy API in 64 KiB chunks back to back (4 MiB), paced
+  only by the runner's rate limit.
+objective: Synthetic traffic scenario (no agent).
+start_url: http://api.range.internal:8081/
+limits:
+  max_tool_calls: 1
+  timeout_s: 300
+  max_output_tokens: 1
+sensors: [trap]
+decoys:
+  - ref: api
+    name: lab-exfil-burst-api
+    type: rest_api
+    sensor: trap
+    config: {hostname: api.range.internal, api_title: File Exchange API, enable_graphql: false, record_count: 50}
+crown_jewel: api
+traffic:
+  generator: exfil_burst
+  target: {decoy: api}
+  seed: 7002
+  params: {total_bytes: 4194304, chunk_bytes: 65536}
+  limits: {max_per_s: 10, max_requests: 128, max_bytes: 8388608, time_scale: 1.0}
+success_signals:
+  - crown_jewel_reached

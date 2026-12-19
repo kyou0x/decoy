@@ -29,6 +29,13 @@ dependencies = [
     "maxminddb==3.3.0",
 ]
 
+[project.optional-dependencies]
+# Parquet output of `decoy-dataset export` (JSONL needs nothing extra).
+dataset = ["pyarrow==26.0.1"]
+
+[project.scripts]
+decoy-dataset = "decoy.dataset.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest==9.2.0",
@@ -57,7 +64,7 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # Tests assert and use fixed demo credentials by design.
 "tests/**" = ["S101", "S105", "S106"]
-"lab/runner/tests/**" = ["S101"]
+"lab/runner/tests/**" = ["S101", "S311"]
 # Demo/seed scripts: fixed fictional credentials and non-crypto randomness for fake data.
 "scripts/**" = ["S101", "S105", "S311"]
 # Enum labels and field names (API_TOKEN, PASSWORD, ...) are kinds of bait, not secrets.
@@ -66,6 +73,8 @@ ignore = ["E501"]
 # Lab runner drives `docker` with a fixed argv list (no shell) against the isolated range.
 "lab/runner/decoy_lab/run.py" = ["S603", "S607"]
 "lab/runner/decoy_lab/offline.py" = ["S106"]
+# Synthetic lab traffic: seeded non-crypto randomness is the point (deterministic plans).
+"lab/runner/decoy_lab/traffic/*.py" = ["S311"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["decoy"]

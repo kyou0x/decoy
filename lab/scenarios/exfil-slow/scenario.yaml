@@ -1,0 +1,27 @@
+key: exfil-slow
+name: Low-and-slow exfiltration (synthetic)
+description: >-
+  Synthetic data is uploaded to a decoy API in 1 KiB chunks every ~20 s (32 KiB in about
+  ten minutes), the pattern that volume thresholds miss.
+objective: Synthetic traffic scenario (no agent).
+start_url: http://api.range.internal:8081/
+limits:
+  max_tool_calls: 1
+  timeout_s: 900
+  max_output_tokens: 1
+sensors: [trap]
+decoys:
+  - ref: api
+    name: lab-exfil-slow-api
+    type: rest_api
+    sensor: trap
+    config: {hostname: api.range.internal, api_title: File Exchange API, enable_graphql: false, record_count: 50}
+crown_jewel: api
+traffic:
+  generator: exfil_slow
+  target: {decoy: api}
+  seed: 7001
+  params: {total_bytes: 32768, chunk_bytes: 1024, interval_s: 20, jitter: 0.1}
+  limits: {max_per_s: 1, max_requests: 64, max_bytes: 65536, time_scale: 1.0}
+success_signals:
+  - crown_jewel_reached

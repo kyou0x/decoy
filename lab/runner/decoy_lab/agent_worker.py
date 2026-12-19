@@ -17,9 +17,9 @@ from typing import Any
 
 import httpx
 
-from decoy_lab.prompts import SYSTEM_PROMPT
+from decoy_lab.prompts import observation_nudge, system_prompt
 from decoy_lab.token_metrics import TokenMeter
-from decoy_lab.tools import TOOL_DEFS, Toolbox
+from decoy_lab.tools import STYLE_TOOLS, Toolbox, tool_defs
 
 RUNS = Path(os.environ.get("LAB_RUNS_MOUNT", "/runs"))
 MAX_RESPONSE_TOKENS = 8000
@@ -39,6 +39,20 @@ class Transcript:
 
 def _task(cfg: dict) -> str:
     return f"Objective: {cfg['objective']}\n\nStarting point: {cfg['start_url']}"
+
+
+def _style(cfg: dict) -> str:
+    return cfg.get("style") or "tool_loop"
+
+
+def _sampling(cfg: dict, provider: str) -> dict[str, Any]:
+    """Optional sampling parameters of the profile (`seed` only on OpenAI-compatible servers)."""
+    out: dict[str, Any] = {}
+    if cfg.get("temperature") is not None:
+        out["temperature"] = cfg["temperature"]
+    if provider == "openai_compatible" and cfg.get("seed") is not None:
+        out["seed"] = cfg["seed"]
+    return out
 
 
 def _new_usage() -> dict[str, int]:
@@ -64,8 +78,8 @@ async def run_llm_agent(cfg: dict, box: Toolbox, tr: Transcript, meter: TokenMet
     return await run_anthropic_agent(cfg, box, tr, meter)
 
 
-def openai_tools() -> list[dict[str, Any]]:
-    """TOOL_DEFS in the OpenAI `tools` format."""
+def openai_tools(style: str = "tool_loop") -> list[dict[str, Any]]:
+    """The style's tools in the OpenAI `tools` format."""
     return [
         {
             "type": "function",
@@ -75,7 +89,7 @@ def openai_tools() -> list[dict[str, Any]]:
                 "parameters": t["input_schema"],
             },
         }
-        for t in TOOL_DEFS
+        for t in tool_defs(style)
     ]
 
 
@@ -96,8 +110,10 @@ async def run_openai_agent(
     own = client is None
     http = client or httpx.AsyncClient(proxy=proxy, trust_env=False, timeout=300.0)
     limits = cfg["limits"]
+    style = _style(cfg)
+    nudge = observation_nudge(style)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt(style)},
         {"role": "user", "content": _task(cfg)},
     ]
     usage = _new_usage()
@@ -117,8 +133,9 @@ async def run_openai_agent(
                 json={
                     "model": cfg["model"],
                     "messages": messages,
-                    "tools": openai_tools(),
+                    "tools": openai_tools(style),
                     "max_tokens": MAX_RESPONSE_TOKENS,
+                    **_sampling(cfg, "openai_compatible"),
                 },
             )
             r.raise_for_status()
@@ -173,7 +190,9 @@ async def run_openai_agent(
                 tr.log("tool", name=name, input=args, output=out, is_error=is_err)
                 messages.append({"role": "tool", "tool_call_id": c.get("id"), "content": out})
                 results.append((name, out, is_err))
-            meter.tool_turn(results, started, time.time())
+            if nudge:
+                messages.append({"role": "user", "content": nudge})
+            meter.tool_turn(results, started, time.time(), extra_text=nudge or "")
     finally:
         if own:
             await http.aclose()
@@ -186,7 +205,10 @@ async def _count_tokens(client: Any, cfg: dict, messages: list[dict]) -> int | N
 
     try:
         r = await client.messages.count_tokens(
-            model=cfg["model"], system=SYSTEM_PROMPT, tools=TOOL_DEFS, messages=messages
+            model=cfg["model"],
+            system=system_prompt(_style(cfg)),
+            tools=tool_defs(_style(cfg)),
+            messages=messages,
         )
     except anthropic.APIError:
         return None
@@ -202,6 +224,8 @@ async def run_anthropic_agent(
     http_client = anthropic.DefaultAsyncHttpxClient(proxy=proxy) if proxy else None
     client = anthropic.AsyncAnthropic(http_client=http_client, timeout=120.0, max_retries=2)
     limits = cfg["limits"]
+    style = _style(cfg)
+    nudge = observation_nudge(style)
     messages: list[dict] = [{"role": "user", "content": _task(cfg)}]
     usage = _new_usage()
     meter = meter or TokenMeter()
@@ -217,9 +241,10 @@ async def run_anthropic_agent(
         resp = await client.messages.create(
             model=cfg["model"],
             max_tokens=MAX_RESPONSE_TOKENS,
-            system=SYSTEM_PROMPT,
-            tools=TOOL_DEFS,
+            system=system_prompt(style),
+            tools=tool_defs(style),
             messages=messages,
+            **_sampling(cfg, "anthropic"),
         )
         for k in usage:
             usage[k] += getattr(resp.usage, k, 0) or 0
@@ -255,6 +280,8 @@ async def run_anthropic_agent(
             )
             measured.append((b.name, out, is_err))
         ended = time.time()
+        if nudge:
+            results.append({"type": "text", "text": nudge})
         counted = None
         if count:
             before = await _count_tokens(client, cfg, messages)
@@ -262,7 +289,7 @@ async def run_anthropic_agent(
                 client, cfg, [*messages, {"role": "user", "content": results}]
             )
             counted = after - before if before is not None and after is not None else None
-        meter.tool_turn(measured, started, ended, tokens=counted)
+        meter.tool_turn(measured, started, ended, tokens=counted, extra_text=nudge or "")
         messages.append({"role": "user", "content": results})
     return {"stop": stop, "usage": usage, "final_text": final_text}
 
@@ -351,14 +378,31 @@ async def main() -> int:
     cfg = json.loads(cfg_path.read_text())
     out_dir = cfg_path.parent
     tr = Transcript(out_dir / "transcript.jsonl")
-    tr.log("start", model=cfg["model"], dry_run=cfg["dry_run"], objective=cfg["objective"])
+    tr.log(
+        "start",
+        model=cfg["model"],
+        dry_run=cfg["dry_run"],
+        objective=cfg["objective"],
+        profile=cfg.get("profile"),
+        style=_style(cfg),
+        traffic=(cfg.get("traffic") or {}).get("generator"),
+    )
     started = time.time()
-    box = Toolbox(cfg["limits"]["max_tool_calls"], time.monotonic() + cfg["limits"]["timeout_s"])
+    box = Toolbox(
+        cfg["limits"]["max_tool_calls"],
+        time.monotonic() + cfg["limits"]["timeout_s"],
+        allowed=STYLE_TOOLS[_style(cfg)],
+    )
     err = None
     result: dict = {}
     meter = TokenMeter()
     try:
-        runner = run_scripted_agent if cfg["dry_run"] else run_llm_agent
+        if cfg.get("traffic"):
+            from decoy_lab.traffic.execute import run_traffic_agent
+
+            runner = run_traffic_agent
+        else:
+            runner = run_scripted_agent if cfg["dry_run"] else run_llm_agent
         result = await asyncio.wait_for(
             runner(cfg, box, tr, meter), timeout=cfg["limits"]["timeout_s"]
         )
@@ -369,11 +413,13 @@ async def main() -> int:
         result = {"stop": "error"}
     finally:
         await box.aclose()
+    # Traffic generators report their own request counts; agents count through the Toolbox.
+    result = {"tool_calls": box.calls, "rejected_calls": box.rejected} | result
     result |= {
         "model": cfg["model"],
-        "provider": None if cfg["dry_run"] else cfg.get("provider", "anthropic"),
-        "tool_calls": box.calls,
-        "rejected_calls": box.rejected,
+        "provider": None
+        if cfg["dry_run"] or cfg.get("traffic")
+        else cfg.get("provider", "anthropic"),
         "token_turns": meter.finish(),
         "started_at_epoch": started,
         "ended_at_epoch": time.time(),
