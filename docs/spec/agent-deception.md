@@ -234,7 +234,7 @@ range-internal only.
 - **CI hardening:** actions pinned by full SHA, top-level `permissions: contents: read`.
 - **Release workflow:** multi-arch images to GHCR, signed with cosign keyless, SBOM (syft, SPDX), SLSA provenance, Go sensor binaries with checksums.
 - `.github/dependabot.yml` (pip/uv, gomod, npm, docker, github-actions).
-- `.pre-commit-config.yaml` (gitleaks, ruff, gofmt, biome) and `.gitleaks.toml`, allowlisting only fixture/bait paths (`sensors/internal/ssh/fsroot/`, `decoy/engine/fixtures.py`, `scripts/seed_world.py`, `frontend/src/lib/mock/`).
+- `.pre-commit-config.yaml` (gitleaks, ruff, gofmt, biome) and `.gitleaks.toml`, allowlisting only fixture/bait paths (`sensors/internal/ssh/fsroot/`, `decoy/engine/fixtures.py`, `scripts/seed_world.py`).
 - `.env.example` complete; `.env` stays gitignored; `just init` generates secrets locally.
 - `docs/deploy/` (compose, helm, sensor binary, air-gapped, upgrade).
 - `deployments/helm/decoy/` chart.

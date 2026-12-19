@@ -113,9 +113,11 @@ tooltip, chart.
 - Classification colors: ai_agent violet, script amber, human cyan, unknown
   gray (`--cls-*`; literal hex in `components/threat-map/palette.ts` for
   three.js). Severity: `--sev-*` red/orange/amber.
-- Threat map (`/threat-map`): react-globe.gl 3D globe, extruded point bars at
-  origins and sites, animated class-colored arcs, bottom incident strip.
-- Investigation layout (session detail, `/incidents/demo`): left event cards
-  (22%), center details (38%), right radial graph with ring-arc nodes and a
-  time slider (40%). Mock data lives in `src/lib/mock/` and is flagged with
-  the "Demo data" badge.
+- Threat map (`/threat-map`): react-globe.gl 3D globe fed by
+  `GET /threat-map`: extruded point bars at source countries (height by
+  events, color by dominant class), rings on origins with live sessions and
+  pulses for sessions seen since the last poll, bottom strip of real
+  incidents. Empty and error states sit over the globe.
+- Investigation layout (session detail, incident detail `/incidents/{id}`):
+  left event cards (22%), center details (38%), right radial graph with
+  ring-arc nodes and a time slider (40%). No mock data ships in the UI.

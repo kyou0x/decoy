@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Monitor > Incidents lists operations and sessions outside any operation that
+  raised a high or critical alert, and opens them in the investigation view
+  (`GET /workspaces/{id}/incidents`, `/incidents/{id}`). See
+  `docs/incidents.md`.
 - Adaptive engagement: the engine gives each active session a strategy
   (`observe` serves the plain decoy to likely humans and scanners, `attribute`
   is the default, `burn` adds a slow tarpit drip and earlier simulated rate
@@ -194,6 +198,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The threat map shows real activity by source country (event fingerprint or
+  GeoIP connector enrichment, otherwise unknown) from the new
+  `GET /workspaces/{id}/threat-map`, with real incidents in its bottom strip.
+  The demo incident page and mock data were removed.
 - SSH, AWS and MCP decoys render their bait per install and per decoy:
   hostnames, private network, AWS account, bucket names, users, passwords, the
   fake AWS key pair and customer rows. Values follow `DECOY_DECOY_DOMAIN` /

@@ -15,7 +15,6 @@ paths = [
   '''^scripts/seed_world\.py$''',
   '''^scripts/seed\.py$''',
   '''^scripts/seed_agents\.py$''',
-  '''^frontend/src/lib/mocks?/''',
   '''^tests/''',
   '''^docs/demo-world\.md$''',
   '''^lab/''',

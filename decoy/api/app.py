@@ -22,6 +22,7 @@ from decoy.decoys.router import router as decoys_router
 from decoy.events.router import router as events_router
 from decoy.feeds.router import router as feeds_router
 from decoy.graph.router import router as graph_router
+from decoy.incidents.router import router as incidents_router
 from decoy.ingest.router import router as ingest_router
 from decoy.integrations.router import router as integrations_router
 from decoy.iocs.router import router as iocs_router
@@ -39,6 +40,7 @@ from decoy.overview.router import router as overview_router
 from decoy.rules.router import router as rules_router
 from decoy.sensors.router import router as sensors_router
 from decoy.sessions.router import router as sessions_router
+from decoy.threat_map.router import router as threat_map_router
 from decoy.workspaces.router import router as workspaces_router
 
 API_PREFIX = "/api/v1"
@@ -93,6 +95,8 @@ def create_app() -> FastAPI:
         events_router,
         sessions_router,
         operations_router,
+        incidents_router,
+        threat_map_router,
         graph_router,
         alerts_router,
         rules_router,

@@ -10,8 +10,8 @@ import type {
   TechniqueHit,
 } from "@/client/types.gen";
 
-// View-models for the investigation layout. Shared by the live session page
-// and the mock demo page so both render through one component.
+// View-models for the investigation layout. Shared by the session and incident
+// pages so both render through one component.
 export type TimelineItem = {
   id: string;
   at: string;
@@ -51,7 +51,6 @@ export type InvestigationData = {
   risk?: Record<string, number>;
   /** Edge id to display label. Falls back to the edge kind. */
   edgeLabels?: Record<string, string>;
-  demo?: boolean;
   backHref: string;
   agentHref?: string;
   operation?: { href: string; label: string };
