@@ -13,6 +13,22 @@ git commit -s -m "feat(api): add agents endpoint"
 
 This adds a `Signed-off-by: Name <email>` line. Unsigned commits are not merged.
 
+## License of contributions and file headers
+
+Contributions are accepted under the project license, Apache-2.0 (inbound = outbound;
+see section 5 of the license), certified by the DCO sign-off above. Every first-party
+source file starts with:
+
+```
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+```
+
+as a comment in the file's syntax. `python scripts/license_headers.py` adds it to new
+files and CI fails when one is missing (`--check`). Do not remove or alter existing
+copyright notices; add your own line only when you contribute a substantial new file
+that you want to be credited for.
+
 ## Do not copy Tracecat code
 
 The UI structure follows the Tracecat layout for reference only. Tracecat is

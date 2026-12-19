@@ -24,6 +24,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: license headers
+        run: uv run python scripts/license_headers.py --check
       # tests/smoke/test_stack.py needs the full Docker stack and skips itself
       # when the API is unreachable, so no service containers are needed here.
       - run: PYTHONPATH=. uv run pytest tests/smoke -x -q

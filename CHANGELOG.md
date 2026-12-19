@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Integration guide (`docs/integrations.md`), documentation index (`docs/README.md`), `CITATION.cff`, and a README that covers deploying and integrating Decoy in your own environment.
+- Every first-party source file carries an SPDX license identifier and copyright line; CI checks it (`scripts/license_headers.py --check`).
 - Per-workspace privacy settings for LGPD/GDPR (Settings > Privacy): internal networks,
   retention classes for employee telemetry (internal networks and known actors) and for
   everything else, a legal hold that suspends every deletion, and optional
