@@ -535,7 +535,12 @@ class DetectionRule(TimestampedBase):
         ARRAY(String(32)), nullable=False, server_default=text("'{}'")
     )
     definition: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    """`decoy.engine.types.RuleDefinition` (`when`, `threshold`, `window`)."""
+    """`decoy.engine.types.RuleDefinition` (`when`, `threshold`, `window`). On a workspace
+    override of a built-in rule the built-in definition is used, never this copy."""
+    exceptions: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[`decoy.engine.types.RuleException`]: scoped exceptions (workspace rows only)."""
 
 
 class Alert(TimestampedBase):

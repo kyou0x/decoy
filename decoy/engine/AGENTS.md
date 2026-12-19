@@ -67,10 +67,22 @@ threshold: 1
 window: 30m
 ```
 
-Ops: `eq`, `neq`, `in`, `contains`, `gte`, `lte`, `exists`, `regex`.
-Combinators: `all`, `any`, `not`. Session-scope rules can reference
-`features.*` and `scores.*`. Workspace rules override built-ins by `key`.
+Ops: `eq`, `neq`, `in`, `contains`, `gte`, `lte`, `exists`, `regex`, `cidr`
+(`value` is one CIDR or a list). Combinators: `all`, `any`, `not`.
+Session-scope rules can reference `features.*` and `scores.*`.
 Deduplicate alerts per `(session_id, rule key)`.
+
+Workspace rows (API `POST/PATCH/DELETE .../rules`):
+
+- A row with a built-in `key` is an override: it changes only `enabled`,
+  `severity` and `exceptions`; the engine always uses the built-in definition.
+- Any other key is a custom rule. User-authored conditions pass
+  `dsl.validate_condition` (at most 64 nodes, regex ≤ 256 chars and compiling,
+  valid CIDRs) before they are stored.
+- `exceptions` (`RuleException`: `when`, `comment`, `expires_at`) are
+  evaluated per event: event-scope rules skip covered events; session-scope
+  rules skip the session when every event is covered. An event presenting a
+  decoy or handed-off credential is never covered (`dsl.uses_decoy_credential`).
 
 ## Prediction
 

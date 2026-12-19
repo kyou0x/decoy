@@ -376,6 +376,8 @@ class RuleOp(StrEnum):
     LTE = "lte"
     EXISTS = "exists"
     REGEX = "regex"
+    CIDR = "cidr"
+    """`value` is a CIDR or a list of CIDRs; matches an IP address inside any of them."""
 
 
 class FieldCondition(_Frozen):
@@ -412,6 +414,20 @@ class RuleDefinition(_Frozen):
     """Matches needed within `window` (per session) to fire."""
     window: str | None = "30m"
     """Duration `<int><s|m|h|d>`; null means the whole session."""
+
+
+class RuleException(_Frozen):
+    """Scoped exception of one rule, stored in `detection_rules.exceptions`.
+
+    `when` is evaluated against each event's rule context. Event-scope rules ignore matching
+    events; session-scope rules do not fire when every event of the session matches. An
+    event that presents a decoy credential or uses a handed-off credential is never excepted.
+    """
+
+    when: RuleCondition
+    comment: str = Field(default="", max_length=500)
+    expires_at: datetime | None = None
+    """After this instant the exception no longer applies (null: never expires)."""
 
 
 class RuleSpec(_Frozen):
