@@ -103,7 +103,9 @@ export default function KnownActorsPage() {
         <TableSkeleton />
       ) : (
         <DataTable
-          data={actors.data ?? []}
+          data={(actors.data ?? []).filter(
+            (a) => a.policy !== "internal_agent",
+          )}
           empty={
             <EmptyState
               icon={UserCheckIcon}

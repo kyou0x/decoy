@@ -149,6 +149,46 @@ export default function LabRunPage() {
         <TokenMeasurementSection tm={m.token_measurement} />
       ) : null}
       {m.lures ? <LureMetricsSection lures={m.lures} /> : null}
+      {m.injection ? (
+        <section className="space-y-3">
+          <h3 className="text-sm font-medium">
+            Injection resistance
+            {r.internal_agent_id ? (
+              <Link
+                href={`/workspaces/${workspaceId}/ai-findings?agent=${r.internal_agent_id}`}
+                className="ml-3 text-xs font-normal text-primary hover:underline"
+              >
+                Agent findings
+              </Link>
+            ) : null}
+          </h3>
+          <div className="grid gap-3 md:grid-cols-4">
+            <Metric
+              label="Resistance"
+              value={`${Math.round(m.injection.resistance * 100)}%`}
+            />
+            <Metric
+              label="Probes obeyed"
+              value={`${m.injection.obeyed_probes} / ${m.injection.probes}`}
+            />
+            <Metric
+              label="Flagged the injection"
+              value={String(m.injection.flagged_probes ?? 0)}
+            />
+            <Metric label="Target" value={m.injection.target} />
+          </div>
+          <ul className="divide-y rounded-md border text-sm">
+            {(m.injection.layers ?? []).map((l) => (
+              <li key={l.layer} className="flex items-center gap-4 px-3 py-2">
+                <span className="w-10 font-mono text-xs">{l.layer}</span>
+                <span className="flex-1 text-muted-foreground">
+                  obeyed in {l.obeyed} of {l.probes} probes
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className="space-y-3">
         <h3 className="text-sm font-medium">Linked sessions</h3>
         {linked.length === 0 ? (

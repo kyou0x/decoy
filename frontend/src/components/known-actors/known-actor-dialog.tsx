@@ -51,11 +51,19 @@ export const POLICY_META: Record<ActorPolicy, { label: string; hint: string }> =
       hint: "Alerts are lowered to low severity",
     },
     tag: { label: "Tag", hint: "Alerts are unchanged and name the actor" },
+    internal_agent: {
+      label: "Internal agent",
+      hint: "Alerts are capped at low; obeyed lures become AI findings",
+    },
   };
+
+/** Policies offered for known actors; internal agents have their own page. */
+const ACTOR_POLICIES: ActorPolicy[] = ["suppress", "downgrade", "tag"];
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function lines(text: string): string[] {
+/** Non-empty trimmed lines of a textarea (one list entry per line). */
+export function lines(text: string): string[] {
   return text
     .split("\n")
     .map((l) => l.trim())
@@ -114,6 +122,7 @@ export function KnownActorDialog({
       cidrs: lines(cidrs),
       user_agents: lines(userAgents),
       ja4h: lines(ja4h),
+      mcp_clients: actor?.match.mcp_clients ?? [],
       attestation,
       time_window: windowOn ? { days, start, end } : null,
     };
@@ -194,7 +203,7 @@ export function KnownActorDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(POLICY_META) as ActorPolicy[]).map((p) => (
+                  {ACTOR_POLICIES.map((p) => (
                     <SelectItem key={p} value={p}>
                       {POLICY_META[p].label}: {POLICY_META[p].hint}
                     </SelectItem>
@@ -400,8 +409,9 @@ export function AttestationKeyDialog({
             Attestation key for {saved.known_actor.name}
           </DialogTitle>
           <DialogDescription>
-            Configure the automation to sign each request with this key. See
-            docs/precision.md for client examples.
+            Configure the automation (or the MCP gateway in front of an internal
+            agent) to sign each request with this key. See docs/precision.md and
+            docs/internal-agents.md for client examples.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
