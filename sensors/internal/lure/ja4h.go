@@ -101,9 +101,20 @@ func HeaderOrder(headers []Header) string {
 	return s
 }
 
-// Fingerprint builds the event fingerprint for an HTTP request. ja4 and
-// tls_sni stay nil: the sensor does not terminate TLS.
-func Fingerprint(method, version string, headers []Header) *contract.ClientFingerprint {
+// Fingerprint builds the event fingerprint for an HTTP request. ja4 and tls_sni are set
+// only when this sensor terminated TLS (hello non-nil).
+func Fingerprint(method, version string, headers []Header, hello *TLSHello) *contract.ClientFingerprint {
 	j, o := JA4H(method, version, headers), HeaderOrder(headers)
-	return &contract.ClientFingerprint{JA4H: &j, HeaderOrder: &o}
+	fp := &contract.ClientFingerprint{JA4H: &j, HeaderOrder: &o}
+	if hello != nil {
+		ja4 := JA4(*hello)
+		fp.JA4 = &ja4
+		if sni := strings.ToLower(hello.SNI); sni != "" {
+			if len(sni) > contract.FingerprintMax {
+				sni = sni[:contract.FingerprintMax]
+			}
+			fp.TLSSNI = &sni
+		}
+	}
+	return fp
 }

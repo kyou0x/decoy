@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Optional TLS termination in the trap sensor (`DECOY_TLS_LISTEN`, Helm
+  `trap.tls`): an HTTPS listener for the same decoys whose events carry the
+  client's JA4 TLS fingerprint and SNI (`fingerprint.ja4`, `tls_sni`). Bring
+  a certificate (`DECOY_TLS_CERT_FILE`/`DECOY_TLS_KEY_FILE`, or a Kubernetes
+  TLS Secret) or let the sensor generate a self-signed one. Off by default.
 - Operations (Monitor > Operations): the worker groups sessions of one
   operator every five minutes, from a shared handoff or decoy credential,
   address or network plus matching agent fingerprint, JA4H, User-Agent and

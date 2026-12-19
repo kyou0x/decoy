@@ -1,7 +1,11 @@
 {{- if .Values.sensorNetworkPolicy.enabled }}
 {{- /* Sensors accept traffic from anywhere on their trap ports and may only reach the API and DNS. */}}
 {{- $apiSelector := dict "app.kubernetes.io/name" (include "decoy.name" .) "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "api" }}
-{{- range $sensor := list (dict "name" "trap" "ports" (list .Values.trap.httpPort .Values.trap.dbPort)) (dict "name" "ssh" "ports" (list .Values.ssh.port)) }}
+{{- $trapPorts := list .Values.trap.httpPort .Values.trap.dbPort }}
+{{- if .Values.trap.tls.enabled }}
+{{- $trapPorts = append $trapPorts .Values.trap.tls.port }}
+{{- end }}
+{{- range $sensor := list (dict "name" "trap" "ports" $trapPorts) (dict "name" "ssh" "ports" (list .Values.ssh.port)) }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

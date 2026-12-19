@@ -32,6 +32,7 @@ type Captured struct {
 	// objects handlers attach to the event.
 	Wire    []lure.Header
 	Version string
+	TLS     *lure.TLSHello // ClientHello when this sensor terminated TLS
 	SrcIP   string
 	UA      string
 	X       Extras
@@ -75,6 +76,7 @@ func Capture(r *nethttp.Request) *Captured {
 		Body:    body,
 		Wire:    wireHeaders(r),
 		Version: fmt.Sprintf("%d%d", r.ProtoMajor, r.ProtoMinor),
+		TLS:     tlsHello(r),
 		SrcIP:   emit.SrcFromRequest(r).IP,
 		UA:      r.Header.Get("User-Agent"),
 		Details: contract.HTTPDetails{

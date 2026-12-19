@@ -120,6 +120,10 @@ services:
       # so `just demo-attack` can simulate clients. Narrow this on shared deployments.
       DECOY_TRUSTED_PROXY_CIDRS: ${DECOY_TRUSTED_PROXY_CIDRS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       DECOY_EMIT_UNMATCHED: ${DECOY_EMIT_UNMATCHED:-true}
+      # Optional HTTPS listener (JA4 + SNI); empty keeps it off. Publish the port with
+      # an override file when you enable it.
+      DECOY_TLS_LISTEN: ${DECOY_TLS_LISTEN:-}
+      DECOY_TLS_HOSTS: ${DECOY_TLS_HOSTS:-}
       DECOY_DECOY_DOMAIN: ${DECOY_DECOY_DOMAIN:-tessivabank.com.br}
       DECOY_DECOY_INTERNAL_DOMAIN: ${DECOY_DECOY_INTERNAL_DOMAIN:-tessiva.internal}
       DECOY_TARPIT_ENABLED: ${DECOY_TARPIT_ENABLED:-true}

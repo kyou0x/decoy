@@ -19,7 +19,10 @@ import (
 // httpVars builds the placeholder values for a request.
 func httpVars(r *nethttp.Request) lure.Vars {
 	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+	// r.TLS stays nil when this sensor terminates TLS (the sniffing wrapper hides the
+	// tls.Conn from net/http), so check for the ClientHello recorder too.
+	_, terminated := r.Context().Value(helloKey{}).(*helloConn)
+	if r.TLS != nil || terminated || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 		scheme = "https"
 	}
 	return lure.Vars{Host: r.Host, Scheme: scheme}

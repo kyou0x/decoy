@@ -1,6 +1,33 @@
 {{- if .Values.trap.enabled }}
 {{- /* Sensor: no platform secrets are mounted; only its own enrollment token. */}}
-{{- include "decoy.workload" (dict "root" . "component" "trap" "image" .Values.trap.imageName "uid" 65532 "replicas" .Values.trap.replicas "cfg" .Values.trap "secrets" false "ports" (list (dict "name" "http" "containerPort" .Values.trap.httpPort) (dict "name" "db" "containerPort" .Values.trap.dbPort)) "probe" (dict "exec" (dict "command" (list "/trap" "healthcheck")) "periodSeconds" 10) "readOnly" true "env" (list (dict "name" "DECOY_API_URL" "value" (include "decoy.apiUrl" .)) (dict "name" "DECOY_LISTEN" "value" (printf "0.0.0.0:%v" .Values.trap.httpPort)) (dict "name" "DECOY_DB_LISTEN" "value" (printf "0.0.0.0:%v" .Values.trap.dbPort)) (dict "name" "DECOY_TARPIT_ENABLED" "value" (.Values.config.tarpitEnabled | toString)) (dict "name" "DECOY_DECOY_DOMAIN" "value" .Values.config.decoyDomain) (dict "name" "DECOY_DECOY_INTERNAL_DOMAIN" "value" .Values.config.decoyInternalDomain) (dict "name" "DECOY_TRUSTED_PROXY_CIDRS" "value" (.Values.trap.trustedProxyCIDRs | toString)) (dict "name" "DECOY_EMIT_UNMATCHED" "value" (.Values.trap.emitUnmatched | toString)) (dict "name" "DECOY_SENSOR_TOKEN" "valueFrom" (dict "secretKeyRef" (dict "name" (include "decoy.secretName" .) "key" "DECOY_SENSOR_TOKEN_TRAP"))))) }}
+{{- $t := .Values.trap }}
+{{- $ports := list (dict "name" "http" "containerPort" $t.httpPort) (dict "name" "db" "containerPort" $t.dbPort) }}
+{{- $svcPorts := list (dict "name" "http" "port" $t.httpPort "targetPort" "http") (dict "name" "db" "port" $t.dbPort "targetPort" "db") }}
+{{- $env := list
+  (dict "name" "DECOY_API_URL" "value" (include "decoy.apiUrl" .))
+  (dict "name" "DECOY_LISTEN" "value" (printf "0.0.0.0:%v" $t.httpPort))
+  (dict "name" "DECOY_DB_LISTEN" "value" (printf "0.0.0.0:%v" $t.dbPort))
+  (dict "name" "DECOY_TARPIT_ENABLED" "value" (.Values.config.tarpitEnabled | toString))
+  (dict "name" "DECOY_DECOY_DOMAIN" "value" .Values.config.decoyDomain)
+  (dict "name" "DECOY_DECOY_INTERNAL_DOMAIN" "value" .Values.config.decoyInternalDomain)
+  (dict "name" "DECOY_TRUSTED_PROXY_CIDRS" "value" ($t.trustedProxyCIDRs | toString))
+  (dict "name" "DECOY_EMIT_UNMATCHED" "value" ($t.emitUnmatched | toString))
+  (dict "name" "DECOY_SENSOR_TOKEN" "valueFrom" (dict "secretKeyRef" (dict "name" (include "decoy.secretName" .) "key" "DECOY_SENSOR_TOKEN_TRAP"))) }}
+{{- $mounts := list }}
+{{- $volumes := list }}
+{{- if $t.tls.enabled }}
+{{- $ports = append $ports (dict "name" "https" "containerPort" $t.tls.port) }}
+{{- $svcPorts = append $svcPorts (dict "name" "https" "port" $t.tls.port "targetPort" "https") }}
+{{- $env = append $env (dict "name" "DECOY_TLS_LISTEN" "value" (printf "0.0.0.0:%v" $t.tls.port)) }}
+{{- $env = append $env (dict "name" "DECOY_TLS_HOSTS" "value" ($t.tls.hosts | toString)) }}
+{{- if $t.tls.secretName }}
+{{- $env = append $env (dict "name" "DECOY_TLS_CERT_FILE" "value" "/etc/decoy/tls/tls.crt") }}
+{{- $env = append $env (dict "name" "DECOY_TLS_KEY_FILE" "value" "/etc/decoy/tls/tls.key") }}
+{{- $mounts = append $mounts (dict "name" "tls" "mountPath" "/etc/decoy/tls" "readOnly" true) }}
+{{- $volumes = append $volumes (dict "name" "tls" "secret" (dict "secretName" $t.tls.secretName)) }}
+{{- end }}
+{{- end }}
+{{- include "decoy.workload" (dict "root" . "component" "trap" "image" $t.imageName "uid" 65532 "replicas" $t.replicas "cfg" $t "secrets" false "ports" $ports "probe" (dict "exec" (dict "command" (list "/trap" "healthcheck")) "periodSeconds" 10) "readOnly" true "env" $env "extraVolumeMounts" $mounts "extraVolumes" $volumes) }}
 ---
-{{ include "decoy.service" (dict "root" . "component" "trap" "svc" .Values.trap.service "ports" (list (dict "name" "http" "port" .Values.trap.httpPort "targetPort" "http") (dict "name" "db" "port" .Values.trap.dbPort "targetPort" "db"))) }}
+{{ include "decoy.service" (dict "root" . "component" "trap" "svc" $t.service "ports" $svcPorts) }}
 {{- end }}

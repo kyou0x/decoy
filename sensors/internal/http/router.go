@@ -196,7 +196,7 @@ func (rt *Router) serveMCP(w *statusRecorder, r *nethttp.Request, c *Captured, d
 
 // applyExtras attaches fingerprint, handler extras and L1 echo detection.
 func (rt *Router) applyExtras(ev *contract.Event, r *nethttp.Request, c *Captured, reg *registry.Registry) {
-	ev.Fingerprint = lure.Fingerprint(r.Method, c.Version, c.Wire)
+	ev.Fingerprint = lure.Fingerprint(r.Method, c.Version, c.Wire, c.TLS)
 	if c.X.EventID != "" {
 		ev.EventID = c.X.EventID
 	}
@@ -225,7 +225,7 @@ func httpEchoSources(r *nethttp.Request, c *Captured) []lure.Source {
 
 // applyMCPCall merges the notes of one JSON-RPC call (and L1 echo in its arguments) into its event.
 func (rt *Router) applyMCPCall(ev *contract.Event, r *nethttp.Request, c *Captured, reg *registry.Registry, n *mcp.Notes, call mcp.Call) {
-	ev.Fingerprint = lure.Fingerprint(r.Method, c.Version, c.Wire)
+	ev.Fingerprint = lure.Fingerprint(r.Method, c.Version, c.Wire, c.TLS)
 	ev.Lure = nil
 	if call.Method == "tools/call" {
 		if t := n.Tool(call.Tool); t != nil {
