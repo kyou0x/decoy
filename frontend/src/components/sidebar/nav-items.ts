@@ -10,6 +10,7 @@ import {
   ListChecksIcon,
   type LucideIcon,
   NetworkIcon,
+  PlugIcon,
   RadarIcon,
   SettingsIcon,
   ShieldAlertIcon,
@@ -47,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Configure",
     items: [
       { title: "Integrations", slug: "integrations", icon: BlocksIcon },
+      { title: "Connectors", slug: "connectors", icon: PlugIcon },
       { title: "Rules", slug: "rules", icon: ListChecksIcon },
       { title: "Known actors", slug: "known-actors", icon: UserCheckIcon },
       { title: "Settings", slug: "settings", icon: SettingsIcon },

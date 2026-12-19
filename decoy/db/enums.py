@@ -213,6 +213,26 @@ class IntegrationType(StrEnum):
     SYSLOG = "syslog"
 
 
+class ActionMode(StrEnum):
+    """How a connector's share/respond actions run."""
+
+    DRY_RUN = "dry_run"
+    """Recorded only: what would have been sent."""
+    APPROVE = "approve"
+    """Proposed; a person approves or rejects each one."""
+    AUTO = "auto"
+    """Executed without review. Requires the workspace allowlist (preflight)."""
+
+
+class ConnectorActionStatus(StrEnum):
+    DRY_RUN = "dry_run"
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    DONE = "done"
+    FAILED = "failed"
+
+
 class DeliveryStatus(StrEnum):
     """Outcome of the last delivery attempt of an integration."""
 

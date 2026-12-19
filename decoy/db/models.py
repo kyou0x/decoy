@@ -6,7 +6,7 @@ column is named in its comment. Python attribute `meta` maps to the SQL column
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -16,6 +16,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -32,11 +33,13 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from decoy.db.enums import (
+    ActionMode,
     ActorPolicy,
     ActorType,
     AlertSource,
     AlertStatus,
     Classification,
+    ConnectorActionStatus,
     DecoyCategory,
     DecoyStatus,
     DecoyType,
@@ -688,6 +691,103 @@ class Integration(TimestampedBase):
     ioc_cursor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Position in `iocs.state_changed_at` already delivered (with `ioc_cursor_id`)."""
     ioc_cursor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+
+
+class ConnectorInstance(TimestampedBase):
+    """A configured connector (`decoy.connectors`): enrich, share and/or respond."""
+
+    __tablename__ = "connectors"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_connectors_workspace_name"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    """Registry key (`abuseipdb`, `greynoise`, a plugin's key)."""
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """The connector's config model; `SecretStr` fields Fernet-encrypted."""
+    mode: Mapped[ActionMode] = mapped_column(
+        pg_enum(ActionMode, "action_mode"), nullable=False, server_default=ActionMode.DRY_RUN.value
+    )
+    min_severity: Mapped[Severity] = mapped_column(
+        pg_enum(Severity, "severity"), nullable=False, server_default=Severity.HIGH.value
+    )
+    """Alerts at or above this severity trigger share/respond actions."""
+    daily_quota: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("500"))
+    """External calls per UTC day (lookups and actions)."""
+    usage_day: Mapped[date | None] = mapped_column(Date)
+    usage_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    action_cursor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Alerts after this point are considered for actions (set when the connector is added)."""
+    action_cursor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    last_status: Mapped[DeliveryStatus | None] = mapped_column(
+        pg_enum(DeliveryStatus, "delivery_status")
+    )
+    last_status_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class ConnectorAction(TimestampedBase):
+    """One share/respond action, from proposal (or dry run) to execution."""
+
+    __tablename__ = "connector_actions"
+    __table_args__ = (
+        Index("ix_connector_actions_workspace_created", "workspace_id", text("created_at DESC")),
+        Index("ix_connector_actions_dedup", "connector_id", "action", "target", "created_at"),
+        Index("ix_connector_actions_status", "connector_id", "status"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    connector_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("connectors.id", ondelete="CASCADE"), nullable=False
+    )
+    capability: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_type: Mapped[IocType] = mapped_column(pg_enum(IocType, "ioc_type"), nullable=False)
+    target: Mapped[str] = mapped_column(String(2048), nullable=False)
+    alert_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("alerts.id", ondelete="SET NULL")
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """Techniques, protocols and session context sent with the action."""
+    status: Mapped[ConnectorActionStatus] = mapped_column(
+        pg_enum(ConnectorActionStatus, "connector_action_status"), nullable=False
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[str | None] = mapped_column(Text)
+    external_id: Mapped[str | None] = mapped_column(String(255))
+
+
+class IocEnrichment(TimestampedBase):
+    """Cached lookup of an indicator by an enrich connector."""
+
+    __tablename__ = "ioc_enrichments"
+    __table_args__ = (
+        UniqueConstraint(
+            "connector_id", "ioc_type", "value", name="uq_ioc_enrichments_connector_value"
+        ),
+        Index("ix_ioc_enrichments_workspace_value", "workspace_id", "ioc_type", "value"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    connector_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("connectors.id", ondelete="CASCADE"), nullable=False
+    )
+    ioc_type: Mapped[IocType] = mapped_column(pg_enum(IocType, "ioc_type"), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """`decoy.connectors.sdk.Enrichment`."""
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 # --- Lab ---------------------------------------------------------------------

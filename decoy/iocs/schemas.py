@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field, JsonValue, computed_field
 
+from decoy.connectors.schemas import IocEnrichmentRead
 from decoy.db.enums import IocState, IocType
 from decoy.iocs.types import ioc_state
 from decoy.schemas import Schema, WorkspaceResourceRead
@@ -38,6 +39,8 @@ class IocRead(WorkspaceResourceRead):
     """Last sighting plus the type's validity; a new sighting extends it."""
     revoked_at: datetime | None
     revoked_reason: str | None
+    enrichments: list[IocEnrichmentRead] = Field(default_factory=list)
+    """Cached lookups by enrich connectors (list endpoint only)."""
 
     @computed_field
     @property
