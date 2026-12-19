@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Offline geo and ASN from a local MaxMind DB file: DB-IP Lite (CC-BY-4.0, free) or
 MaxMind GeoLite2/GeoIP2 (operator's own licence). No network calls."""
 

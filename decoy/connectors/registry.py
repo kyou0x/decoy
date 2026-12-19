@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Connector registry: built-ins plus third-party classes from the `decoy.connectors` entry
 point group. A broken plugin is logged and skipped, never fatal."""
 

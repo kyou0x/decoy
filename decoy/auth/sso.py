@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Shared single sign-on logic for OpenID Connect and SAML 2.0.
 
 Both protocols end in `sign_in`: users are matched by IdP identity (`sso_issuer`,

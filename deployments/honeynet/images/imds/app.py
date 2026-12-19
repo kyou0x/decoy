@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Fake cloud instance metadata service (IMDS look-alike) of a honeynet cell.
 
 Serves only the cell's honeytoken credentials (`DECOY_CELL_DATA`), never real ones: the

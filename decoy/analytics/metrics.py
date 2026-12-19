@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Per-host window metrics the telemetry detectors compute (names shared with the window
 rules, the baselines, the Isolation Forest features and supervised host models)."""
 

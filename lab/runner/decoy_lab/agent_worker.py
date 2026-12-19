@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Runs INSIDE the runner container on the `range` network.
 
 Reads /runs/<run_id>/agent_config.json, drives the agent (or the scripted dry-run

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """STIX/MISP/CSV export shape on an in-memory fixture (no DB, no network)."""
 
 import csv

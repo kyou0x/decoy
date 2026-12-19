@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import type { AlertStatus, Severity } from "@/client/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { titleCase } from "@/lib/format";

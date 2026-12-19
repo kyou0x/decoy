@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Lure settings API schemas (`GET/PUT /workspaces/{id}/lure-settings`, variant stats)."""
 
 from datetime import datetime

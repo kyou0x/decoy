@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Analytics deployment files: the Vector pipeline is a connected graph that writes only to
 tables the ClickHouse schema creates, and the control plane only queries those tables.
 (`vector test` covers the VRL itself; see docs/analytics.md.)"""

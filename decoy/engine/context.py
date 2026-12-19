@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Pure helpers shared by engine stages: decoy info and event field access.
 
 Every pure stage (features, scoring, rules, techniques, prediction, graph)

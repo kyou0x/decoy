@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Analytics work of the engine worker's 60 s sweep (no-op without ClickHouse)."""
 
 from loguru import logger

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Generic webhook: POST JSON with `X-Decoy-Signature: sha256=<hmac>`."""
 
 import hashlib

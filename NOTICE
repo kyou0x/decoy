@@ -23,3 +23,6 @@ Third-party methods and data
   CC BY 4.0. When you use them with the GeoIP connector, show the attribution
   "IP Geolocation by DB-IP" (https://db-ip.com) where the data is displayed.
 - MaxMind GeoLite2/GeoIP2 (optional, not shipped): subject to your MaxMind license.
+- shadcn/ui (frontend/src/components/ui/): component source copied from shadcn/ui,
+  Copyright (c) 2023 shadcn, MIT License (https://github.com/shadcn-ui/ui). Those files
+  keep their MIT terms; Decoy's modifications are under Apache-2.0.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Integration config models (one per type). `type` is the discriminator.
 
 Secret fields are `SecretStr`: masked in API responses, Fernet-encrypted in the DB.

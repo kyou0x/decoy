@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Planted documents for the organization's own AI agents (docs/internal-agents.md).
 
 One renderer per `DocumentSurface`: RAG articles, wiki pages, tickets, repository files and

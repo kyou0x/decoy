@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Approximate country positions for the threat map (no geocoding, no network).
 
 Derived from Natural Earth 1:50m Admin 0 - Countries (public domain,

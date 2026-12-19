@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """SQL keyset pagination helper shared by list services."""
 
 from collections.abc import Sequence

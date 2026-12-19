@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Demo seed: layered-lure agent sessions (L0..L4) sent through the real ingest path.
 
 Builds sessions of autonomous-agent actors that touch lures (`lure`), self-disclose

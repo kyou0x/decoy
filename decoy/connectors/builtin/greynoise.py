@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """GreyNoise Community API: is this address internet background noise or a known business
 service? Free; an API key raises the rate limit."""
 

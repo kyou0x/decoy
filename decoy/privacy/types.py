@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Privacy (LGPD/GDPR) domain types: workspace settings, retention classes, erasure.
 
 Pure: no DB access. See docs/privacy.md.

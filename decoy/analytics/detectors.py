@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Telemetry detectors over per-host windows (only when ClickHouse is configured).
 
 Every closed window of `DECOY__DETECTOR_WINDOW_SECONDS`, per workspace:

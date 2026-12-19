@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package dns is the authoritative DNS sensor for an operator-owned decoy zone
 // (docs/dns.md). It answers only for the configured zone, never recurses, and its
 // answers are inert: canary names resolve to an operator-chosen sink address or to

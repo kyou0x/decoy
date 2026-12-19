@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Export the control plane OpenAPI schema to a JSON file.
 
 Usage: uv run python scripts/export_openapi.py OUTPUT_PATH

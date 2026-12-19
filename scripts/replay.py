@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Replay the demo attack scenarios through the real ingest endpoint.
 
 Usage (after `just seed`, which writes scripts/.demo_material.json):

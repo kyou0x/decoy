@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Seed the Tessiva Bank demo world (see docs/demo-world.md).
 
 Creates the org, 6 members, 3 workspaces, sensors, decoys, integrations, API keys, replays

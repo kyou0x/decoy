@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Intent stage of a session: recon -> access -> abuse, from techniques and decoy use.
 
 - recon: looking around (reconnaissance, discovery).

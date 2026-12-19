@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """DNS sensor (Phase 5): contract, feature math, sessionization, rules, generator canaries."""
 
 import base64

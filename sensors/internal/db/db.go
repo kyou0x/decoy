@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package db implements a PostgreSQL-protocol listener that captures the
 // startup message (user, database, application_name) and the cleartext
 // password, then always fails authentication. It never talks to a real database.

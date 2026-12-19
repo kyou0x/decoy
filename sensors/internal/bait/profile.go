@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package bait derives the per-install, per-decoy bait profile: the org names,
 // hosts, network, AWS account, buckets, users and fake keys that the SSH, AWS
 // and MCP decoys serve. Everything is a pure function of the decoy's

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Snapshot of the honeynet settings (`DECOY__HONEYNET_*`) and its config hash.
 
 The preflight result is bound to `config_hash()`: changing any setting that shapes a cell or

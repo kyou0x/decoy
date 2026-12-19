@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Integration CRUD with Fernet-encrypted secrets, and test delivery."""
 
 import time

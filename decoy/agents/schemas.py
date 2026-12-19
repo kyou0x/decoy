@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Agent fingerprint API schemas. Every `claimed_*`, objective, tool and disclosure value is
 untrusted self-reported text: clients render it as quoted monospace text, never as HTML."""
 

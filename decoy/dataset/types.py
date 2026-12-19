@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Row types of the dataset export. Field order is the column order; field types map to
 Parquet types in `decoy.dataset.writers`. Bump `SCHEMA_VERSION` on any column change."""
 

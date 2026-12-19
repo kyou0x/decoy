@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Command hostfwd is the honeynet sensor: it follows Falco or Tetragon JSON output on the
 // honeynet host and forwards cell telemetry to the signed ingest API as protocol "host"
 // events, attributed to each cell's attacker through the pulled cell routes.

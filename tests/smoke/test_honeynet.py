@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """High-interaction honeynet: watermarks, cell isolation, preflight (fakes), fail-closed gate,
 cell stop decisions, host telemetry contract and the built-in host rules."""
 

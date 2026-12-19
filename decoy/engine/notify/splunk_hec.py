@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Splunk HTTP Event Collector: POST /services/collector/event."""
 
 from datetime import datetime

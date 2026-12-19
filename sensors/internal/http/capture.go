@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package http hosts the trap's HTTP handlers: router, URL canaries, fake
 // admin login, and the fake REST/GraphQL API.
 package http

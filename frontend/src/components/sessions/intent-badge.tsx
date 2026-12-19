@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import type { IntentStage } from "@/client/types.gen";
 
 export const INTENT_META: Record<

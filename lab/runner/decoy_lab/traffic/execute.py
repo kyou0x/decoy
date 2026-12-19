@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Sends a traffic plan from the runner container, inside the lab range only."""
 
 import asyncio

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Event enrichment: UA family, automation flag, known agent frameworks, ASN/geo stub."""
 
 import re

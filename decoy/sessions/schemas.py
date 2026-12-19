@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Session API schemas (incl. scores, graph, prediction, narrative)."""
 
 import uuid

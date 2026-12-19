@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Deterministic lure variant selection (UCB1) over per-variant statistics.
 
 No randomness and no clock: the same statistics always give the same choice. Under-sampled

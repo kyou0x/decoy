@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """SAML 2.0 sign-in against a fake IdP (in-process signing) and a real Postgres."""
 
 import base64

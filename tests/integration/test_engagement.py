@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Lure variant stats sweep, bandit choice in the sensor config, and served engagements."""
 
 import uuid

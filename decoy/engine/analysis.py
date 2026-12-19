@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Pure session analysis: features -> scores -> rules -> techniques -> prediction -> alert drafts.
 
 No DB access; `decoy.engine.pipeline` loads inputs and persists outputs.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Agent deception helpers (pure): lure/disclosure/tarpit access, handoff matching,
 fingerprint keys and IOC extraction. See docs/spec/agent-deception.md "Engine".
 

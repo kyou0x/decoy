@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package aws serves AWS-like STS, S3, IAM, and Secrets Manager responses.
 // SigV4 signatures are never validated; only the access key id is extracted.
 package aws

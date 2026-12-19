@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 # Write the cell's seed SQL (base64 in DECOY_SEED_SQL) into the init directory (tmpfs), then
 # run the stock Postgres entrypoint (POSTGRES_DB/USER/PASSWORD come from the cell spec).
 set -eu

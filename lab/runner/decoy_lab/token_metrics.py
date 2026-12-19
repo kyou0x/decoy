@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Measured token burn: bytes of tool results vs the prompt tokens they added (pure).
 
 For every agent turn that ran tools, the worker records the UTF-8 bytes of the tool results

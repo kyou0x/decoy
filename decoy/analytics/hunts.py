@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Patient-zero retro-hunts: when a session touches a decoy (or a DNS canary resolves), search
 the telemetry of the lookback window for the session's indicators and rank the internal
 hosts that matched by first sighting. The earliest candidate is patient zero.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """L3 handoff: per-session honeytoken credentials, derived deterministically, stored hash-only.
 
 The plaintext is derived as HMAC(`lure_seed()`, handoff id), so a retried request returns the

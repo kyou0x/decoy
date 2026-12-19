@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Runtime configuration. Every env var is prefixed `DECOY__`.
 
 Non-secret settings are module constants with defaults. Required secrets are

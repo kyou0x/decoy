@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """First-order Markov next-technique prediction, asset risk and recommended controls.
 
 P(next=j | cur=i) = (w * prior[i][j] + count[i][j] + alpha) / (w + count[i] + alpha * N)

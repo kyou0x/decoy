@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Cell definition: the containers of one disposable per-attacker cell.
 
 Single source of truth for both the controller (Docker Engine API) and the reference Compose

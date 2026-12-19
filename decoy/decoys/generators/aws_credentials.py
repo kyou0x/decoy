@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """aws_credentials: fake AKIA key pair plus config pointing at the trap's STS/S3."""
 
 import secrets

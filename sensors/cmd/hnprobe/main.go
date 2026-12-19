@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Command hnprobe is the honeynet preflight probe (`decoy doctor --high-interaction`). It
 // runs inside a sandboxed probe container, tries TCP connections and path lookups, and
 // prints one JSON line with the outcome of each. It never sends data on a connection.

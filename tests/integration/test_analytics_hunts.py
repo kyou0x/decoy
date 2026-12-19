@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Patient-zero hunts and telemetry findings on Postgres: queueing, execution over a fake
 ClickHouse, persistence, the API, and analytics alerts next to decoy alerts."""
 

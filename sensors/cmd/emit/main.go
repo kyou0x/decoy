@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Command emit is a dev tool: it pulls the sensor config and sends a signed
 // sample batch to DECOY_API_URL (env DECOY_SENSOR_TOKEN is the signing key).
 package main

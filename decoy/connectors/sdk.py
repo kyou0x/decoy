@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Connector SDK: what an integration with an external service implements.
 
 A connector is a class with metadata, a pydantic config model and up to three

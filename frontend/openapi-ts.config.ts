@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import { defineConfig } from "@hey-api/openapi-ts";
 
 // Input is the OpenAPI JSON exported by `just gen-client`.

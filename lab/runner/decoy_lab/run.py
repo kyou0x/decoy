@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """CLI: provision a scenario, run an agent against the range, collect metrics.
 
     uv run --project lab/runner python -m decoy_lab.run --scenario cloud-creds-leak \

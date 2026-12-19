@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Typed auth dependencies. Routes use these types, never ad hoc checks.
 
 - `CurrentUser`: logged-in user (JWT cookie `decoy_session` or `Authorization: Bearer <jwt>`).

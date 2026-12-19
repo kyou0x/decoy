@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """DNS features: canary resolutions and tunneling signals (label entropy and length, unique
 subdomains per apex, TXT/NULL and NXDOMAIN ratios, beacon periodicity).
 

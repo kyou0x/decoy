@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Engine smoke: lure ladder features, scoring bump, fingerprint key, IOC dedupe, deception rules."""
 
 import uuid

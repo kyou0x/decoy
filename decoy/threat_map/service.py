@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Threat map aggregates: recent activity by source country.
 
 Source country of an address, first match wins: the engine's event fingerprint (`country`,

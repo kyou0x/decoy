@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Internal AI agents end to end: AI findings instead of SOC alerts, rule 6, gateway
 attestation on MCP, finding triage (audited) and notification."""
 

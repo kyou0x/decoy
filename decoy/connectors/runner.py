@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Connector work done by the engine worker on each sweep.
 
 1. `enrich_sweep`: look up active indicators that have no fresh cached result.

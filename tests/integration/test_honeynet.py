@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Honeynet on Postgres: preflight persistence, controller cell lifecycle (fake runtime),
 sensor routes, cell event join, attribution, and the migration round trip."""
 

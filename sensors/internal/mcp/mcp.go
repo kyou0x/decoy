@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package mcp serves the bait MCP server (streamable HTTP) built on the
 // official Go SDK. Tools return fake data only and never execute anything.
 package mcp

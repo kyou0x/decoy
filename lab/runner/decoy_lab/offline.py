@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """`--dry-run --offline`: no Decoy API, no Docker. Replays a synthetic lure-ladder session
 through the real metrics code and prints the result, to validate the pipeline. There is no
 engine offline, so the engine's token burn estimate is null; the token measurement uses

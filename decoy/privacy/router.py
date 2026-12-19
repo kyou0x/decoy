@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Privacy routes: workspace settings and data subject erasure (docs/privacy.md)."""
 
 from fastapi import APIRouter

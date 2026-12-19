@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Keyed pseudonyms of internal identifiers (source addresses, usernames, credentials).
 
 `anon-<kind>-<16 hex>` = first 64 bits of HMAC-SHA256(key, "<workspace>|<kind>|<value>"):

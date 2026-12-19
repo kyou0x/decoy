@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package contract mirrors contracts/event.schema.json (frozen). JSON tags must
 // stay identical to decoy/ingest/schemas.py. UUIDs are strings (canonical
 // lowercase form); timestamps are RFC 3339 UTC with milliseconds.

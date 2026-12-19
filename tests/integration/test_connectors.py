@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Connector runner on Postgres with mocked services: lookups, planning, approval, quota."""
 
 from collections.abc import Iterator

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Engine worker: `python -m decoy.engine.worker`.
 
 - consumer group `engine` on `decoy:events` -> pipeline per event

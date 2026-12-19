@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Fail when a production frontend dependency uses a license the project does not allow.
 
 Usage: pnpm -C frontend licenses list --prod --json | python scripts/check_js_licenses.py
