@@ -72,6 +72,7 @@ func main() {
 	router := trapHTTP.NewRouter(holder, cl, log)
 	router.SetHandoff(cl)
 	router.EmitUnmatched = config.Getenv("DECOY_EMIT_UNMATCHED", "true") != "false"
+	lure.JA4HEnabled = config.Getenv("DECOY_JA4H_ENABLED", "true") != "false"
 	srv := &nethttp.Server{
 		Addr:              listen,
 		Handler:           router,

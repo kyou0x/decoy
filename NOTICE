@@ -1,3 +1,25 @@
-Decoy — Copyright 2026 The Decoy Authors
+Decoy
+Copyright 2026 Victor Guedes De Lima (@kyou0x) and the Decoy contributors
 
-Licensed under the Apache License, Version 2.0. See LICENSE.
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+Redistributions in any form, modified or not, must keep the copyright notice above,
+this NOTICE file and the LICENSE file, and modified files must carry prominent notices
+stating that they were changed (Apache-2.0, section 4). The name "Decoy" and its logos
+are not licensed for use by derivative works (Apache-2.0, section 6; see TRADEMARKS.md).
+
+Third-party methods and data
+----------------------------
+
+- JA4 (TLS client fingerprint): method by FoxIO, LLC, published under the BSD 3-Clause
+  license (https://github.com/FoxIO-LLC/ja4). Decoy contains an independent
+  implementation (sensors/internal/lure/ja4.go).
+- JA4H (HTTP client fingerprint): part of FoxIO's JA4+ suite, which FoxIO licenses under
+  the FoxIO License 1.1. That license permits internal and non-monetized use and requires
+  a license from FoxIO to monetize JA4+. Decoy contains an independent implementation
+  (sensors/internal/lure/ja4h.go) that is on by default; set DECOY_JA4H_ENABLED=false on
+  the trap sensor to turn it off. Anyone offering a paid product or service built on
+  Decoy is responsible for obtaining any license FoxIO requires.
+- DB-IP Lite (optional, not shipped): IP geolocation databases by DB-IP.com under
+  CC BY 4.0. When you use them with the GeoIP connector, show the attribution
+  "IP Geolocation by DB-IP" (https://db-ip.com) where the data is displayed.
+- MaxMind GeoLite2/GeoIP2 (optional, not shipped): subject to your MaxMind license.

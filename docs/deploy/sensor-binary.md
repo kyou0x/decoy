@@ -45,6 +45,7 @@ All sensor settings are environment variables (read in
 | `DECOY_TARPIT_REDIS_PREFIX` | yes | yes | `{decoy:tarpit}:` | Key prefix. Replicas with the same Redis and prefix share one set of caps |
 | `DECOY_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |
 | `DECOY_EMIT_UNMATCHED` | yes | no | `true` | Record HTTP requests that match no decoy (scanners, recon) as events without a canary id. `false` silences them on very noisy sensors |
+| `DECOY_JA4H_ENABLED` | yes | no | `true` | JA4H HTTP fingerprint on events. JA4H is part of FoxIO's JA4+ suite (FoxIO License 1.1, see `NOTICE`); `false` keeps only `header_order` |
 | `DECOY_TLS_LISTEN` | yes | no | unset | Optional HTTPS listener (e.g. `0.0.0.0:8443`) for the same decoys. Only a sensor that terminates TLS sees the ClientHello, so only then do events carry `ja4` and `tls_sni`. Unset: no TLS listener |
 | `DECOY_TLS_CERT_FILE`, `DECOY_TLS_KEY_FILE` | yes | no | unset | PEM certificate and key for the HTTPS listener. Unset: a self-signed ECDSA certificate is generated at each start (clients that verify TLS refuse it; fine for internal decoys reached by IP or tools that skip verification) |
 | `DECOY_TLS_HOSTS` | yes | no | the decoy domains | Comma-separated names and addresses for the generated certificate |
