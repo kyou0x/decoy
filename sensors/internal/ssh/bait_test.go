@@ -21,7 +21,7 @@ func baitShell(t *testing.T, d contract.SensorDecoyConfig) *shell {
 	t.Helper()
 	h := registry.NewHolder()
 	h.Apply(contract.SensorConfig{Decoys: []contract.SensorDecoyConfig{d}})
-	sh, _ := (&Server{Reg: h, Out: &emit.Recorder{}}).buildShell(contract.EventSource{IP: "203.0.113.7"}, h.Get().Decoys[0], "", "SSH-2.0-OpenSSH_9.6")
+	sh, _ := (&Server{Reg: h, Out: &emit.Recorder{}}).buildShell(contract.EventSource{IP: "203.0.113.7"}, h.Get().Decoys[0], "", "SSH-2.0-OpenSSH_9.6", nil)
 	return sh
 }
 

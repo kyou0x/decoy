@@ -59,3 +59,4 @@ data:
   DECOY__SAML_GROUPS_ATTRIBUTE: {{ .Values.config.saml.groupsAttribute | quote }}
   DECOY__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   DECOY__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}
+  DECOY__HANDOFF_CHAIN_MAX_DEPTH: {{ .Values.config.handoffChainMaxDepth | toString | quote }}

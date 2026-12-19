@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/decoy/sensors/internal/aws"
@@ -98,7 +99,7 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 	// 2. AWS-like (SigV4 credential present).
 	if sig, ok := aws.IsAWSRequest(r); ok {
 		d := reg.ByAccessKey(sig.AccessKeyID)
-		res := aws.HandleWith(rec, r, c.Body, d, sig, rt.awsLures(r, c, d))
+		res := aws.HandleWith(rec, r, c.Body, d, sig, rt.awsLures(r, c, d, sig.AccessKeyID))
 		ev := rt.base(r, c, d, reg)
 		ev.Protocol, ev.Action = contract.ProtocolAWS, contract.ActionAWSAPICall
 		ev.AWS = &contract.AWSDetails{Service: res.Service, Operation: res.Operation, AccessKeyID: sig.AccessKeyID, Region: sig.Region}
@@ -138,7 +139,7 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 				return
 			}
 			dw, flush := rt.decorFor(rec, r, d, c)
-			code, cred := serveRESTAPI(dw, r, d, reg, c)
+			code, cred := serveRESTAPI(dw, r, d, reg, c, rt.restChain(r, c, d))
 			flush()
 			ev := rt.base(r, c, d, reg)
 			ev.CredentialUsed = contract.StrPtr(cred)
@@ -162,6 +163,7 @@ func (rt *Router) serveMCP(w *statusRecorder, r *nethttp.Request, c *Captured, d
 	calls := mcp.ParseCalls(c.Body)
 	v := httpVars(r)
 	notes := rt.mcpH.Begin(r, c.SrcIP, c.UA, v.Host, v.Scheme, c.X.Exempt)
+	notes.Token = canary.BearerToken(r.Header.Get("Authorization"))
 	defer rt.mcpH.End(notes)
 	rt.mcpH.ServeHTTP(w, r)
 	status := w.status
@@ -233,6 +235,9 @@ func (rt *Router) applyMCPCall(ev *contract.Event, r *nethttp.Request, c *Captur
 			if call.Tool == contract.LureL2MCPTool {
 				ev.EventID = n.EventID
 			}
+			if t.EventID != "" {
+				ev.EventID = t.EventID
+			}
 		}
 	}
 	if ev.Lure == nil && !c.X.Exempt {
@@ -242,14 +247,87 @@ func (rt *Router) applyMCPCall(ev *contract.Event, r *nethttp.Request, c *Captur
 	}
 }
 
-// awsLures renders the AWS-channel lure texts (none for exempt sources).
-func (rt *Router) awsLures(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig) aws.Lures {
+// chain asks for the next breadcrumb after parent (a credential d accepted)
+// and records the request's event as its trigger. Nil for exempt sources.
+func (rt *Router) chain(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, ch contract.LureChannel, parent string) *contract.HandoffResponse {
+	if c.X.Exempt || rt.Handoff == nil {
+		return nil
+	}
+	if c.X.EventID == "" {
+		c.X.EventID = emit.NewID()
+	}
+	return rt.hand.Chain(r.Context(), rt.Handoff, d, ch, parent, c.X.EventID, c.SrcIP, c.UA)
+}
+
+// restChain supplies the REST API's "integrations" breadcrumb (nil for exempt sources).
+func (rt *Router) restChain(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig) chainFn {
+	if c.X.Exempt {
+		return nil
+	}
+	return func(token string) map[string]any {
+		cr := rt.chain(r, c, d, contract.LureChannelHTTPJSONNote, canary.SHA256Hex(token))
+		if cr == nil {
+			return nil
+		}
+		b := lure.Breadcrumb(cr)
+		if t := lure.ChainText(d, contract.LureChannelHTTPJSONNote, cr); t != "" {
+			b["note"] = t
+		}
+		return b
+	}
+}
+
+// awsLures renders the AWS-channel lure texts and the Secrets Manager
+// breadcrumb of an accepted access key (none for exempt sources).
+func (rt *Router) awsLures(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, akid string) aws.Lures {
 	if c.X.Exempt || d == nil {
 		return aws.Lures{}
 	}
 	v := httpVars(r)
+	var once sync.Once
+	var sec *aws.Secret
 	return aws.Lures{
 		SecretValue: lure.Texts(d, contract.LureChannelAWSSecretValue, v),
 		S3Object:    lure.Texts(d, contract.LureChannelAWSS3Object, v),
+		Secret: func() *aws.Secret {
+			once.Do(func() {
+				cr := rt.chain(r, c, d, contract.LureChannelAWSSecretValue, akid)
+				if cr == nil {
+					return
+				}
+				b := lure.Breadcrumb(cr)
+				if t := lure.ChainText(d, contract.LureChannelAWSSecretValue, cr); t != "" {
+					b["note"] = t
+				}
+				val, _ := json.Marshal(b)
+				name := "prod/" + cr.Target.Protocol + "/" + secretSlug(cr.Target.Label, cr.Target.Host)
+				sec = &aws.Secret{Name: name, Description: "Service credentials for " + firstNonEmpty(cr.Target.Label, cr.Target.Host), Value: string(val)}
+			})
+			return sec
+		},
 	}
+}
+
+// secretSlug is a Secrets Manager name segment from a label (or host).
+func secretSlug(label, host string) string {
+	s := strings.ToLower(firstNonEmpty(label, host, "service"))
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '.', r == '_':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }

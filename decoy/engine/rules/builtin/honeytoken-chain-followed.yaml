@@ -1,0 +1,11 @@
+key: honeytoken-chain-followed
+name: Breadcrumb credential chain followed (L3)
+description: The session presented an L3 breadcrumb credential, one that a decoy handed out only after an earlier decoy credential was used. The actor is following the credential chain from decoy to decoy (for example API token, then AWS key, then SSH password).
+severity: critical
+techniques: [T1078, T1552]
+scope: session
+when:
+  field: features.handoff_chain_depth
+  op: gte
+  value: 1
+window: null

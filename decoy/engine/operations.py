@@ -6,7 +6,7 @@ signals that made it. Two sessions are linked when their shared signals reach
 
 | Signal | Weight | Meaning |
 |---|---|---|
-| `handoff_lineage` | 10 | same L3 handoff credential (issued to one session, used by the other) |
+| `handoff_lineage` | 10 | same L3 handoff credential (issued to or used by both sessions) |
 | `shared_address` | 6 | a source address in common |
 | `decoy_credential` | 5 | same decoy credential presented by both |
 | `same_network` | 3 | same /24 (IPv4) or /48 (IPv6), no address in common |
@@ -38,7 +38,7 @@ from sqlalchemy import Integer, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy.db.enums import Classification
-from decoy.db.models import Event, Operation, Session, new_uuid7
+from decoy.db.models import Event, HandoffCredential, Operation, Session, new_uuid7
 from decoy.engine.deception import HANDOFF_LINEAGE_PREFIX
 
 WINDOW = timedelta(days=14)
@@ -122,20 +122,34 @@ class SessionSignals:
     user_agent: str | None = None
     operation_id: uuid.UUID | None = None
     nets: frozenset[str] = field(default=frozenset())
+    handoff_lineages: frozenset[str] = field(default=frozenset())
+    """Handoff lineages issued to the session plus the one it used (its `lineage`). A
+    breadcrumb chain issues a credential to a session that used another one."""
 
     @classmethod
     def build(cls, **kw: Any) -> "SessionSignals":
         ips = frozenset(kw.pop("src_ips", ()) or ())
-        return cls(src_ips=ips, nets=networks(sorted(ips)), **kw)
+        handoff = set(kw.pop("issued_lineages", ()) or ())
+        lineage = kw.get("lineage")
+        if lineage and lineage.startswith(HANDOFF_LINEAGE_PREFIX):
+            handoff.add(lineage)
+        return cls(
+            src_ips=ips, nets=networks(sorted(ips)), handoff_lineages=frozenset(handoff), **kw
+        )
 
 
 def link(a: SessionSignals, b: SessionSignals) -> OperationLink | None:
     signals: list[LinkSignal] = []
-    if a.lineage and a.lineage == b.lineage:
-        if a.lineage.startswith(HANDOFF_LINEAGE_PREFIX):
-            signals.append(LinkSignal.HANDOFF_LINEAGE)
-        elif a.lineage.startswith("cred:") and a.decoy_credential and b.decoy_credential:
-            signals.append(LinkSignal.DECOY_CREDENTIAL)
+    if a.handoff_lineages & b.handoff_lineages:
+        signals.append(LinkSignal.HANDOFF_LINEAGE)
+    elif (
+        a.lineage
+        and a.lineage == b.lineage
+        and a.lineage.startswith("cred:")
+        and a.decoy_credential
+        and b.decoy_credential
+    ):
+        signals.append(LinkSignal.DECOY_CREDENTIAL)
     if a.src_ips & b.src_ips:
         signals.append(LinkSignal.SHARED_ADDRESS)
     elif a.nets & b.nets:
@@ -172,10 +186,8 @@ def candidate_pairs(
     buckets: dict[str, list[SessionSignals]] = defaultdict(list)
     for s in sessions:
         keys = {f"a:{ip}" for ip in s.src_ips} | {f"n:{n}" for n in s.nets}
-        if s.lineage and (
-            s.lineage.startswith(HANDOFF_LINEAGE_PREFIX)
-            or (s.decoy_credential and s.lineage.startswith("cred:"))
-        ):
+        keys |= {f"l:{lin}" for lin in s.handoff_lineages}
+        if s.lineage and s.decoy_credential and s.lineage.startswith("cred:"):
             keys.add(f"l:{s.lineage}")
         for k in keys:
             buckets[k].append(s)
@@ -353,6 +365,13 @@ async def _cluster_workspace(db: AsyncSession, workspace_id: uuid.UUID, now: dat
     if excluded:
         await db.execute(update(Session).where(Session.id.in_(excluded)).values(operation_id=None))
         changes += len(excluded)
+    issued: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for sid, lineage in await db.execute(
+        select(Session.id, HandoffCredential.credential_lineage)
+        .join(Session, Session.id == HandoffCredential.issued_session_id)
+        .where(Session.workspace_id == workspace_id, Session.last_seen_at >= now - WINDOW)
+    ):
+        issued[sid].add(lineage)
     eligible = [
         SessionSignals.build(
             id=r.id,
@@ -365,6 +384,7 @@ async def _cluster_workspace(db: AsyncSession, workspace_id: uuid.UUID, now: dat
             ja4h=r.ja4h,
             user_agent=r.user_agent,
             operation_id=r.operation_id,
+            issued_lineages=issued.get(r.id, ()),
         )
         for r in rows
         if r.classification != Classification.BACKGROUND_NOISE and r.known_actor_id is None

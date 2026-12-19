@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/decoy/sensors/internal/bait"
@@ -31,6 +32,16 @@ type Server struct {
 	Lim *lure.Limiter
 	// HostKeyPEM is an optional OpenSSH/PEM private key; a key is generated when empty.
 	HostKeyPEM []byte
+	// Handoff issues L3 breadcrumb credentials (the ingest client); nil = none.
+	Handoff lure.Handoffer
+
+	handOnce sync.Once
+	hand     *lure.HandoffCache
+}
+
+func (s *Server) handoffs() *lure.HandoffCache {
+	s.handOnce.Do(func() { s.hand = lure.NewHandoffCache() })
+	return s.hand
 }
 
 func (s *Server) hostKey() (gossh.Signer, error) {
@@ -158,6 +169,13 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 	ev.Response = &contract.ResponseDetails{Status: 0}
 	s.Out.Emit(ev)
 
+	// A login with a chain credential the decoy accepts (not accept_any_password)
+	// finds the next breadcrumb in the home directory.
+	var crumb *contract.HandoffResponse
+	if matched != nil && !ev.Exempt && registry.MatchCredential(matched, user, pass) {
+		crumb = s.handoffs().Chain(context.Background(), s.Handoff, matched, contract.LureChannelSSHFile, user, ev.EventID, src.IP, clientVer)
+	}
+
 	// Idle sessions are cut after 10 minutes.
 	timer := time.AfterFunc(10*time.Minute, func() { _ = conn.Close() })
 	defer timer.Stop()
@@ -171,7 +189,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 		if err != nil {
 			continue
 		}
-		go s.session(ch, creqs, src, matched, user, pass, clientVer)
+		go s.session(ch, creqs, src, matched, user, pass, clientVer, crumb)
 	}
 }
 
@@ -207,9 +225,9 @@ func findToken(tokens []string, s string) string {
 func crlf(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
 
 func (s *Server) session(ch gossh.Channel, reqs <-chan *gossh.Request, src contract.EventSource,
-	d *contract.SensorDecoyConfig, user, pass, ver string) {
+	d *contract.SensorDecoyConfig, user, pass, ver string, crumb *contract.HandoffResponse) {
 	defer ch.Close()
-	sh, motd := s.buildShell(src, d, user, ver)
+	sh, motd := s.buildShell(src, d, user, ver, crumb)
 	pty := false
 	for req := range reqs {
 		switch req.Type {
@@ -306,6 +324,62 @@ func (s *Server) interactive(ch gossh.Channel, sh *shell, pty bool, src contract
 	}
 }
 
+// breadcrumbFile places the next L3 chain credential where an operator would
+// keep it: ~/.pgpass for a database, a profile in ~/.aws/credentials for AWS,
+// ~/notes/<host>.txt otherwise. The optional L3 ssh_file lure text is added
+// as comments (or as the note's first lines).
+func breadcrumbFile(d *contract.SensorDecoyConfig, home string, cr *contract.HandoffResponse) (string, string) {
+	t := cr.Target
+	note := lure.ChainText(d, contract.LureChannelSSHFile, cr)
+	var comment strings.Builder
+	for _, ln := range strings.Split(note, "\n") {
+		if ln = strings.TrimSpace(ln); ln != "" {
+			if !strings.HasPrefix(ln, "#") {
+				ln = "# " + ln
+			}
+			comment.WriteString(ln + "\n")
+		}
+	}
+	port := 0
+	if t.Port != nil {
+		port = *t.Port
+	}
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	switch {
+	case t.DecoyType == contract.DecoyTypeDBCredentials:
+		db := t.Label
+		if db == "" {
+			db = "*"
+		}
+		return home + "/.pgpass", comment.String() + fmt.Sprintf("%s:%d:%s:%s:%s\n", t.Host, port, db, deref(cr.Username), deref(cr.Password))
+	case cr.Kind == contract.HandoffKindAWSAccessKey:
+		profile := t.Label
+		if profile == "" || profile == "default" {
+			profile = "prod"
+		}
+		body := "\n" + comment.String() + "[" + profile + "]\naws_access_key_id = " + deref(cr.AccessKeyID) +
+			"\naws_secret_access_key = " + deref(cr.SecretAccessKey) + "\n"
+		if t.URL != nil {
+			body += "endpoint_url = " + *t.URL + "\n"
+		}
+		return home + "/.aws/credentials", body
+	}
+	name := strings.NewReplacer("/", "_", "\\", "_", " ", "_").Replace(t.Host)
+	if name == "" {
+		name = t.Protocol
+	}
+	body := lure.BreadcrumbLines(lure.Breadcrumb(cr))
+	if note != "" {
+		body = note + "\n\n" + body
+	}
+	return home + "/notes/" + name + ".txt", body
+}
+
 func (s *Server) limiter() *lure.Limiter {
 	if s.Lim != nil {
 		return s.Lim
@@ -316,8 +390,9 @@ func (s *Server) limiter() *lure.Limiter {
 // buildShell creates the session shell. Non-exempt sessions on a lured decoy
 // get the configured lure files layered over the fake filesystem (motd,
 // README, .bash_history lines, notes) and, when allowed, the procedural
-// /srv/archive tree for the L4 `find` tarpit. Only config text is used.
-func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver string) (*shell, string) {
+// /srv/archive tree for the L4 `find` tarpit. Only config text is used, plus
+// the L3 breadcrumb credential (crumb, nil = none) as a file in the home dir.
+func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver string, crumb *contract.HandoffResponse) (*shell, string) {
 	p := bait.For(d)
 	v := newVFS(p, registryInstruction(d))
 	reg := s.Reg.Get()
@@ -342,6 +417,10 @@ func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyCon
 			name = fmt.Sprintf("/opt/app/NOTES-%d.txt", i+1)
 		}
 		v.overlay[name] = t + "\n"
+	}
+	if crumb != nil {
+		name, body := breadcrumbFile(d, v.home, crumb)
+		v.overlay[name] += body
 	}
 	sh := newShell(user, p, v)
 	lim := s.limiter()

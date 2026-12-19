@@ -11,6 +11,9 @@ Edges:
   handoff credential, using actor -used_credential-> handoff credential, and
   issuing actor -pivoted_to-> using actor. The issuer comes from `handoff_issuers`
   (lineage -> issued session id) or, when unknown, is the earliest session of the lineage.
+- L3 breadcrumb chains (`handoff_chain`): issuing actor -interacted_with-> chain credential,
+  parent credential -pivoted_to-> chain credential, chain credential -interacted_with->
+  target decoy.
 """
 
 import uuid
@@ -23,7 +26,7 @@ import networkx as nx
 from decoy.db.enums import GraphEdgeKind, GraphNodeKind
 from decoy.db.models import Event, Session
 from decoy.engine.context import DecoyInfo, credential_digest, mask_secret, sort_events
-from decoy.engine.deception import HANDOFF_LINEAGE_PREFIX
+from decoy.engine.deception import HANDOFF_LINEAGE_PREFIX, HandoffChainLink
 from decoy.engine.types import GraphEdge, GraphNode, GraphPayload, GraphPropertyValue, TechniqueHit
 
 
@@ -87,16 +90,7 @@ class _Builder:
             decoy_node: str | None = None
             if e.decoy_id:
                 info = self.decoys.get(e.decoy_id)
-                decoy_node = self.node(
-                    f"decoy:{e.decoy_id}",
-                    GraphNodeKind.DECOY,
-                    info.name if info else f"decoy {e.canary_id or _short(e.decoy_id)}",
-                    decoy_id=str(e.decoy_id),
-                    type=info.type.value if info else None,
-                    category=info.category.value if info else None,
-                    placement=info.placement if info else None,
-                    canary_id=e.canary_id,
-                )
+                decoy_node = self.decoy_node(e.decoy_id, e.canary_id)
                 self.edge(ip, decoy_node, GraphEdgeKind.INTERACTED_WITH, at)
                 if decoy_node not in seen_decoys:
                     if prev_decoy and prev_decoy != decoy_node:
@@ -139,6 +133,39 @@ class _Builder:
             )
             data = self.g.edges[actor, tech, GraphEdgeKind.OBSERVED_TECHNIQUE]
             data["last"] = max(data["last"], hit.last_seen_at)
+
+    def decoy_node(self, decoy_id: uuid.UUID, canary_id: str | None) -> str:
+        info = self.decoys.get(decoy_id)
+        return self.node(
+            f"decoy:{decoy_id}",
+            GraphNodeKind.DECOY,
+            info.name if info else f"decoy {canary_id or _short(decoy_id)}",
+            decoy_id=str(decoy_id),
+            type=info.type.value if info else None,
+            category=info.category.value if info else None,
+            placement=info.placement if info else None,
+            canary_id=canary_id or (info.canary_id if info else None),
+        )
+
+    def link_chain(self, chain: Sequence[HandoffChainLink]) -> None:
+        """Breadcrumb credentials: who was issued each, which credential unlocked it and
+        the decoy it opens. Only links to actors and parent credentials already shown."""
+        for c in sorted(chain, key=lambda c: (c.chain_depth, c.lineage)):
+            cred = self.node(
+                f"credential:{c.lineage}",
+                GraphNodeKind.CREDENTIAL,
+                f"L3 breadcrumb …{c.lineage[-8:]}",
+                lineage=c.lineage,
+                handoff=True,
+                chain_depth=c.chain_depth,
+            )
+            if c.issued_session_id and f"actor:{c.issued_session_id}" in self.g:
+                self.edge(f"actor:{c.issued_session_id}", cred, GraphEdgeKind.INTERACTED_WITH, None)
+            if c.parent_lineage and f"credential:{c.parent_lineage}" in self.g:
+                self.edge(f"credential:{c.parent_lineage}", cred, GraphEdgeKind.PIVOTED_TO, None)
+            if c.target_decoy_id and c.target_decoy_id in self.decoys:
+                target = self.decoy_node(c.target_decoy_id, None)
+                self.edge(cred, target, GraphEdgeKind.INTERACTED_WITH, None)
 
     def link_handoffs(
         self, sessions: Sequence[Session], issuers: Mapping[str, uuid.UUID] | None
@@ -199,11 +226,13 @@ def build_session_graph(
     *,
     decoys: Sequence[DecoyInfo] | None = None,
     handoff_issuers: Mapping[str, uuid.UUID] | None = None,
+    handoff_chain: Sequence[HandoffChainLink] = (),
 ) -> GraphPayload:
     """Attack graph of one session. Pass `decoys` for names and placement (asset) nodes."""
     b = _Builder(decoys)
     b.add_session(session, events)
     b.link_handoffs([session], handoff_issuers)
+    b.link_chain(handoff_chain)
     return b.payload()
 
 
@@ -213,6 +242,7 @@ def build_workspace_graph(
     *,
     decoys: Sequence[DecoyInfo] | None = None,
     handoff_issuers: Mapping[str, uuid.UUID] | None = None,
+    handoff_chain: Sequence[HandoffChainLink] = (),
 ) -> GraphPayload:
     """Union of session graphs; shared IPs, decoys and credentials link actors."""
     b = _Builder(decoys)
@@ -223,4 +253,5 @@ def build_workspace_graph(
     for s in sessions:
         b.add_session(s, by_session.get(s.id, []))
     b.link_handoffs(sessions, handoff_issuers)
+    b.link_chain(handoff_chain)
     return b.payload()

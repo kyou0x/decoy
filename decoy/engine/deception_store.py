@@ -9,14 +9,16 @@ from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from decoy.db.enums import IOC_VALID_DAYS, LureLayer
 from decoy.db.models import AgentFingerprint, Event, HandoffCredential, Ioc, Session, new_uuid7
 from decoy.engine.deception import (
     HANDOFF_LINEAGE_PREFIX,
+    HandoffChainLink,
     HandoffRef,
     extract_iocs,
     fingerprint_parts,
@@ -69,17 +71,19 @@ async def load_handoffs(
             if issued is not None:
                 h.issued_session_id = issued
                 await _set_issuer_lineage(db, issued, h.credential_lineage)
-        out[h.public_id] = HandoffRef(h.id, h.credential_lineage, h.public_id, issued)
+        out[h.public_id] = HandoffRef(
+            h.id, h.credential_lineage, h.public_id, issued, h.chain_depth
+        )
     return out
 
 
 async def _set_issuer_lineage(db: AsyncSession, session_id: uuid.UUID, lineage: str) -> None:
+    """Give the issuing session the lineage unless it already carries a handoff lineage
+    (a session that used a chain credential keeps that one; like `link_handoff_issuance`)."""
+    current = func.coalesce(Session.credential_lineage, "")
     await db.execute(
         update(Session)
-        .where(
-            Session.id == session_id,
-            Session.credential_lineage.is_distinct_from(lineage),
-        )
+        .where(Session.id == session_id, ~current.startswith(HANDOFF_LINEAGE_PREFIX))
         .values(credential_lineage=lineage)
     )
 
@@ -145,6 +149,40 @@ async def handoff_issuers(
         )
     )
     return {lin: sid for lin, sid in rows.all() if sid is not None}
+
+
+async def handoff_chain(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    session_ids: Iterable[uuid.UUID],
+    lineages: Iterable[str | None],
+) -> list[HandoffChainLink]:
+    """Breadcrumb credentials issued to `session_ids` or used by them (`lineages`), for
+    `build_*_graph(handoff_chain=...)`."""
+    ids = set(session_ids)
+    wanted = {lin for lin in lineages if lin and lin.startswith(HANDOFF_LINEAGE_PREFIX)}
+    if not ids and not wanted:
+        return []
+    parent = aliased(HandoffCredential)
+    rows = await db.execute(
+        select(
+            HandoffCredential.credential_lineage,
+            parent.credential_lineage,
+            HandoffCredential.target_decoy_id,
+            HandoffCredential.issued_session_id,
+            HandoffCredential.chain_depth,
+        )
+        .outerjoin(parent, parent.id == HandoffCredential.parent_id)
+        .where(
+            HandoffCredential.workspace_id == workspace_id,
+            HandoffCredential.chain_depth > 0,
+            or_(
+                HandoffCredential.issued_session_id.in_(ids),
+                HandoffCredential.credential_lineage.in_(wanted),
+            ),
+        )
+    )
+    return [HandoffChainLink(*r) for r in rows.all()]
 
 
 # --- Fingerprint ------------------------------------------------------------------

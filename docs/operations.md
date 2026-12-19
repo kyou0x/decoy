@@ -10,7 +10,7 @@ Two sessions are linked when the signals they share add up to **0.9** or more:
 
 | Signal | Weight | Meaning |
 |---|---|---|
-| Handoff credential | 1.0 | one session used the L3 credential issued to the other |
+| Handoff credential | 1.0 | one session used the L3 credential issued to the other (or both used it) |
 | Same address | 0.6 | a source address in common |
 | Decoy credential | 0.5 | both presented the same decoy credential |
 | Same network | 0.3 | same /24 (IPv4) or /48 (IPv6), no address in common |
@@ -24,6 +24,8 @@ shared network. Tooling and timing alone never join sessions from unrelated netw
 two people running the same agent framework at the same time stay apart. Examples:
 
 - A handoff credential issued at one decoy and used from another network: linked (1.0).
+  This includes breadcrumb chains (`docs/deception-chains.md`): the session that was handed
+  the next credential is linked with the session that uses it.
 - Two addresses in one /24, same JA4H, same User-Agent, same hour: linked (0.9).
 - The same address on different days with the same `curl` User-Agent: **not** linked
   (0.8). Shared exits (NAT, Tor, cloud egress) see many unrelated clients.
