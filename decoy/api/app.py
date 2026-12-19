@@ -24,6 +24,7 @@ from decoy.ingest.router import router as ingest_router
 from decoy.integrations.router import router as integrations_router
 from decoy.iocs.router import router as iocs_router
 from decoy.iocs.router import taxii_router
+from decoy.known_actors.router import precision_router
 from decoy.known_actors.router import router as known_actors_router
 from decoy.lab.router import router as lab_runs_router
 from decoy.lab.router import scenarios_router as lab_scenarios_router
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
         alerts_router,
         rules_router,
         known_actors_router,
+        precision_router,
         integrations_router,
         lab_scenarios_router,
         lab_runs_router,

@@ -165,6 +165,10 @@ class Workspace(TimestampedBase):
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
     """`decoy.lures.types.LureSettings` (`{}` = defaults). Env values are the floor."""
+    precision_settings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.engine.types.PrecisionSettings` (`{}` = defaults)."""
 
 
 class ApiKey(TimestampedBase):

@@ -13,14 +13,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy import crypto
+from decoy.alerts.schemas import AlertUpdate
+from decoy.alerts.service import AlertService
 from decoy.auth.types import Role
-from decoy.db.enums import ActorPolicy, ActorType, AlertStatus, MemberRole
-from decoy.db.models import Alert, KnownActor, Sensor, Session
+from decoy.db.enums import ActorPolicy, ActorType, AlertStatus, EventAction, MemberRole, Protocol
+from decoy.db.models import Alert, Event, KnownActor, Sensor, Session
 from decoy.engine.actors import attestation_header
 from decoy.engine.pipeline import EngineCaches, process_event
 from decoy.engine.types import KnownActorMatch
-from decoy.known_actors.schemas import KnownActorCreate, KnownActorUpdate
-from decoy.known_actors.service import KnownActorService
+from decoy.ingest.schemas import EventBatch, EventIn, EventSource
+from decoy.ingest.service import ingest_events
+from decoy.known_actors.schemas import (
+    KnownActorCreate,
+    KnownActorSimulate,
+    KnownActorUpdate,
+    PrecisionSettingsUpdate,
+)
+from decoy.known_actors.service import KnownActorService, PrecisionSettingsService
 from decoy.streams import AlertStreamMessage
 from tests.integration.conftest import make_event
 
@@ -58,7 +67,7 @@ def actors(db: AsyncSession, sensor: Sensor) -> KnownActorService:
 
 async def _send(
     db: AsyncSession, sensor: Sensor, redis: EngineRedis, path: str, *, key: tuple[str, str] | None,
-    at: datetime,
+    at: datetime, exempt: bool = False,
 ) -> Session:  # fmt: skip
     headers = {"User-Agent": "acme-scanner/2.1"}
     if key is not None:
@@ -71,7 +80,10 @@ async def _send(
         user_agent="acme-scanner/2.1",
         received_at=at,
         response_code=200,
-        request={"http": {"method": "GET", "host": HOST, "path": path, "headers": headers}},
+        request={
+            "http": {"method": "GET", "host": HOST, "path": path, "headers": headers},
+            **({"exempt": True} if exempt else {}),
+        },
     )
     db.add(ev)
     await db.commit()
@@ -150,6 +162,78 @@ async def test_unattested_request_lifts_a_downgrade(
     assert session.known_actor_id is None
     assert (priv.severity.value, priv.original_severity, priv.policy) == ("medium", None, None)
     assert redis.alerts == [priv.id, priv.id], "re-notified at its real severity"
+
+
+async def test_lure_exempt_sessions_follow_the_workspace_policy(
+    db: AsyncSession, sensor: Sensor, fake_redis: object
+) -> None:
+    role = Role(type=ActorType.USER, workspace_id=sensor.workspace_id, member_role=MemberRole.ADMIN)
+    ev = EventIn(
+        event_id=uuid.uuid4(),
+        occurred_at=datetime.now(UTC),
+        sensor_id=sensor.id,
+        protocol=Protocol.HTTP,
+        action=EventAction.HTTP_REQUEST,
+        src=EventSource(ip="198.51.100.20"),
+        exempt=True,
+    )
+    await ingest_events(db, sensor, EventBatch(events=[ev]))
+    stored = await db.get(Event, ev.event_id)
+    assert stored is not None and stored.request.get("exempt") is True
+
+    redis, t = EngineRedis(), datetime.now(UTC)
+    session = await _send(db, sensor, redis, "/openapi.json", key=None, at=t, exempt=True)
+    tagged = (await _alerts(db, session))["api-docs-recon"]
+    assert (tagged.status, tagged.policy, tagged.known_actor_id) == (
+        AlertStatus.OPEN, ActorPolicy.TAG, None
+    )  # fmt: skip
+    assert "Lure-exempt client (tag)" in tagged.summary
+
+    settings = await PrecisionSettingsService(db, role).update(
+        PrecisionSettingsUpdate(exempt_policy=ActorPolicy.SUPPRESS)
+    )
+    assert (settings.exempt_policy, settings.noise_policy) == (
+        ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE
+    )  # fmt: skip
+    session = await _send(db, sensor, redis, "/api/whoami", key=None, at=t + timedelta(hours=2), exempt=True)  # fmt: skip
+    assert (await _alerts(db, session))["privilege-discovery"].status == AlertStatus.SUPPRESSED
+
+
+async def test_simulation_and_triage_stats(
+    db: AsyncSession, sensor: Sensor, actors: KnownActorService
+) -> None:
+    redis, t = EngineRedis(), datetime.now(UTC)
+    recon = await _send(db, sensor, redis, "/api/whoami", key=None, at=t - timedelta(hours=3))
+    await _send(db, sensor, redis, "/../../etc/passwd", key=None, at=t)  # new session, uses a decoy
+
+    sim = await actors.simulate(
+        KnownActorSimulate(
+            policy=ActorPolicy.DOWNGRADE, match=KnownActorMatch(cidrs=["203.0.113.0/24"])
+        )
+    )
+    assert (sim.sessions_scanned, sim.sessions_matched) == (2, 2)
+    assert sim.alerts_downgraded == 1, "privilege-discovery (medium) would become low"
+    assert sim.alerts_protected >= 1, "the exploit session keeps its alerts (rule 6)"
+    assert {s.effect for s in sim.sessions} == {ActorPolicy.DOWNGRADE, ActorPolicy.TAG}
+    attested = await actors.simulate(
+        KnownActorSimulate(
+            policy=ActorPolicy.SUPPRESS,
+            match=KnownActorMatch(cidrs=["203.0.113.0/24"], attestation=True),
+        )
+    )
+    assert attested.sessions_matched == 0, "no key, no attested traffic"
+    assert await actors.list() == [], "simulation stores nothing"
+
+    priv = (await _alerts(db, recon))["privilege-discovery"]
+    analyst = Role(
+        type=ActorType.USER, workspace_id=sensor.workspace_id, member_role=MemberRole.ADMIN
+    )
+    await AlertService(db, analyst).update(priv.id, AlertUpdate(status=AlertStatus.FALSE_POSITIVE))
+    stats = await AlertService(db, analyst).stats(30)
+    row = next(r for r in stats.rules if r.rule_key == "privilege-discovery")
+    assert (row.total, row.false_positive, row.false_positive_rate) == (1, 1, 1.0)
+    exploit = next(r for r in stats.rules if r.rule_key == "exploit-payload")
+    assert exploit.false_positive_rate is None
 
 
 async def test_service_rules(actors: KnownActorService) -> None:

@@ -109,6 +109,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 			ev.CanaryID = contract.StrPtr(decoy.CanaryID)
 		}
 		ev.SSH = &contract.SSHDetails{Username: md.User(), Password: password, ClientVersion: string(md.ClientVersion())}
+		ev.Exempt = s.Reg.Get().IsExempt(src.IP, string(md.ClientVersion()))
 		ev.CredentialUsed = contract.StrPtr(cred)
 		st := 1
 		if ok {
@@ -154,6 +155,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 		ev.CanaryID = contract.StrPtr(matched.CanaryID)
 	}
 	ev.SSH = &contract.SSHDetails{Username: user, ClientVersion: clientVer}
+	ev.Exempt = s.Reg.Get().IsExempt(src.IP, clientVer)
 	ev.CredentialUsed = contract.StrPtr(user + ":" + pass)
 	ev.Response = &contract.ResponseDetails{Status: 0}
 	s.Out.Emit(ev)
@@ -188,7 +190,8 @@ func (s *Server) emitCommand(src contract.EventSource, d *contract.SensorDecoyCo
 		ev.Lure, ev.Tarpit = sh.pending.Lure, sh.pending.Tarpit
 		sh.pending = nil
 	}
-	if ev.Lure == nil && !s.Reg.Get().IsExempt(src.IP, ver) {
+	ev.Exempt = s.Reg.Get().IsExempt(src.IP, ver)
+	if ev.Lure == nil && !ev.Exempt {
 		ev.Lure = lure.FindEcho(s.Reg.Get().LureTokens(), []lure.Source{{Via: contract.LureEchoViaSSHCommand, Text: cmd}})
 	}
 	ev.Response = &contract.ResponseDetails{Status: 0, LatencyMS: int(time.Since(start).Milliseconds())}

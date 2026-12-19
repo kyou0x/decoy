@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from decoy.db.enums import (
+    ActorPolicy,
     Classification,
     GraphEdgeKind,
     GraphNodeKind,
@@ -446,6 +447,19 @@ class RuleException(_Frozen):
 
 
 # --- Known actors ------------------------------------------------------------
+
+
+class PrecisionSettings(_Frozen):
+    """Stored in `workspaces.precision_settings` (`{}` = these defaults). Workspace-wide
+    alert policies for sessions no known actor matched; `null` turns one off. Decoy use is
+    only ever tagged, as with known actors."""
+
+    noise_policy: ActorPolicy | None = ActorPolicy.DOWNGRADE
+    """Sessions classified `background_noise` (internet research scanners at recon)."""
+    exempt_policy: ActorPolicy | None = ActorPolicy.TAG
+    """Sessions whose every event the sensor marked lure-exempt (`exempt_cidrs`,
+    `exempt_user_agents`)."""
+
 
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 

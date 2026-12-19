@@ -136,3 +136,37 @@ curl -H "X-Decoy-Attestation: v1;kid=$KID;ts=$ts;sig=$sig" "https://$HOST$URLPAT
 The header is bound to one method, host and path for 5 minutes, so a copy seen
 in an event cannot be reused elsewhere. mTLS identity follows once sensors
 terminate TLS themselves (roadmap Phase 3).
+
+### Preview before saving
+
+"Preview last 7 days" in the known actor dialog (or
+`POST .../known-actors/simulate` with `policy`, `match` and `days` up to 30)
+replays the definition over the newest 200 sessions of the period and reports
+how many sessions it matches and how many of their alerts it would suppress,
+downgrade or tag, and how many it would leave alone because the session used a
+decoy. It changes nothing. Attestation can only match with the key of a saved
+actor (`actor_id`).
+
+## Workspace policies
+
+Sessions that no known actor matches can still get a policy, set on the Known
+actors page or with `PATCH .../precision-settings` (`null` turns one off):
+
+| Setting | Applies to | Default |
+|---|---|---|
+| `noise_policy` | sessions classified `background_noise` | `downgrade` |
+| `exempt_policy` | sessions whose every event the sensor marked `exempt` | `tag` |
+
+Sensors mark an event `exempt` when the client matches the lure exemptions
+(`DECOY__LURE_EXEMPT_CIDRS`, `DECOY__LURE_EXEMPT_USER_AGENTS` and the
+workspace's exempt networks and User-Agents): those clients got plain content
+without lures or tarpit. A known actor takes precedence over both settings,
+and decoy use is only ever tagged here too.
+
+## Triage feedback
+
+`GET .../alerts/stats?days=30` returns, per rule, how many alerts were raised
+and how they were triaged, with a false-positive rate of
+`false_positive / (resolved + false_positive)`, plus how many alerts each
+policy touched. The Rules page shows the rate for the last 30 days: a rule
+with a high rate is a candidate for an exception or a known actor.

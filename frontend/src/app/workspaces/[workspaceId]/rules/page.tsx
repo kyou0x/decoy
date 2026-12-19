@@ -1,7 +1,7 @@
 "use client";
 
 import { ListChecksIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { RuleRead } from "@/client/types.gen";
 import { SeverityBadge } from "@/components/alerts/severity-badge";
@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
+import { useAlertStats } from "@/hooks/use-alerts";
 import { useDeleteRule, useRules, useUpdateRule } from "@/hooks/use-rules";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
@@ -40,6 +41,11 @@ export default function RulesPage() {
   const rules = useRules(workspaceId);
   const { data, isLoading } = rules;
   const toggle = useUpdateRule(workspaceId);
+  const alertStats = useAlertStats(workspaceId);
+  const stats = useMemo(
+    () => new Map((alertStats.data?.rules ?? []).map((r) => [r.rule_key, r])),
+    [alertStats.data],
+  );
   const remove = useDeleteRule(workspaceId);
   const [editing, setEditing] = useState<RuleRead | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -118,6 +124,30 @@ export default function RulesPage() {
                   {row.original.exceptions.length || "none"}
                 </Button>
               ),
+            },
+            {
+              header: "False positives (30d)",
+              id: "fp",
+              cell: ({ row }) => {
+                const s = stats.get(row.original.key);
+                if (!s)
+                  return (
+                    <span className="text-xs text-muted-foreground">
+                      no alerts
+                    </span>
+                  );
+                const triaged = s.resolved + s.false_positive;
+                return (
+                  <span
+                    className="text-xs"
+                    title={`${s.total} alerts: ${s.false_positive} false positive, ${s.resolved} resolved, ${s.suppressed} suppressed`}
+                  >
+                    {s.false_positive_rate === null
+                      ? `${s.total} untriaged`
+                      : `${Math.round(s.false_positive_rate * 100)}% of ${triaged}`}
+                  </span>
+                );
+              },
             },
             {
               header: "Severity",

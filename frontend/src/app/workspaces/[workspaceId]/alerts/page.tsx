@@ -113,6 +113,13 @@ export default function AlertsPage() {
                         ? `, was ${a.original_severity}`
                         : ""}
                     </Link>
+                  ) : a.policy ? (
+                    <span className="rounded-sm bg-muted px-1.5 py-px">
+                      Workspace policy: {a.policy}
+                      {a.original_severity
+                        ? `, was ${a.original_severity}`
+                        : ""}
+                    </span>
                   ) : null}
                   {a.session_id ? (
                     <Link

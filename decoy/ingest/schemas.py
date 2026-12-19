@@ -237,6 +237,9 @@ class EventIn(_Contract):
     disclosure: Disclosure | None = None
     tarpit: TarpitStats | None = None
     fingerprint: ClientFingerprint | None = None
+    exempt: bool = False
+    """The client matched the lure exemptions: it got plain content, no lures or tarpit.
+    The engine applies the workspace's `exempt_policy` to sessions made only of such events."""
 
 
 class EventBatch(_Contract):

@@ -30,3 +30,5 @@ class EventRequest(Schema):
     tarpit: TarpitStats | None = None
     fingerprint: ClientFingerprint | None = None
     """Sensor-computed client fingerprint (ja4/ja4h). Not the engine `events.fingerprint`."""
+    exempt: bool = False
+    """The client matched the lure exemptions (plain content served)."""

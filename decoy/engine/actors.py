@@ -1,4 +1,4 @@
-"""Known actors: internal automation and authorized testers, matched per session.
+"""Known actors and workspace policies: who gets their alerts suppressed, downgraded or tagged.
 
 A session matches a known actor when every one of its events meets every criterion the
 actor sets. The actor's policy then suppresses, downgrades or tags the session's alerts,
@@ -14,11 +14,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from decoy.db.enums import ActorPolicy, AlertStatus, Severity
+from decoy.db.enums import ActorPolicy, AlertStatus, Classification, Severity
 from decoy.db.models import Event
 from decoy.engine.analysis import AlertDraft
 from decoy.engine.context import section
-from decoy.engine.types import IntentAssessment, KnownActorMatch, TimeWindow
+from decoy.engine.types import IntentAssessment, KnownActorMatch, PrecisionSettings, TimeWindow
 
 ATTESTATION_HEADER = "X-Decoy-Attestation"
 ATTESTATION_VERSION = "v1"
@@ -146,21 +146,55 @@ def match_session(
     return None
 
 
-def effective_policy(actor: ActorSpec, intent: IntentAssessment) -> ActorPolicy:
+@dataclass(frozen=True, slots=True)
+class PolicySource:
+    """What sets a session's alert policy: a known actor, or a workspace-wide rule."""
+
+    label: str
+    policy: ActorPolicy
+    actor_id: uuid.UUID | None = None
+
+    @classmethod
+    def of_actor(cls, actor: ActorSpec) -> "PolicySource":
+        return cls(f"Known actor: {actor.name}", actor.policy, actor.id)
+
+
+def is_exempt(event: Event) -> bool:
+    """The sensor served plain content because the client matched the lure exemptions."""
+    return bool((event.request or {}).get("exempt"))
+
+
+def session_policy(
+    actor: ActorSpec | None,
+    settings: PrecisionSettings,
+    events: Sequence[Event],
+    classification: Classification,
+) -> PolicySource | None:
+    """Known actor first, then lure-exempt clients, then background noise."""
+    if actor is not None:
+        return PolicySource.of_actor(actor)
+    if settings.exempt_policy and events and all(is_exempt(e) for e in events):
+        return PolicySource("Lure-exempt client", settings.exempt_policy)
+    if settings.noise_policy and classification == Classification.BACKGROUND_NOISE:
+        return PolicySource("Background noise", settings.noise_policy)
+    return None
+
+
+def effective_policy(source: PolicySource, intent: IntentAssessment) -> ActorPolicy:
     """Decoy use always alerts as is (rule 6): the policy can only tag such sessions."""
-    return ActorPolicy.TAG if intent.use_signals else actor.policy
+    return ActorPolicy.TAG if intent.use_signals else source.policy
 
 
 def apply_policy(
-    drafts: Sequence[AlertDraft], actor: ActorSpec | None, intent: IntentAssessment
+    drafts: Sequence[AlertDraft], source: PolicySource | None, intent: IntentAssessment
 ) -> list[AlertDraft]:
-    if actor is None:
+    if source is None:
         return list(drafts)
-    policy = effective_policy(actor, intent)
-    note = f" Known actor: {actor.name} ({policy.value})."
+    policy = effective_policy(source, intent)
+    note = f" {source.label} ({policy.value})."
     out: list[AlertDraft] = []
     for d in drafts:
-        tagged = replace(d, known_actor_id=actor.id, policy=policy, summary=d.summary + note)
+        tagged = replace(d, known_actor_id=source.actor_id, policy=policy, summary=d.summary + note)
         match policy:
             case ActorPolicy.SUPPRESS:
                 tagged = replace(tagged, status=AlertStatus.SUPPRESSED)

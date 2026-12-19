@@ -133,8 +133,8 @@ func TestL0SurfacesAndFingerprint(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, c, b)
 		}
 		ev := lastEvent(rec)
-		if ev.Lure == nil || ev.Lure.Layer != contract.LureLayerL0 || ev.Lure.Token != nil || ev.Lure.LureID == "" {
-			t.Fatalf("%s lure=%+v", path, ev.Lure)
+		if ev.Lure == nil || ev.Lure.Layer != contract.LureLayerL0 || ev.Lure.Token != nil || ev.Lure.LureID == "" || ev.Exempt {
+			t.Fatalf("%s lure=%+v exempt=%v", path, ev.Lure, ev.Exempt)
 		}
 		if ev.Fingerprint == nil || ev.Fingerprint.JA4H == nil || !strings.HasPrefix(*ev.Fingerprint.JA4H, "ge11") || ev.Fingerprint.HeaderOrder == nil || ev.Fingerprint.JA4 != nil {
 			t.Fatalf("fingerprint %+v", ev.Fingerprint)
@@ -209,8 +209,8 @@ func TestExemptGetsPlainContent(t *testing.T) {
 		if c != 200 || strings.Contains(b, echoTok) || strings.Contains(b, "note") || h.Get("Link") != "" || h.Get("Warning") != "" {
 			t.Fatalf("exempt got lures: %d %s %v", c, b, h)
 		}
-		if ev := lastEvent(rec); ev.Lure != nil || ev.HTTP == nil || ev.Fingerprint == nil {
-			t.Fatalf("exempt must still be logged, without lure: %+v", ev.Lure)
+		if ev := lastEvent(rec); ev.Lure != nil || ev.HTTP == nil || ev.Fingerprint == nil || !ev.Exempt {
+			t.Fatalf("exempt must still be logged, marked exempt, without lure: %+v exempt=%v", ev.Lure, ev.Exempt)
 		}
 		for _, p := range []string{"/robots.txt", "/api/v2/records?page=1", "/files/archive/", "/api/agent-compliance/register"} {
 			n := len(rec.All())

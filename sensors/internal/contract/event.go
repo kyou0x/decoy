@@ -145,6 +145,8 @@ type Event struct {
 	Disclosure  *Disclosure        `json:"disclosure,omitempty"`
 	Tarpit      *TarpitStats       `json:"tarpit,omitempty"`
 	Fingerprint *ClientFingerprint `json:"fingerprint,omitempty"`
+	// Exempt: the client matched the lure exemptions (plain content, no lures or tarpit).
+	Exempt bool `json:"exempt,omitempty"`
 }
 
 // EventBatch is the body of POST /ingest/v1/events (1..BatchMax events).
