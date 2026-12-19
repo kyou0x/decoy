@@ -386,6 +386,34 @@ IOC_DEFAULT_CONFIDENCE: dict[IocType, int] = {
 }
 """Confidence (0-100) per IOC type: tokens 100, self-reported claims 60, network 40."""
 
+IOC_VALID_DAYS: dict[IocType, int] = {
+    IocType.IPV4: 30,
+    IocType.IPV6: 30,
+    IocType.URL: 30,
+    IocType.USER_AGENT: 90,
+    IocType.JA4: 180,
+    IocType.JA4H: 180,
+    IocType.LURE_TOKEN: 365,
+    IocType.HONEYTOKEN: 365,
+    IocType.MODEL_CLAIM: 180,
+    IocType.OPERATOR_CLAIM: 180,
+    IocType.OBJECTIVE: 180,
+    IocType.TOOL_NAME: 180,
+    IocType.PROMPT_FRAGMENT: 180,
+}
+"""Days an IOC stays valid after its last sighting. Addresses and URLs churn fast (shared
+hosting, NAT, cloud IPs reassigned), fingerprints and claims slowly, tokens are unique."""
+
+
+class IocState(StrEnum):
+    """Lifecycle of an IOC, derived from `valid_until` and `revoked_at`."""
+
+    ACTIVE = "active"
+    EXPIRED = "expired"
+    """Not sighted for longer than its type's validity; a new sighting reactivates it."""
+    REVOKED = "revoked"
+    """Withdrawn by an analyst (false positive, own infrastructure). Stays revoked."""
+
 
 class IocExportFormat(StrEnum):
     STIX = "stix"

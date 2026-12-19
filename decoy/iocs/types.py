@@ -1,6 +1,8 @@
 """IOC domain types: export formats, media types, TAXII constants."""
 
-from decoy.db.enums import IOC_DEFAULT_CONFIDENCE, IocExportFormat, IocType
+from datetime import UTC, datetime
+
+from decoy.db.enums import IOC_DEFAULT_CONFIDENCE, IocExportFormat, IocState, IocType
 
 __all__ = [
     "EXPORT_MEDIA_TYPES",
@@ -36,5 +38,15 @@ CSV_COLUMNS: tuple[str, ...] = (
     "sighting_count",
     "session_id",
     "agent_fingerprint_id",
+    "valid_until",
+    "revoked_at",
 )
 """Column order of the CSV export (header row included)."""
+
+
+def ioc_state(
+    revoked_at: datetime | None, valid_until: datetime, now: datetime | None = None
+) -> IocState:
+    if revoked_at is not None:
+        return IocState.REVOKED
+    return IocState.ACTIVE if valid_until > (now or datetime.now(UTC)) else IocState.EXPIRED
