@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState, LoadMore } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { TableSkeleton } from "@/components/common/table-skeleton";
+import { BlockFeedsCard } from "@/components/iocs/block-feeds-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -190,6 +191,7 @@ export default function IocsPage() {
         }
       />
       <TaxiiCard workspaceId={workspaceId} />
+      <BlockFeedsCard workspaceId={workspaceId} />
       <div className="flex flex-wrap items-center gap-2">
         <Select value={type} onValueChange={setType}>
           <SelectTrigger className="w-40">
@@ -281,8 +283,8 @@ export default function IocsPage() {
           <DialogHeader>
             <DialogTitle>Revoke this IOC?</DialogTitle>
             <DialogDescription>
-              It leaves exports, and TAXII consumers receive the indicator as
-              revoked. New sightings keep it revoked.
+              It leaves exports and block feeds, and TAXII consumers receive the
+              indicator as revoked. New sightings keep it revoked.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

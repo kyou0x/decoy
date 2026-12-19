@@ -8,6 +8,8 @@
   `X-Decoy-Signature: sha256=<hmac(token, body)>`.
 """
 
+import base64
+import binascii
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated
@@ -43,6 +45,23 @@ def _bearer(request: Request) -> str | None:
     header = request.headers.get("Authorization")
     if header and header.lower().startswith("bearer "):
         return header[7:].strip() or None
+    return None
+
+
+def api_key_token(request: Request) -> str | None:
+    """A `dk_` key from `Authorization: Bearer`, or the password of `Basic` auth (firewalls
+    and TAXII clients that only speak Basic; the username is ignored)."""
+    token = _bearer(request)
+    if token and token.startswith(API_KEY_PREFIX):
+        return token
+    header = request.headers.get("Authorization") or ""
+    if header.lower().startswith("basic "):
+        try:
+            _, _, password = base64.b64decode(header[6:].strip()).decode().partition(":")
+        except (binascii.Error, UnicodeDecodeError):
+            return None
+        if password.startswith(API_KEY_PREFIX):
+            return password
     return None
 
 
@@ -100,8 +119,7 @@ async def get_workspace_role(
     workspace_id: uuid.UUID, request: Request, session: AsyncDBSession
 ) -> Role:
     """Resolve the caller's role on the path workspace (`workspace_id` path param)."""
-    token = _bearer(request)
-    if token and token.startswith(API_KEY_PREFIX):
+    if token := api_key_token(request):
         role = await _api_key_role(token, workspace_id, session)
     else:
         user = await _load_user(request, session)

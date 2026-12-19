@@ -11,7 +11,8 @@ from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy.audit.service import record
-from decoy.auth.security import API_KEY_PREFIX, sha256_hex
+from decoy.auth.dependencies import api_key_token
+from decoy.auth.security import sha256_hex
 from decoy.db.enums import IocExportFormat, IocState, IocType
 from decoy.db.models import AgentFingerprint, ApiKey, Ioc, Workspace
 from decoy.iocs.schemas import (
@@ -312,10 +313,9 @@ def taxii_api_root() -> TaxiiApiRoot:
 
 
 async def key_workspace_id(request: Request, session: AsyncSession) -> uuid.UUID:
-    """Workspace of the bearer `dk_...` API key (TAXII collections list)."""
-    header = request.headers.get("Authorization", "")
-    token = header[7:].strip() if header.lower().startswith("bearer ") else ""
-    if not token.startswith(API_KEY_PREFIX):
+    """Workspace of the `dk_...` API key (Bearer or Basic password) (TAXII collections)."""
+    token = api_key_token(request)
+    if token is None:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             "Not authenticated",
