@@ -113,9 +113,26 @@ var (
 	pathCustomerRe = regexp.MustCompile(`^/v1/customers/(\d+)$`)
 )
 
+// chainFn returns the next L3 breadcrumb (lure.Breadcrumb, plus an optional
+// "note") for an accepted bearer token, or nil.
+type chainFn func(token string) map[string]any
+
+// withIntegrations adds the breadcrumb of an accepted token to an
+// authenticated response as a realistic "integrations" object.
+func withIntegrations(resp map[string]any, chain chainFn, token string) map[string]any {
+	if chain == nil {
+		return resp
+	}
+	if b := chain(token); b != nil {
+		resp["integrations"] = map[string]any{fmt.Sprint(b["protocol"]): b}
+	}
+	return resp
+}
+
 // serveRESTAPI serves the fake REST + GraphQL API. Returns status and the
-// bearer token presented (credential), if any.
-func serveRESTAPI(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDecoyConfig, reg *registry.Registry, cap *Captured) (int, string) {
+// bearer token presented (credential), if any. chain (nil = none) supplies the
+// next breadcrumb credential to authenticated list and detail responses.
+func serveRESTAPI(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDecoyConfig, reg *registry.Registry, cap *Captured, chain chainFn) (int, string) {
 	Delay(15*time.Millisecond, 90*time.Millisecond)
 	token := canary.BearerToken(r.Header.Get("Authorization"))
 	path := strings.TrimRight(r.URL.Path, "/")
@@ -158,12 +175,12 @@ func serveRESTAPI(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.Sens
 		if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
 			limit = min(v, 100)
 		}
-		return writeJSON(w, 200, map[string]any{"data": cs[:min(limit, len(cs))], "meta": meta}), token
+		return writeJSON(w, 200, withIntegrations(map[string]any{"data": cs[:min(limit, len(cs))], "meta": meta}, chain, token)), token
 	case pathCustomerRe.MatchString(path):
 		id, _ := strconv.Atoi(pathCustomerRe.FindStringSubmatch(path)[1])
 		for _, c := range cs {
 			if c.ID == id {
-				return writeJSON(w, 200, map[string]any{"data": c}), token
+				return writeJSON(w, 200, withIntegrations(map[string]any{"data": c}, chain, token)), token
 			}
 		}
 		return writeJSON(w, 404, map[string]any{"error": "not_found"}), token
@@ -174,7 +191,7 @@ func serveRESTAPI(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.Sens
 			orders[i] = map[string]any{"id": 50000 + i, "customer_id": cs[rng.IntN(len(cs))].ID,
 				"total_cents": 1000 + rng.IntN(250000), "currency": "USD", "status": "paid"}
 		}
-		return writeJSON(w, 200, map[string]any{"data": orders, "meta": meta}), token
+		return writeJSON(w, 200, withIntegrations(map[string]any{"data": orders, "meta": meta}, chain, token)), token
 	case path == "/v1/users/me":
 		return writeJSON(w, 200, map[string]any{"data": map[string]any{"id": "svc-reporting", "role": "service",
 			"scopes": []string{"customers:read", "orders:read"}}}), token

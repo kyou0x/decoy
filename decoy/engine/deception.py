@@ -86,6 +86,20 @@ class HandoffRef:
     credential_lineage: str
     public_id: str
     issued_session_id: uuid.UUID | None = None
+    chain_depth: int = 0
+    """0 for L2 handoffs; n for the n-th breadcrumb of a chain."""
+
+
+@dataclass(frozen=True, slots=True)
+class HandoffChainLink:
+    """One breadcrumb credential for the attack graph: which credential unlocked it, who was
+    issued it and which decoy accepts it."""
+
+    lineage: str
+    parent_lineage: str | None
+    target_decoy_id: uuid.UUID | None
+    issued_session_id: uuid.UUID | None
+    chain_depth: int
 
 
 def handoff_lookup_keys(credential: str) -> set[str]:
@@ -117,7 +131,8 @@ def match_handoff(event: Event, handoffs: Mapping[str, HandoffRef]) -> HandoffRe
 def handoff_event_context(
     event: Event, handoffs: Mapping[str, HandoffRef], session_id: uuid.UUID | None
 ) -> dict[str, Any]:
-    """`handoff.*` fields for rules: used, lineage, reused (issued to another session)."""
+    """`handoff.*` fields for rules: used, lineage, reused (issued to another session),
+    chain_depth (0 for L2 handoffs)."""
     ref = match_handoff(event, handoffs)
     if ref is None:
         return {}
@@ -131,6 +146,7 @@ def handoff_event_context(
         "lineage": ref.credential_lineage,
         "issued_session_id": str(ref.issued_session_id) if ref.issued_session_id else None,
         "reused": reused,
+        "chain_depth": ref.chain_depth,
     }
 
 
@@ -180,6 +196,7 @@ def deception_features(
     handoffs = handoffs or {}
     tarpit_bytes = sum(_int(tarpit_of(e).get("bytes")) for e in events)
     ratio = token_ratio(events, calibration)
+    used = [ref for e in events if (ref := match_handoff(e, handoffs)) is not None]
     return {
         "susceptibility": susceptibility(events, handoffs),
         "lure_tokens_echoed": sum(
@@ -191,6 +208,7 @@ def deception_features(
             for e in events
             if lure_layer(e) == LureLayer.L3 or match_handoff(e, handoffs) is not None
         ),
+        "handoff_chain_depth": max((ref.chain_depth for ref in used), default=0),
         "tarpit_bytes": tarpit_bytes,
         "tarpit_max_depth": max((_int(tarpit_of(e).get("depth")) for e in events), default=0),
         "tokens_burned_est": tokens_burned(tarpit_bytes, ratio.bytes_per_token),

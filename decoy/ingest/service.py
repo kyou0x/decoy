@@ -7,7 +7,7 @@ from typing import Any
 
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -152,12 +152,14 @@ class _Resolver:
                 )
             ).all()
             if hand:
-                parents = await session.scalars(
-                    select(Decoy).where(Decoy.id.in_({h.decoy_id for h in hand}))
+                accepting = await session.scalars(
+                    select(Decoy).where(
+                        Decoy.id.in_({h.target_decoy_id or h.decoy_id for h in hand})
+                    )
                 )
-                by_id = {d.id: d for d in parents}
+                by_id = {d.id: d for d in accepting}
                 for h in hand:
-                    d = by_id.get(h.decoy_id)
+                    d = by_id.get(h.target_decoy_id or h.decoy_id)
                     if d is None:
                         continue
                     self.by_handoff[h.secret_sha256] = d
@@ -317,7 +319,11 @@ def _decoy_config(d: Decoy) -> SensorDecoyConfig:
 async def _handoff_by_decoy(
     session: AsyncSession, workspace_id: uuid.UUID, decoy_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[HandoffCredential]]:
-    """Unexpired handoff credentials per decoy (newest first, capped per workspace)."""
+    """Unexpired handoff credentials per accepting decoy (newest first, capped per workspace).
+
+    A credential is accepted by its target decoy, or by the issuing decoy when it has no
+    target (L2 handoffs). A chain credential whose target was deleted is accepted nowhere.
+    """
     if not decoy_ids:
         return {}
     now = datetime.now(UTC)
@@ -326,7 +332,14 @@ async def _handoff_by_decoy(
             select(HandoffCredential)
             .where(
                 HandoffCredential.workspace_id == workspace_id,
-                HandoffCredential.decoy_id.in_(decoy_ids),
+                or_(
+                    HandoffCredential.target_decoy_id.in_(decoy_ids),
+                    and_(
+                        HandoffCredential.target_decoy_id.is_(None),
+                        HandoffCredential.chain_depth == 0,
+                        HandoffCredential.decoy_id.in_(decoy_ids),
+                    ),
+                ),
                 or_(HandoffCredential.expires_at.is_(None), HandoffCredential.expires_at > now),
             )
             .order_by(HandoffCredential.created_at.desc(), HandoffCredential.id.desc())
@@ -335,12 +348,12 @@ async def _handoff_by_decoy(
     ).all()
     out: dict[uuid.UUID, list[HandoffCredential]] = {}
     for r in rows:
-        out.setdefault(r.decoy_id, []).append(r)
+        out.setdefault(r.target_decoy_id or r.decoy_id, []).append(r)
     return out
 
 
 def _with_handoff(cfg: SensorDecoyConfig, creds: list[HandoffCredential]) -> SensorDecoyConfig:
-    """Add per-session L3 credentials to the decoy's existing acceptance lists."""
+    """Add the L3 credentials this decoy accepts to its existing acceptance lists."""
     for h in sorted(creds, key=lambda h: h.public_id):
         match h.kind:
             case HandoffCredentialKind.API_TOKEN:

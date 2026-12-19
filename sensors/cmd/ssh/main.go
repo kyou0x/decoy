@@ -47,7 +47,7 @@ func main() {
 	defer stop()
 	go cl.Run(ctx)
 
-	srv := &sshd.Server{Reg: holder, Out: cl, Log: log}
+	srv := &sshd.Server{Reg: holder, Out: cl, Log: log, Handoff: cl}
 	if k := os.Getenv("DECOY_SSH_HOST_KEY"); k != "" {
 		srv.HostKeyPEM = []byte(k)
 	}

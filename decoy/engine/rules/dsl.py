@@ -235,7 +235,8 @@ def event_context(
     session_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     """Rule context of one event. Deception sections: `lure`, `disclosure`, `tarpit`,
-    `client_fingerprint` (sensor ja4/ja4h) and `handoff` (`used`, `lineage`, `reused`)."""
+    `client_fingerprint` (sensor ja4/ja4h) and `handoff` (`used`, `lineage`, `reused`,
+    `chain_depth`)."""
     req = event.request or {}
     decoy = decoys.get(event.decoy_id) if event.decoy_id else None
     ctx: dict[str, Any] = {

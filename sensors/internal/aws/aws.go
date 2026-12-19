@@ -63,6 +63,29 @@ func jsonResp(w nethttp.ResponseWriter, code int, v any) {
 type Lures struct {
 	SecretValue []string // aws_secret_value: added to GetSecretValue as "note"
 	S3Object    []string // aws_s3_object: appended to S3 object bodies
+	// Secret returns the extra Secrets Manager secret holding the next L3
+	// breadcrumb for the presented access key (nil = none). Called only by
+	// ListSecrets and GetSecretValue.
+	Secret func() *Secret
+}
+
+// Secret is an extra Secrets Manager secret.
+type Secret struct{ Name, Description, Value string }
+
+func (lt Lures) secret() *Secret {
+	if lt.Secret == nil {
+		return nil
+	}
+	return lt.Secret()
+}
+
+// secretID reads SecretId from a GetSecretValue JSON body.
+func secretID(body []byte) string {
+	var in struct {
+		SecretID string `json:"SecretId"`
+	}
+	_ = json.Unmarshal(body, &in)
+	return in.SecretID
 }
 
 // Handle serves one AWS-like call. d is nil for unknown access keys (403).
@@ -130,13 +153,24 @@ func HandleWith(w nethttp.ResponseWriter, r *nethttp.Request, body []byte, d *co
 		case "ListSecrets":
 			res.Status = 200
 			arn := "arn:aws:secretsmanager:" + regionOr(sig.Region) + ":" + acct + ":secret:"
-			jsonResp(w, 200, map[string]any{"SecretList": []map[string]any{
+			list := []map[string]any{
 				{"ARN": arn + "prod/db/primary-" + p.Token("arn|db", 6, arnChars), "Name": "prod/db/primary", "Description": "Primary database credentials"},
 				{"ARN": arn + "prod/payments/api-" + p.Token("arn|payments", 6, arnChars), "Name": "prod/payments/api", "Description": "Payments provider API key"},
-			}})
+			}
+			if s := lt.secret(); s != nil {
+				list = append(list, map[string]any{"ARN": arn + s.Name + "-" + p.Token("arn|"+s.Name, 6, arnChars), "Name": s.Name, "Description": s.Description})
+			}
+			jsonResp(w, 200, map[string]any{"SecretList": list})
 			return res
 		case "GetSecretValue":
 			res.Status = 200
+			if id := secretID(body); id != "" && id != "prod/db/primary" && id != "prod/payments/api" {
+				if s := lt.secret(); s != nil && (id == s.Name || strings.Contains(id, ":secret:"+s.Name)) {
+					arn := "arn:aws:secretsmanager:" + regionOr(sig.Region) + ":" + acct + ":secret:" + s.Name + "-" + p.Token("arn|"+s.Name, 6, arnChars)
+					jsonResp(w, 200, map[string]any{"ARN": arn, "Name": s.Name, "SecretString": s.Value, "VersionId": versionID(p)})
+					return res
+				}
+			}
 			sv := map[string]any{"username": p.AppUser, "password": p.DBPassword, "host": p.FQDN(p.DBPrimary), "dbname": p.DBName}
 			switch {
 			case note != "":

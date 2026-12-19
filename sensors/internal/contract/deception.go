@@ -198,13 +198,29 @@ type SensorTarpitConfig struct {
 }
 
 // HandoffRequest is the body of POST /ingest/v1/handoff (HMAC-signed).
+//
+// Chain request: ParentPublicID is the public id of the handoff credential the client
+// just authenticated with (sha256 hex of a bearer token, an AWS access key id, or a
+// username); Kind may then be left empty for the control plane to choose from the next
+// target decoy.
 type HandoffRequest struct {
 	CanaryID       string                `json:"canary_id"`
 	LureID         string                `json:"lure_id"`
-	Kind           HandoffCredentialKind `json:"kind"`
-	TriggerEventID string                `json:"trigger_event_id"` // the L2 event of this source
+	Kind           HandoffCredentialKind `json:"kind,omitempty"`
+	TriggerEventID string                `json:"trigger_event_id"` // the L2 (or parent-credential) event of this source
 	Src            EventSource           `json:"src"`
 	UserAgent      string                `json:"user_agent"`
+	ParentPublicID string                `json:"parent_public_id,omitempty"`
+}
+
+// HandoffTarget is where a chain credential works: an active decoy of the same workspace.
+type HandoffTarget struct {
+	DecoyType DecoyType `json:"decoy_type"`
+	Protocol  string    `json:"protocol"` // http, https, mcp, aws, ssh, postgresql
+	Host      string    `json:"host"`
+	Port      *int      `json:"port"`
+	Label     string    `json:"label"`
+	URL       *string   `json:"url"`
 }
 
 // HandoffResponse is the 201 response of POST /ingest/v1/handoff. Plaintext is returned once.
@@ -218,4 +234,5 @@ type HandoffResponse struct {
 	Username          *string               `json:"username"`
 	Password          *string               `json:"password"`
 	ExpiresAt         *Timestamp            `json:"expires_at"`
+	Target            *HandoffTarget        `json:"target"` // chain credentials only
 }

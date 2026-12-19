@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from decoy.db.enums import (
     DecoyStatus,
@@ -391,19 +391,48 @@ class HandoffRequest(_Contract):
     """Decoy that served the L3 lure."""
     lure_id: str
     """L3 `SensorLure.lure_id` the credential will be rendered into."""
-    kind: HandoffCredentialKind
+    kind: HandoffCredentialKind | None = None
+    """Required without `parent_public_id`. In a chain request the control plane picks the
+    kind from the next target decoy; a kind given here restricts the targets to that kind."""
     trigger_event_id: uuid.UUID
     """The L2 event (already sent or in the same flush) of this source; links the credential
-    to that event's session."""
+    to that event's session. In a chain request: the event in which the client presented
+    the parent credential."""
     src: EventSource
     user_agent: str = ""
+    parent_public_id: str | None = Field(default=None, max_length=128)
+    """Chain request: the handoff credential the client just authenticated with (its
+    `public_id`: sha256 hex of a bearer token, an AWS access key id, or a username). The
+    response is the next credential of the chain, valid on another decoy of the workspace."""
+
+    @model_validator(mode="after")
+    def _kind_or_parent(self) -> "HandoffRequest":
+        if self.kind is None and not self.parent_public_id:
+            raise ValueError("kind is required unless parent_public_id is set")
+        return self
+
+
+class HandoffTarget(_Contract):
+    """Where a chained credential works: always an active decoy of the same workspace."""
+
+    decoy_type: DecoyType
+    protocol: str
+    """`http`, `https`, `mcp`, `aws`, `ssh` or `postgresql`."""
+    host: str
+    """The target decoy's hostname or configured endpoint host."""
+    port: int | None = None
+    label: str = ""
+    """Realistic name of the target (API title, AWS profile, SSH hostname, database name)."""
+    url: str | None = None
+    """Endpoint URL for HTTP, MCP and AWS targets."""
 
 
 class HandoffResponse(_Contract):
     """Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control
-    plane stores only hashes. The credential is added to the decoy's existing acceptance lists
-    (`token_sha256`, `aws_access_key_ids`, `credentials`) in the next config version, so any
-    sensor accepts it after its next config pull; the issuing sensor accepts it immediately."""
+    plane stores only hashes. The credential is added to the acceptance lists
+    (`token_sha256`, `aws_access_key_ids`, `credentials`) of its target decoy (the issuing
+    decoy for L2 handoffs) in the next config version, so the sensor serving that decoy
+    accepts it after its next config pull."""
 
     handoff_id: uuid.UUID
     kind: HandoffCredentialKind
@@ -421,3 +450,6 @@ class HandoffResponse(_Contract):
     """`password` kind."""
     expires_at: datetime | None = None
     """Null = never expires (decoy credentials stay traps)."""
+    target: HandoffTarget | None = None
+    """Chain credentials: the decoy this credential is accepted by. Null for L2 handoffs
+    (accepted by the issuing decoy)."""

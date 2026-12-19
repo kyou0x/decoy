@@ -164,6 +164,8 @@ class DeceptionRuleKey(StrEnum):
     """L2 disclosure event."""
     HONEYTOKEN_HANDOFF_REUSED = "honeytoken-handoff-reused"
     """L3 credential used in a session other than the one it was issued to."""
+    HONEYTOKEN_CHAIN_FOLLOWED = "honeytoken-chain-followed"
+    """`features.handoff_chain_depth >= 1`: a breadcrumb credential was used."""
     TARPIT_DEEP = "tarpit-deep"
     """`tarpit.depth >= 50`."""
 
@@ -229,6 +231,8 @@ class SessionFeatures(_Frozen):
     """Events carrying a `disclosure` object."""
     handoff_credentials_used: int = 0
     """Events presenting an L3 handoff credential."""
+    handoff_chain_depth: int = 0
+    """Highest `chain_depth` of the handoff credentials presented (0 = none or L2 only)."""
     tarpit_bytes: int = 0
     """Sum of `tarpit.bytes`."""
     tarpit_max_depth: int = 0

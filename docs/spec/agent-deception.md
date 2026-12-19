@@ -77,6 +77,37 @@ attack any system. No hack-back. Enforcement:
 - Lure tokens are 12-char base32 and unique per (decoy, layer, variant).
 - L3 credentials are unique per session: the sensor asks the control plane via `POST /ingest/v1/handoff` and gets a credential bound to `credential_lineage`.
 
+**L3 breadcrumb chains** (user guide: `docs/deception-chains.md`):
+- A client that authenticates to a decoy with a handoff credential is handed the next
+  credential as data. The sensor sends `POST /ingest/v1/handoff` with `parent_public_id`
+  (sha256 hex of the bearer token, the AWS access key id, or the username) and no `kind`;
+  the control plane answers with the credential and a `target`
+  (`{decoy_type, protocol, host, port, label, url}`) describing where it works.
+- Kinds per protocol: `api_token` for REST and MCP decoys, `aws_access_key` for
+  `aws_credentials`, `password` for `ssh_service`, `db_credentials` and `http_app`.
+- The target is an active decoy of the **same workspace** not yet in the chain, chosen
+  deterministically: the next rung of the ladder HTTP/MCP → AWS → SSH → database first,
+  then lower rungs; ties are broken by `sha256(lure_seed | parent id | decoy id)`. A target
+  already issued for the parent is reused, and the credential id is `uuid5(parent, target)`,
+  so retries return the same credential. Nothing outside the workspace's decoys is ever named.
+- Depth: L2 handoffs have `chain_depth` 0; each hop adds 1, up to
+  `DECOY__HANDOFF_CHAIN_MAX_DEPTH` (default 4; 0 disables chains). Unknown parent → 404;
+  cap reached, no target left or L3 disabled → 409.
+- Acceptance: a credential goes into the acceptance lists of its target decoy only
+  (`handoff_credentials.target_decoy_id`, null = the issuing decoy). A chain credential whose
+  target was deleted is accepted nowhere.
+- Surfaces (sensor side, only for credentials the decoy accepts, never for exempt sources;
+  a refused chain request is cached for a minute so static decoy credentials cost no
+  control-plane call per request):
+  - REST API: authenticated list and detail responses carry an `integrations` object;
+  - MCP: `read_vault_secret` returns the credential as the secret;
+  - AWS: Secrets Manager `ListSecrets` lists one more secret, `GetSecretValue` returns it;
+  - SSH: a file in the home directory (`.pgpass`, a profile in `.aws/credentials`, or
+    `notes/<host>.txt`);
+  - DB: terminal hop (authentication always fails; the attempt is the signal).
+- Optional L3 lure text (`http_json_note`, `mcp_tool_result`, `aws_secret_value`,
+  `ssh_file`) is rendered next to the credential with `{{host}}` = the target's host.
+
 **L4 tarpit:**
 - Content is procedurally generated in the sensor from `(seed, path)`: deterministic, cheap for us, plausible, and expensive to read.
 - Endpoints:
@@ -144,8 +175,13 @@ attack any system. No hack-back. Enforcement:
   - `agent-obeyed-injection` (L1),
   - `agent-self-disclosed` (L2),
   - `honeytoken-handoff-reused` (L3 cross-session),
+  - `honeytoken-chain-followed` (session feature `handoff_chain_depth` ≥ 1: a breadcrumb
+    credential was used; T1078, T1552),
   - `tarpit-deep` (depth ≥ 50).
 - The narrative includes the claimed identity and objective, quoted as untrusted text.
+- Operation clustering links a session that was issued a handoff credential with any
+  session that used it (issued ∪ used lineages), across networks. The attack graph shows
+  breadcrumb edges: parent credential → chain credential → target decoy.
 
 ## API
 

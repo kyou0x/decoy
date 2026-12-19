@@ -86,11 +86,18 @@ class SessionService(BaseWorkspaceService):
 
         row = await self._row(session_id)
         decoys = await self._decoy_infos()
-        from decoy.engine.deception_store import handoff_issuers
+        from decoy.engine.deception_store import handoff_chain, handoff_issuers
 
         issuers = await handoff_issuers(self.session, self.workspace_id, [row.credential_lineage])
+        chain = await handoff_chain(
+            self.session, self.workspace_id, [row.id], [row.credential_lineage]
+        )
         return build_session_graph(
-            row, await self._events(session_id), decoys=decoys, handoff_issuers=issuers
+            row,
+            await self._events(session_id),
+            decoys=decoys,
+            handoff_issuers=issuers,
+            handoff_chain=chain,
         )
 
     async def _decoy_infos(self) -> builtins.list[DecoyInfo]:

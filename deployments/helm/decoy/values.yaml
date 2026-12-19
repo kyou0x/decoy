@@ -45,6 +45,8 @@ config:
   decoyInternalDomain: corp.example.internal
   lureExemptCidrs: ""
   lureExemptUserAgents: ""
+  # Deepest L3 breadcrumb credential handed out (docs/deception-chains.md); 0 turns chains off.
+  handoffChainMaxDepth: 4
   # Single sign-on (docs/deploy/sso.md). OIDC and SAML can run side by side.
   sso:
     allowedDomains: ""
