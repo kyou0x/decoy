@@ -47,7 +47,9 @@ that need a change stop and report it instead of editing.
 4. `decoy/engine/types.py`: `SessionFeatures`, `ScoreResult`,
    `ScoreContribution`, `TechniqueHit`, `Prediction`, `GraphPayload`.
 5. Redis stream names and message shape: `decoy:events` (`event_id`,
-   `workspace_id`), `decoy:alerts` (`alert_id`, `workspace_id`).
+   `workspace_id`, `partition`), `decoy:alerts` (`alert_id`, `workspace_id`).
+   `partition` hashes workspace and source IP; the worker keeps event order
+   within a partition and runs partitions in parallel.
 6. Sensor config payload from `GET /ingest/v1/config`.
 
 ## Waves

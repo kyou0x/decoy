@@ -260,7 +260,10 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
 
     if inserted:
         try:
-            await publish_events(get_redis(), ((e, sensor.workspace_id) for e in inserted))
+            src_ips = {r["id"]: r["src_ip"] for r in rows if r["id"] in inserted}
+            await publish_events(
+                get_redis(), ((i, sensor.workspace_id, ip) for i, ip in src_ips.items())
+            )
         except Exception as exc:
             # Stored events stay unprocessed (session_id NULL); the engine redelivers them.
             logger.error("Failed to publish {} events to Redis: {}", len(inserted), exc)
