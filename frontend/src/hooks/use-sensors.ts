@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sensorsCreate, sensorsList } from "@/client";
+import { sensorsCreate, sensorsDelete, sensorsList } from "@/client";
 import type {
   SensorCreate,
   SensorEnrolled,
@@ -20,6 +20,20 @@ export function useSensors(workspaceId: string) {
       });
       return data.items;
     },
+  });
+}
+
+export function useDeleteSensor(workspaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (sensorId: string) => {
+      await sensorsDelete({
+        path: { workspace_id: workspaceId, sensor_id: sensorId },
+        throwOnError: true,
+      });
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["workspace", workspaceId, "sensors"] }),
   });
 }
 

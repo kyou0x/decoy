@@ -69,6 +69,21 @@ class SensorService(BaseWorkspaceService):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Sensor not found")
         return read_sensor(row)
 
+    async def delete(self, sensor_id: uuid.UUID) -> None:
+        """Delete a sensor: its token stops working at once. Events it reported are kept
+        (their `sensor_id` becomes null) and decoys bound to it become unbound."""
+        row = await self.session.scalar(
+            select(Sensor).where(Sensor.id == sensor_id, Sensor.workspace_id == self.workspace_id)
+        )
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Sensor not found")
+        await record(
+            self.session, self.role, "sensor.delete", "sensor", row.id,
+            meta={"kind": row.kind.value, "name": row.name},
+        )  # fmt: skip
+        await self.session.delete(row)
+        await self.session.commit()
+
     async def create(self, params: SensorCreate) -> SensorEnrolled:
         tok = generate_sensor_token()
         row = Sensor(
