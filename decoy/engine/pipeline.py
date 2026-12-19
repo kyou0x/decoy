@@ -9,7 +9,7 @@ alerts are published to `decoy:alerts` and consumed by the notify group.
 
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from loguru import logger
@@ -42,6 +42,7 @@ from decoy.engine.actors import (
     match_session,
     session_policy,
 )
+from decoy.engine.ai_evidence import ai_evidence
 from decoy.engine.ai_findings import store_ai_findings
 from decoy.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
 from decoy.engine.context import DecoyInfo, dns_apex
@@ -80,7 +81,13 @@ from decoy.engine.sessionize import (
     find_or_create_session,
 )
 from decoy.engine.token_calibration import TokenCalibration, load_token_calibration
-from decoy.engine.types import KnownActorMatch, PrecisionSettings, TechniqueHit
+from decoy.engine.types import (
+    AlertScope,
+    KnownActorMatch,
+    PrecisionSettings,
+    SessionFeatures,
+    TechniqueHit,
+)
 from decoy.streams import (
     ALERTS_STREAM,
     STREAM_MAXLEN,
@@ -310,6 +317,23 @@ async def _session_events(db: AsyncSession, session_id: uuid.UUID) -> list[Event
 # --- Persist ---------------------------------------------------------------------
 
 
+def _stored_ai_evidence(session: Session) -> bool:
+    """Whether the session already had AI evidence before this event (from its stored
+    features); a new session has none."""
+    if not session.features:
+        return False
+    try:
+        features = SessionFeatures.model_validate(session.features)
+    except ValueError:
+        return False
+    return bool(ai_evidence(features, session.classification))
+
+
+def _with_evidence(drafts: list[AlertDraft], evidence: list[str]) -> list[AlertDraft]:
+    note = f" AI evidence: {'; '.join(evidence)}."
+    return [replace(d, summary=d.summary + note) for d in drafts]
+
+
 def _apply_analysis(session: Session, analysis: SessionAnalysis) -> None:
     session.features = analysis.features.model_dump(mode="json")
     session.scores = analysis.scoring.scores.model_dump(mode="json")
@@ -476,6 +500,9 @@ async def analyze_and_store(
     events = await _session_events(db, session.id)
     if not events:
         return []
+    precision = await _workspace_precision(db, caches, ws)
+    ai_only = precision.alert_scope is AlertScope.AI_ONLY
+    had_evidence = ai_only and _stored_ai_evidence(session)
     decoys = await _workspace_decoys(db, caches, ws)
     handoffs: dict[str, HandoffRef] = await load_handoffs(db, ws, events)
     if new_event is not None:
@@ -493,6 +520,7 @@ async def analyze_and_store(
         token_calibration=await _token_calibration(db, caches, ws),
     )
     _apply_analysis(session, analysis)
+    evidence = ai_evidence(analysis.features, analysis.scoring.classification)
     session.ja4h = dominant_ja4h(events) or None
     session.user_agent = dominant_user_agent(events)
     if new_event is not None:
@@ -503,7 +531,12 @@ async def analyze_and_store(
             and (lure_of(new_event) or tarpit_of(new_event))
         ):
             await upsert_fingerprint(db, session, events)
-        await store_event_iocs(db, new_event, session, handoffs)
+        if not ai_only:
+            await store_event_iocs(db, new_event, session, handoffs)
+        elif evidence:
+            # The first evidence backfills the IOCs of the session's earlier events.
+            for e in [new_event] if had_evidence else events:
+                await store_event_iocs(db, e, session, handoffs)
     session.event_count = (
         await db.execute(
             select(func.count()).select_from(Event).where(Event.session_id == session.id)
@@ -522,14 +555,13 @@ async def analyze_and_store(
     )
     session.engagement_strategy = engagement.strategy if engagement else None
     session.engagement_reason = engagement.reason if engagement else None
-    source = session_policy(
-        actor,
-        await _workspace_precision(db, caches, ws),
-        events,
-        analysis.scoring.classification,
-    )
+    source = session_policy(actor, precision, events, analysis.scoring.classification)
     policy = effective_policy(source, analysis.intent) if source else None
     drafts = apply_policy(alert_drafts(analysis), source, analysis.intent)
+    if ai_only:
+        # No evidence, no alerts; with evidence every rule that matched alerts, so the
+        # session's earlier recon shows up next to the proof.
+        drafts = _with_evidence(drafts, evidence) if evidence else []
     new_ids = await _insert_alerts(db, session, drafts)
     new_ids += await _lift_stale_policies(db, session, source, policy)
     if actor is not None:

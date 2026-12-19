@@ -8,7 +8,7 @@ from datetime import datetime
 from pydantic import Field, field_validator
 
 from decoy.db.enums import ActorPolicy, Classification, IntentStage
-from decoy.engine.types import KnownActorMatch
+from decoy.engine.types import AlertScope, KnownActorMatch
 from decoy.schemas import Schema, WorkspaceResourceRead
 
 MAX_KNOWN_ACTORS = 200
@@ -101,6 +101,9 @@ class PrecisionSettingsUpdate(Schema):
 
     noise_policy: ActorPolicy | None = None
     exempt_policy: ActorPolicy | None = None
+    alert_scope: AlertScope = AlertScope.ALL
+    noise_retention_hours: int | None = Field(default=None, ge=1, le=8760)
+    """`null` keeps sessions without alerts."""
 
     @field_validator("noise_policy", "exempt_policy")
     @classmethod

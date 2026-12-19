@@ -496,6 +496,14 @@ class RuleException(_Frozen):
 # --- Known actors ------------------------------------------------------------
 
 
+class AlertScope(StrEnum):
+    ALL = "all"
+    """Every rule and score threshold alerts (default)."""
+    AI_ONLY = "ai_only"
+    """Only sessions with definitive AI-agent evidence alert and produce IOCs
+    (`decoy.engine.ai_evidence`); everything else is kept as plain sessions."""
+
+
 class PrecisionSettings(_Frozen):
     """Stored in `workspaces.precision_settings` (`{}` = these defaults). Workspace-wide
     alert policies for sessions no known actor matched; `null` turns one off. Decoy use is
@@ -506,6 +514,10 @@ class PrecisionSettings(_Frozen):
     exempt_policy: ActorPolicy | None = ActorPolicy.TAG
     """Sessions whose every event the sensor marked lure-exempt (`exempt_cidrs`,
     `exempt_user_agents`)."""
+    alert_scope: AlertScope = AlertScope.ALL
+    noise_retention_hours: int | None = Field(default=None, ge=1, le=8760)
+    """With `ai_only`: delete closed sessions that never raised an alert (and their
+    events) this many hours after their last event. `null` keeps them."""
 
 
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"

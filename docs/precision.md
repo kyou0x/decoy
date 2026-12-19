@@ -161,12 +161,39 @@ actors page or with `PATCH .../precision-settings` (`null` turns one off):
 |---|---|---|
 | `noise_policy` | sessions classified `background_noise` | `downgrade` |
 | `exempt_policy` | sessions whose every event the sensor marked `exempt` | `tag` |
+| `alert_scope` | every session: `all` or `ai_only` (below) | `all` |
+| `noise_retention_hours` | with `ai_only`: closed sessions that never alerted | `null` (keep) |
 
 Sensors mark an event `exempt` when the client matches the lure exemptions
 (`DECOY__LURE_EXEMPT_CIDRS`, `DECOY__LURE_EXEMPT_USER_AGENTS` and the
 workspace's exempt networks and User-Agents): those clients got plain content
 without lures or tarpit. A known actor takes precedence over both settings,
 and decoy use is only ever tagged here too.
+
+### AI agents only
+
+Decoys exposed to the internet are found by scanners within minutes (certificate
+transparency logs publish every new host name). With `alert_scope: ai_only` the
+workspace alerts only on sessions with definitive evidence of an AI agent
+(`decoy/engine/ai_evidence.py`):
+
+- it obeyed planted text: echoed an L1 token or followed an instruction canary;
+- it self-disclosed to the agent registry (an actual disclosure, not a page hit);
+- it used the honeytoken a lure handed over (L3);
+- the scorer classified it `ai_agent`;
+- it opened an MCP session as a known agent client (Claude Code, Cursor, ...).
+
+AI crawlers (ClaudeBot, GPTBot) and `robots.txt` / `llms.txt` fetches are not
+evidence. Sessions without evidence are still recorded but raise no alert, send
+no notification and produce no IOC. When a session first shows evidence, every
+rule it matched alerts at once (its earlier recon included), each summary lists
+the evidence, and the IOCs of its earlier events are backfilled.
+`noise_retention_hours` then deletes closed sessions that never alerted, with
+their events, at the hourly retention sweep.
+
+This scope is strict on purpose: a person reusing a planted decoy credential does
+not alert under `ai_only`. Use `all` (with `noise_policy`) when every decoy use
+must alert.
 
 ## Triage feedback
 
