@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Rules page: create and edit custom rules, manage exceptions per rule (source
+  CIDR ranges, user-agent regex or any condition, with comment and expiry),
+  and delete custom rules or reset built-in overrides.
 - Sensors can be deleted (API `DELETE .../sensors/{id}` and the Sensors page):
   the token stops working at once, the events it reported are kept as
   evidence, and bound decoys become unbound. Lab runs delete the sensors they
