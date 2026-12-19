@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Known actors (Configure > Known actors and `/known-actors` API): register
+  internal scanners, attack surface tools or pentest teams by source network,
+  User-Agent, JA4H, an HMAC attestation header and a weekly time window, with
+  an expiry. Their sessions' alerts are suppressed (new `suppressed` status,
+  never notified), downgraded to low or tagged. A session matches only if all
+  of its events do; decoy use (credential, bait tool, exploit) always alerts
+  and restores anything suppressed or downgraded in that session. Alerts and
+  sessions record the actor and policy (migration `0010`). See
+  `docs/precision.md`.
 - Sessions get an intent stage: `recon` (looking around), `access` (taking
   material from decoys) or `abuse` (using it), with the techniques and use
   signals (decoy credential, bait tool, exploit payload) behind it. Shown on

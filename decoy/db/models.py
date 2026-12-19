@@ -32,6 +32,7 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from decoy.db.enums import (
+    ActorPolicy,
     ActorType,
     AlertSource,
     AlertStatus,
@@ -284,6 +285,10 @@ class Session(TimestampedBase):
     """`None` until the engine analyzes the session."""
     intent_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """`decoy.engine.types.IntentAssessment` without `stage`."""
+    known_actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("known_actors.id", ondelete="SET NULL"), index=True
+    )
+    """Known actor every event of the session matched at the last analysis."""
     src_ips: Mapped[list[str]] = mapped_column(
         ARRAY(String(64)), nullable=False, server_default=text("'{}'")
     )
@@ -596,6 +601,40 @@ class Alert(TimestampedBase):
     )
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    known_actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("known_actors.id", ondelete="SET NULL"), index=True
+    )
+    policy: Mapped[ActorPolicy | None] = mapped_column(pg_enum(ActorPolicy, "actor_policy"))
+    """Known-actor policy applied when the alert was raised (or `tag` after escalation)."""
+    original_severity: Mapped[Severity | None] = mapped_column(pg_enum(Severity, "severity"))
+    """Severity before a `downgrade`."""
+
+
+class KnownActor(TimestampedBase):
+    """Internal automation or authorized tester whose sessions get a policy instead of a page."""
+
+    __tablename__ = "known_actors"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_known_actors_workspace_name"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    policy: Mapped[ActorPolicy] = mapped_column(
+        pg_enum(ActorPolicy, "actor_policy"), nullable=False
+    )
+    match: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    """`decoy.engine.types.KnownActorMatch`."""
+    attestation_key_id: Mapped[str | None] = mapped_column(String(32), unique=True)
+    attestation_secret: Mapped[str | None] = mapped_column(Text)
+    """HMAC key, Fernet-encrypted with `DECOY__ENCRYPTION_KEY`."""
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    last_matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Integration(TimestampedBase):

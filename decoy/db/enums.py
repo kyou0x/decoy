@@ -179,6 +179,19 @@ class AlertStatus(StrEnum):
     ACKNOWLEDGED = "acknowledged"
     RESOLVED = "resolved"
     FALSE_POSITIVE = "false_positive"
+    SUPPRESSED = "suppressed"
+    """Set by a known-actor policy; never notified. Only the engine sets it."""
+
+
+class ActorPolicy(StrEnum):
+    """What a known actor's match does to the session's alerts (never to decoy use)."""
+
+    SUPPRESS = "suppress"
+    """Alerts are stored as `suppressed` and not notified."""
+    DOWNGRADE = "downgrade"
+    """Alerts are lowered to `low`."""
+    TAG = "tag"
+    """Alerts are unchanged and carry the known actor."""
 
 
 class AlertSource(StrEnum):

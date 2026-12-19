@@ -28,6 +28,7 @@ from sqlalchemy import select
 
 from decoy import config
 from decoy.db.engine import dispose_engine, get_async_session_context_manager
+from decoy.db.enums import AlertStatus
 from decoy.db.models import Alert, Integration
 from decoy.db.partitions import maintain_event_partitions
 from decoy.engine.notify.dispatch import dispatch_alert_targets
@@ -210,7 +211,11 @@ async def handle_alert(fields: dict[Any, Any]) -> None:
     msg = AlertStreamMessage.from_fields(fields)
     async with get_async_session_context_manager() as db:
         alert = await db.get(Alert, msg.alert_id)
-        if alert is None or alert.workspace_id != msg.workspace_id:
+        if (
+            alert is None
+            or alert.workspace_id != msg.workspace_id
+            or alert.status == AlertStatus.SUPPRESSED
+        ):
             return
         integrations = list(
             (

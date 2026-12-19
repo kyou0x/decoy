@@ -51,3 +51,88 @@ A research scanner that sends an exploit payload, uses a credential or reads a
 decoy secret is not noise: it keeps its behavioral classification (`script`,
 `ai_agent`, ...) and its stage. A User-Agent is trivially forged, so the label
 only ever lowers attention for sessions that stayed at recon.
+
+## Known actors
+
+Your own vulnerability scanners, attack surface tools and pentest teams touch
+decoys too. Register them as known actors (Configure > Known actors, or
+`/api/v1/workspaces/{id}/known-actors`; admins only, every change is audited)
+and pick what happens to their sessions' alerts:
+
+| Policy | Effect |
+|---|---|
+| `suppress` | Alerts are stored with status `suppressed` and never notified. They stay visible under Alerts > Suppressed. |
+| `downgrade` | Alerts are lowered to `low` (the original severity is kept in `original_severity`) and notified as usual. |
+| `tag` | Alerts are unchanged and name the actor. |
+
+### Matching
+
+A session matches a known actor only when **every event** of the session meets
+**every criterion** the actor sets. Inside one list, any entry may match:
+
+- `cidrs`: source addresses or networks (nothing broader than `/8` for IPv4 or
+  `/32` for IPv6).
+- `user_agents`: case-insensitive substrings of the User-Agent (HTTP), client
+  name (MCP) or client version (SSH).
+- `ja4h`: exact JA4H HTTP client fingerprints.
+- `attestation`: every HTTP and MCP request carries a valid HMAC header (below).
+  SSH has no headers, so an SSH event never matches an attested actor.
+- `time_window`: weekdays and a `HH:MM`-`HH:MM` range in UTC; a range whose end
+  is not after its start spans midnight. Weekdays refer to the event's own day.
+
+Set at least one of the first four; a time window alone would match anyone.
+Expired or disabled actors never match. When several actors match, the oldest
+applies. The engine reloads actors every 30 seconds.
+
+### Decoy use always alerts
+
+If the session shows a use signal (decoy credential, bait tool, exploit
+payload), the policy only tags its alerts: they keep their severity and are
+notified. Alerts suppressed or downgraded earlier in that session are restored
+and notified again. The same happens when an event that does not match the
+actor joins the session (for example, a request without a valid attestation
+from the same address): the session stops being the known actor.
+
+### Attestation
+
+Source addresses and User-Agents can be spoofed or shared. For automation you
+control, require a signature. Turning `attestation` on returns a key id and a
+secret, once; rotate it from the actions menu or
+`POST .../known-actors/{id}/attestation-key`. The secret is stored encrypted
+with `DECOY__ENCRYPTION_KEY` and never reaches the sensors: they record the
+header like any other, and the engine verifies it.
+
+Each request carries:
+
+```
+X-Decoy-Attestation: v1;kid=<key id>;ts=<unix seconds>;sig=<hex HMAC-SHA256>
+```
+
+The signature covers `v1`, the timestamp, the method, the `Host` header and
+the URL path, joined by newlines. The timestamp must be within 5 minutes of
+the event time.
+
+```python
+import hashlib, hmac, time
+
+
+def attestation(kid: str, secret: str, method: str, host: str, path: str) -> str:
+    ts = int(time.time())
+    msg = f"v1\n{ts}\n{method.upper()}\n{host.lower()}\n{path}".encode()
+    sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
+    return f"v1;kid={kid};ts={ts};sig={sig}"
+
+
+# requests.get(url, headers={"X-Decoy-Attestation": attestation(KID, SECRET, "GET", host, path)})
+```
+
+```bash
+ts=$(date +%s)
+sig=$(printf 'v1\n%s\nGET\n%s\n%s' "$ts" "$HOST" "$URLPATH" \
+  | openssl dgst -sha256 -hmac "$SECRET" -hex | awk '{print $NF}')
+curl -H "X-Decoy-Attestation: v1;kid=$KID;ts=$ts;sig=$sig" "https://$HOST$URLPATH"
+```
+
+The header is bound to one method, host and path for 5 minutes, so a copy seen
+in an event cannot be reused elsewhere. mTLS identity follows once sensors
+terminate TLS themselves (roadmap Phase 3).

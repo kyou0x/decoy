@@ -12,15 +12,17 @@ from datetime import UTC, datetime, timedelta
 
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import cast, func, or_, select, update
+from sqlalchemy import case, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy import config
-from decoy.db.enums import AlertStatus, SessionStatus
-from decoy.db.models import Alert, Decoy, DetectionRule, Event, Session, new_uuid7
+from decoy.crypto import decrypt
+from decoy.db.enums import ActorPolicy, AlertStatus, SessionStatus
+from decoy.db.models import Alert, Decoy, DetectionRule, Event, KnownActor, Session, new_uuid7
+from decoy.engine.actors import ActorSpec, apply_policy, effective_policy, match_session
 from decoy.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
 from decoy.engine.context import DecoyInfo
 from decoy.engine.deception import (
@@ -49,7 +51,7 @@ from decoy.engine.predict.markov import count_transitions
 from decoy.engine.rules.dsl import ActiveRule
 from decoy.engine.rules.loader import builtin_active_rules, effective_rules, load_builtin_rules
 from decoy.engine.sessionize import actor_key, attach_event, find_or_create_session
-from decoy.engine.types import TechniqueHit
+from decoy.engine.types import KnownActorMatch, TechniqueHit
 from decoy.streams import (
     ALERTS_STREAM,
     STREAM_MAXLEN,
@@ -84,6 +86,7 @@ class _TTLCache[V]:
 class EngineCaches:
     decoys: _TTLCache[list[DecoyInfo]] = field(default_factory=lambda: _TTLCache(30.0))
     rules: _TTLCache[list[ActiveRule]] = field(default_factory=lambda: _TTLCache(30.0))
+    actors: _TTLCache[list[ActorSpec]] = field(default_factory=lambda: _TTLCache(30.0))
     transitions: _TTLCache[dict[str, dict[str, int]]] = field(
         default_factory=lambda: _TTLCache(300.0)
     )
@@ -165,6 +168,42 @@ async def _workspace_rules(
     )
     rules = effective_rules(rows) if rows else builtin_active_rules()
     return caches.rules.put(ws, rules)
+
+
+async def _workspace_actors(
+    db: AsyncSession, caches: EngineCaches, ws: uuid.UUID
+) -> list[ActorSpec]:
+    cached = caches.actors.get(ws)
+    if cached is not None:
+        return cached
+    rows = (
+        await db.scalars(
+            select(KnownActor)
+            .where(KnownActor.workspace_id == ws, KnownActor.enabled)
+            .order_by(KnownActor.created_at, KnownActor.id)
+        )
+    ).all()
+    specs: list[ActorSpec] = []
+    for r in rows:
+        try:
+            secret = decrypt(r.attestation_secret).encode() if r.attestation_secret else None
+            match = KnownActorMatch.model_validate(r.match)
+        except ValueError as exc:
+            logger.warning("known actor {} skipped: {}", r.id, exc)
+            continue
+        specs.append(
+            ActorSpec(
+                id=r.id,
+                name=r.name,
+                policy=r.policy,
+                match=match,
+                enabled=r.enabled,
+                expires_at=r.expires_at,
+                key_id=r.attestation_key_id,
+                secret=secret,
+            )
+        )
+    return caches.actors.put(ws, specs)
 
 
 async def _transitions(
@@ -249,18 +288,63 @@ async def _insert_alerts(
                 dedup_key=d.dedup_key(session.id),
                 title=d.title[:512],
                 severity=d.severity,
-                status=AlertStatus.OPEN,
+                status=d.status,
                 summary=d.summary,
                 techniques=[t[:32] for t in d.techniques],
                 event_ids=d.event_ids,
+                known_actor_id=d.known_actor_id,
+                policy=d.policy,
+                original_severity=d.original_severity,
             )
             .on_conflict_do_nothing(constraint="uq_alerts_workspace_dedup")
             .returning(Alert.id)
         )
         alert_id = (await db.execute(stmt)).scalar_one_or_none()
-        if alert_id is not None:
+        if alert_id is not None and d.status != AlertStatus.SUPPRESSED:
             new_ids.append(alert_id)
     return new_ids
+
+
+async def _lift_stale_policies(
+    db: AsyncSession, session: Session, actor: ActorSpec | None, policy: ActorPolicy | None
+) -> list[uuid.UUID]:
+    """Restore suppressed or downgraded alerts once the session no longer earns that policy
+    (decoy use, or an event outside the known actor). Returns ids to notify."""
+    stale = Alert.policy.in_([ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE])
+    if actor is not None and policy is not None:
+        stale &= Alert.known_actor_id.is_distinct_from(actor.id) | (Alert.policy != policy)
+    rows = (
+        await db.execute(
+            update(Alert)
+            .where(
+                Alert.workspace_id == session.workspace_id, Alert.session_id == session.id, stale
+            )
+            .values(
+                status=case(
+                    (Alert.status == AlertStatus.SUPPRESSED, AlertStatus.OPEN), else_=Alert.status
+                ),
+                severity=func.coalesce(Alert.original_severity, Alert.severity),
+                original_severity=None,
+                policy=ActorPolicy.TAG if actor is not None else None,
+            )
+            .returning(Alert.id, Alert.status)
+        )
+    ).all()
+    return [i for i, st in rows if st in (AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED)]
+
+
+async def _touch_actor(db: AsyncSession, actor_id: uuid.UUID, now: datetime) -> None:
+    await db.execute(
+        update(KnownActor)
+        .where(
+            KnownActor.id == actor_id,
+            or_(
+                KnownActor.last_matched_at.is_(None),
+                KnownActor.last_matched_at < now - timedelta(minutes=1),
+            ),
+        )
+        .values(last_matched_at=now)
+    )
 
 
 async def _similar_sessions(db: AsyncSession, session: Session) -> list[uuid.UUID]:
@@ -360,7 +444,15 @@ async def analyze_and_store(
         )
     ).scalar_one()
     session.similar_session_ids = await _similar_sessions(db, session)
-    new_ids = await _insert_alerts(db, session, alert_drafts(analysis))
+    now = datetime.now(UTC)
+    actor = match_session(await _workspace_actors(db, caches, ws), events, now)
+    session.known_actor_id = actor.id if actor else None
+    policy = effective_policy(actor, analysis.intent) if actor else None
+    drafts = apply_policy(alert_drafts(analysis), actor, analysis.intent)
+    new_ids = await _insert_alerts(db, session, drafts)
+    new_ids += await _lift_stale_policies(db, session, actor, policy)
+    if actor is not None:
+        await _touch_actor(db, actor.id, now)
     await db.commit()
     await publish_alerts(redis, ws, new_ids)
     return new_ids
