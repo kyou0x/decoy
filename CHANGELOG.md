@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Each release publishes the Helm chart as a signed OCI artifact
+  (`oci://ghcr.io/kyou0x/charts/decoy`, cosign keyless, SLSA provenance) and
+  attaches the `.tgz` to the GitHub release. The chart now points at the
+  published images (`ghcr.io/kyou0x/decoy/<component>`): `image.owner` is
+  replaced by `image.repository` and `imageName` values are `api`, `ui`,
+  `trap` and `ssh`.
 - Rules page: create and edit custom rules, manage exceptions per rule (source
   CIDR ranges, user-agent regex or any condition, with comment and expiry),
   and delete custom rules or reset built-in overrides.

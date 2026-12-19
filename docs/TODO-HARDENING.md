@@ -111,7 +111,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [infra] justfile:test — adds `PYTHONPATH=.`; `just gate` still runs pytest without it, so the gate and `just test` differ.
 - [infra] deployments/helm/decoy/templates/secret.yaml — `secrets.*` in values end up in Helm release storage; use `secrets.existingSecret` for anything real.
 - [infra] deployments/helm/decoy/templates/secret.yaml — `required` fails `helm template` and install without secrets, but `helm lint` passes with no values, so lint alone does not catch a missing secret.
-- [infra] deployments/helm/decoy/values.yaml — images are not published yet (owner set to kyou0x). Worker and MCP use the `decoy-api` image with a different command.
+- [infra] deployments/helm/decoy/values.yaml — images are published by the release workflow as `ghcr.io/kyou0x/decoy/<component>` (first tag pending). Worker and MCP use the `api` image with a different command.
 - [infra] deployments/helm/decoy/templates/migrate-job.yaml — hook is `post-install,pre-upgrade`, so on first install API pods may crash-loop until migrations finish; no lock against two concurrent upgrades.
 - [infra] deployments/helm/decoy/templates/api.yaml — overrides the image CMD so the API does not run alembic; worker and MCP command module paths (`decoy.engine.worker`, `decoy.mcp.server`) are assumed, not verified in-cluster.
 - [infra] deployments/helm/decoy/templates/bundled.yaml — bundled Postgres is one replica on one PVC with no backups; Redis has no persistence; the DB password is not URL-encoded in `DECOY__DB_URI`.
@@ -171,7 +171,7 @@ Format: `- [area] file:line — what was skipped and why`.
 
 - [deploy] Helm secrets fail closed: `required` on JWT, Fernet, lure seed, sensor tokens and DB/Redis URIs unless `secrets.existingSecret` is set.
 - [deploy] Helm migrations run in a hook Job (`post-install,pre-upgrade`), not in API pods; sensors get no platform secret, only their own token.
-- [deploy] Helm images are per component (`decoy-api`, `decoy-ui`, `decoy-trap`, `decoy-ssh`) with tag = appVersion; `decoy-api` serves api, worker and mcp.
+- [deploy] Helm images are per component (`api`, `ui`, `trap`, `ssh` under `image.registry/image.repository`) with tag = appVersion; `api` serves api, worker and mcp.
 - [decision] roadmap — post-MVP work follows `docs/spec/roadmap.md`: 100% Apache-2.0 with no paid tier or commercial service, zero mandatory cost (paid APIs are optional connectors with free or offline defaults), local LLM as the default provider.
 - [decision] roadmap — dependency license policy: OSI licenses compatible with Apache-2.0 only; no BSL, SSPL, Elastic License or Timescale License; GPL/AGPL tools only as separate processes. Analytics store is ClickHouse (Apache-2.0), not TimescaleDB, whose compression and continuous aggregates are under the Timescale License.
 - [decision] roadmap — LLMs never create or suppress alerts; detection stays deterministic and LLM output is advisory only.
@@ -251,7 +251,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/iocs/page.tsx:100 — agent filter dropdown loads only the first 50 agents; TAXII URL built from window.location.origin, not verified against Caddy route.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
-- [deploy] Helm: chart repository and signing. HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups.
+- [deploy] Helm: HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups, signed OCI chart published on release.
 - [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `DECOY__LLM_PROVIDER=openai_compatible` (default).
 - [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired.   Add a provider switch. FIXED for the narrative and the lab runner (`--provider`, bundled `llm-local`).
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed.

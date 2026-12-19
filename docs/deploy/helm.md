@@ -5,17 +5,39 @@ Compose: API, worker, MCP server, UI, the trap and SSH sensors, and a migration
 Job. Postgres and Redis are expected to be external unless you turn on the
 bundled single-replica options for evaluation.
 
+## Install from the published chart
+
+Each release publishes the chart as an OCI artifact next to the images, both signed
+with Sigstore (keyless, GitHub Actions identity) and with SLSA provenance:
+
+```bash
+VERSION=0.1.0
+ID='https://github.com/kyou0x/decoy/.github/workflows/release.yml@refs/tags/v.*'
+ISSUER=https://token.actions.githubusercontent.com
+
+# Optional but recommended: verify the chart and an image before installing.
+cosign verify ghcr.io/kyou0x/charts/decoy:$VERSION \
+  --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
+cosign verify ghcr.io/kyou0x/decoy/api:$VERSION \
+  --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
+
+helm install decoy oci://ghcr.io/kyou0x/charts/decoy --version $VERSION -f my-values.yaml
+```
+
+The `.tgz` is also attached to the GitHub release. Installing from a checkout of this
+repository (`deployments/helm/decoy`) works the same way.
+
 ## Before you install
 
-1. Build and push the images. The chart expects, for tag `<appVersion>` (0.1.0 today):
-   - `ghcr.io/<owner>/decoy-api` (also used for `worker` and `mcp`, which run the same image with a different command)
-   - `ghcr.io/<owner>/decoy-ui`
-   - `ghcr.io/<owner>/decoy-trap`
-   - `ghcr.io/<owner>/decoy-ssh`
+1. Images. By default the chart pulls the release images for its `appVersion`:
+   - `ghcr.io/kyou0x/decoy/api` (also used for `worker` and `mcp`, which run the same image with a different command)
+   - `ghcr.io/kyou0x/decoy/ui`
+   - `ghcr.io/kyou0x/decoy/trap`
+   - `ghcr.io/kyou0x/decoy/ssh`
 
-   `<owner>` is a placeholder in `values.yaml` (`image.owner: OWNER`). Set it to
-   the account that publishes the images. The Dockerfile targets are `api`, `ui`,
-   `trap` and `ssh`.
+   For a fork or an internal mirror set `image.registry` and `image.repository`
+   (images are `<registry>/<repository>/<component>:<tag>`). The Dockerfile targets
+   are `api`, `ui`, `trap` and `ssh`.
 2. Provision Postgres 16 and Redis 7 (or use the bundled options below).
 3. Generate platform secrets. `just init` writes them to `.env`, or use:
    ```bash
@@ -172,6 +194,3 @@ helm upgrade decoy deployments/helm/decoy --reuse-values
 Managed databases with point-in-time recovery are still the better primary backup; the
 CronJob gives a portable, provider-independent copy.
 
-## Not in the chart yet
-
-- Helm chart signing and a published chart repository.
