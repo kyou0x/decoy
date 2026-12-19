@@ -29,6 +29,7 @@ from decoy.iocs.schemas import (
 from decoy.iocs.service import IocFilter, IocService
 from decoy.iocs.types import EXPORT_MEDIA_TYPES, TAXII_MEDIA_TYPE, TAXII_PREFIX
 from decoy.pagination import CursorPage, Pagination
+from decoy.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/iocs", tags=["iocs"])
 
@@ -53,9 +54,10 @@ async def iocs_list(
     state: _State = None,
 ) -> CursorPage[IocRead]:
     """IOCs, `last_seen_at` desc (cursor on `last_seen_at`). All states unless filtered."""
-    return await IocService(db, role).list_iocs(
+    out = await IocService(db, role).list_iocs(
         page, IocFilter(type, min_confidence, since, agent_fingerprint_id, state)
     )
+    return await redact(db, role, out)
 
 
 @router.get(
@@ -78,7 +80,8 @@ async def iocs_export(
     state: Annotated[list[IocState] | None, Query(description="Default: `active` only.")] = None,
 ) -> Response:
     """Export matching IOCs (no pagination; capped at 10 000) with
-    `Content-Disposition: attachment; filename=decoy-iocs-<workspace>.<json|csv>`."""
+    `Content-Disposition: attachment; filename=decoy-iocs-<workspace>.<json|csv>`.
+    Internal addresses are pseudonymized for non-admins when the workspace says so."""
     return await IocService(db, role).export(
         format, IocFilter(type, min_confidence, since, None, state or [IocState.ACTIVE])
     )
@@ -144,7 +147,7 @@ async def taxii_objects_list(
     match_id: Annotated[list[str] | None, Query(alias="match[id]")] = None,
 ) -> TaxiiEnvelope:
     """STIX objects of the workspace's IOCs/agents. Headers `X-TAXII-Date-Added-First/Last`."""
-    return await IocService(db, role).taxii_objects(
+    out = await IocService(db, role).taxii_objects(
         response,
         added_after=added_after,
         limit=limit,
@@ -152,3 +155,4 @@ async def taxii_objects_list(
         match_type=match_type,
         match_id=match_id,
     )
+    return await redact(db, role, out)

@@ -34,6 +34,7 @@ from decoy.db.models import Decoy, Event, HandoffCredential, Sensor, Workspace
 from decoy.decoys.types import DecoyPublicMaterial
 from decoy.ingest.schemas import HandoffRequest, HandoffResponse, HandoffTarget
 from decoy.lures.service import parse_settings
+from decoy.privacy.service import ingest_view
 
 _NAMESPACE = uuid.UUID("6f1c2f0e-4b0a-5b0e-9a53-1c7e0f6d2a11")
 
@@ -273,6 +274,7 @@ async def _store(
     expires = existing.expires_at if existing else None
     if existing is None:
         now = datetime.now(UTC)
+        privacy = await ingest_view(session, sensor.workspace_id)
         stmt = (
             pg_insert(HandoffCredential)
             .values(
@@ -286,7 +288,7 @@ async def _store(
                 credential_lineage=lineage,
                 public_id=plain.public_id,
                 secret_sha256=_sha(plain.secret),
-                src_ip=req.src.ip,
+                src_ip=privacy.ip(req.src.ip) if privacy else req.src.ip,
                 user_agent=req.user_agent or None,
                 issued_session_id=session_id,
                 target_decoy_id=target.id if target else None,

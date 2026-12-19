@@ -140,6 +140,9 @@ DECOY__REDELIVER_BATCH: int = env_int("DECOY__REDELIVER_BATCH", 1000)
 DECOY__EVENT_RETENTION_DAYS: int = max(0, env_int("DECOY__EVENT_RETENTION_DAYS", 0))
 """Drop raw events older than this many days, one monthly partition at a time
 (0 keeps them forever). Sessions, alerts and IOCs are kept."""
+DECOY__RETENTION_SWEEP_ENABLED: bool = env_bool("DECOY__RETENTION_SWEEP_ENABLED", True)
+"""Run the hourly per-workspace retention sweep (privacy settings: standard and employee
+telemetry classes; docs/privacy.md). Off: only `DECOY__EVENT_RETENTION_DAYS` applies."""
 
 # --- Sensors -----------------------------------------------------------------
 DECOY__SENSOR_OFFLINE_AFTER_SECONDS: int = env_int("DECOY__SENSOR_OFFLINE_AFTER_SECONDS", 120)
@@ -325,6 +328,19 @@ def lure_seed() -> str:
     if seed:
         return seed
     return hashlib.sha256(b"decoy-lure-seed:" + encryption_key().encode()).hexdigest()
+
+
+def pseudonym_key() -> bytes:
+    """`DECOY__PSEUDONYM_KEY`: HMAC key of workspace pseudonyms (docs/privacy.md).
+
+    Optional: derived from `DECOY__ENCRYPTION_KEY` when unset. Changing it (or the
+    encryption key it derives from) changes every pseudonym, so stored ingest-time
+    pseudonyms no longer match new ones.
+    """
+    key = os.environ.get("DECOY__PSEUDONYM_KEY")
+    if key:
+        return key.encode()
+    return hashlib.sha256(b"decoy-pseudonym-key:" + encryption_key().encode()).digest()
 
 
 def anthropic_api_key() -> str | None:

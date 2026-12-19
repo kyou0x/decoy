@@ -47,6 +47,7 @@ from decoy.lures.service import (
     to_sensor_lure,
     variant_orders,
 )
+from decoy.privacy.service import ingest_view
 from decoy.streams import publish_events
 
 HANDOFF_CONFIG_MAX = 2000
@@ -221,6 +222,7 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
     """Bulk insert (idempotent on event id), bump decoys, publish to the stream."""
     resolver = _Resolver()
     await resolver.load(session, sensor.workspace_id, batch.events)
+    privacy = await ingest_view(session, sensor.workspace_id)
     now = datetime.now(UTC)
     rows: list[dict[str, Any]] = []
     decoy_of: dict[uuid.UUID, Decoy | None] = {}
@@ -232,6 +234,10 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
         decoy, canary_hit, ic_hit = resolver.resolve(ev)
         decoy_of[ev.event_id] = decoy
         occurred = ev.occurred_at if ev.occurred_at.tzinfo else ev.occurred_at.replace(tzinfo=UTC)
+        src_ip, request, credential = ev.src.ip, _request_json(ev), ev.credential_used
+        if privacy is not None:
+            # After decoy resolution: a decoy credential is fake material and stays.
+            src_ip, request, credential = privacy.event(src_ip, request, credential, canary_hit)
         rows.append(
             {
                 "id": ev.event_id,
@@ -242,13 +248,13 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
                 "received_at": now,
                 "protocol": ev.protocol,
                 "action": ev.action,
-                "src_ip": ev.src.ip,
+                "src_ip": src_ip,
                 "src_port": ev.src.port or None,
                 "user_agent": _user_agent(ev),
                 "canary_id": ev.canary_id,
-                "credential_used": ev.credential_used,
+                "credential_used": credential,
                 "instruction_canary": ev.instruction_canary,
-                "request": _request_json(ev),
+                "request": request,
                 "response_code": ev.response.status if ev.response else None,
                 "latency_ms": ev.response.latency_ms if ev.response else None,
                 "canary_hit": canary_hit,
@@ -265,7 +271,9 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
         if r["id"] in inserted and r["decoy_id"]:
             n, last = bumps.get(r["decoy_id"], (0, r["occurred_at"]))
             bumps[r["decoy_id"]] = (n + 1, max(last, r["occurred_at"]))
-    for decoy_id, (n, last) in bumps.items():
+    # Lock decoy rows in one global order: concurrent batches touching the same decoys in
+    # different orders deadlock otherwise (seen under load, docs/deploy/benchmark.md).
+    for decoy_id, (n, last) in sorted(bumps.items()):
         await session.execute(
             update(Decoy)
             .where(Decoy.id == decoy_id)
