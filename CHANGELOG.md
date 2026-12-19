@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sensors can be deleted (API `DELETE .../sensors/{id}` and the Sensors page):
+  the token stops working at once, the events it reported are kept as
+  evidence, and bound decoys become unbound. Lab runs delete the sensors they
+  enrolled. Before, there was no way to remove a sensor, and the schema would
+  have deleted all of its events with it (migration `0007`).
 - Helm chart production options: automatic TLS through cert-manager
   (`ingress.tls.certManagerClusterIssuer`), HorizontalPodAutoscalers
   (`autoscaling.*`), PodDisruptionBudgets and node/zone spreading

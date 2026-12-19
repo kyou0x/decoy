@@ -360,9 +360,10 @@ class Event(TimestampedBase):
     decoy_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
     )
-    sensor_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False
+    sensor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="SET NULL")
     )
+    """Null once the reporting sensor is deleted; the event is kept as evidence."""
     session_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
     )
