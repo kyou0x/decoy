@@ -81,3 +81,12 @@ data:
   DECOY__DETECTOR_FOREST_THRESHOLD: {{ $a.detectors.forestThreshold | toString | quote }}
   DECOY__DETECTOR_MODEL_PATH: {{ $a.detectors.modelPath | quote }}
   {{- end }}
+  DECOY__DB_POOL_SIZE: {{ .Values.config.dbPoolSize | toString | quote }}
+  DECOY__DB_MAX_OVERFLOW: {{ .Values.config.dbMaxOverflow | toString | quote }}
+  WEB_CONCURRENCY: {{ .Values.config.webConcurrency | toString | quote }}
+  DECOY__ENGINE_CONCURRENCY: {{ .Values.config.engineConcurrency | toString | quote }}
+  DECOY__EVENT_RETENTION_DAYS: {{ .Values.config.eventRetentionDays | toString | quote }}
+  DECOY__RETENTION_SWEEP_ENABLED: {{ .Values.config.retentionSweepEnabled | toString | quote }}
+  {{- range $key, $value := .Values.config.extraEnv }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}

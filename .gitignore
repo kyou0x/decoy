@@ -9,6 +9,7 @@ frontend/src/client/
 lab/runs/
 deployments/dev/keycloak/sso.env
 scripts/.demo_material.json
+bench-results/
 
 # Local tooling and secrets (additions)
 .env.*

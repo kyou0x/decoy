@@ -1,0 +1,70 @@
+# Medium profile for the Decoy Helm chart: one organization in production, a managed or
+# dedicated Postgres 16 (4 vCPU / 16 GB, monthly-partitioned events with retention), two
+# or more app nodes. docs/deploy/profiles.md.
+#   helm upgrade --install decoy deployments/helm/decoy \
+#     -f deployments/profiles/medium/values.yaml -f my-values.yaml
+
+config:
+  dbPoolSize: 10
+  dbMaxOverflow: 10
+  webConcurrency: 2
+  engineConcurrency: 8
+  eventRetentionDays: 180
+  retentionSweepEnabled: true
+
+api:
+  replicas: 2
+  resources:
+    requests: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: "2", memory: 1Gi}
+
+worker:
+  replicas: 2
+  resources:
+    requests: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: "1500m", memory: 1Gi}
+
+mcp:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+ui:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+trap:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+ssh:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+# Connections at peak: api pods x webConcurrency x 20 + worker pods x 20 (+ mcp 20).
+autoscaling:
+  api: {enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+  worker: {enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+  ui: {enabled: false}
+
+highAvailability:
+  spreadAcrossNodes: true
+  podDisruptionBudget: true
+
+# Use externalDatabase.uri (managed Postgres 16) and externalRedis.url.
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+
+backup:
+  enabled: true
+  retentionDays: 30
+  storageSize: 200Gi
