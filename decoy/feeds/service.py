@@ -1,10 +1,12 @@
 """Block feed settings and plain-text feeds (see docs/iocs.md)."""
 
+import uuid
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from decoy import config
@@ -27,6 +29,21 @@ def own_hosts() -> list[str]:
     ]
     hosts += [config.DECOY__PUBLIC_SSH_HOST, config.DECOY__PUBLIC_TRAP_DB_HOST]
     return [h.lower() for h in hosts if h]
+
+
+async def workspace_allowlist(
+    db: AsyncSession, workspace_id: uuid.UUID, settings: FeedSettings | None = None
+) -> Allowlist:
+    """Never block or report: the operator allowlist, this install's own hosts and every
+    enabled known actor's networks (plus the built-in non-routable protection)."""
+    if settings is None:
+        ws = await db.get(Workspace, workspace_id)
+        settings = FeedSettings.model_validate((ws.feed_settings if ws else None) or {})
+    actor_matches = await db.scalars(
+        select(KnownActor.match).where(KnownActor.workspace_id == workspace_id, KnownActor.enabled)
+    )
+    actor_cidrs = [c for m in actor_matches for c in (m or {}).get("cidrs") or []]
+    return Allowlist.of([*settings.allowlist, *own_hosts(), *actor_cidrs])
 
 
 class FeedService(BaseWorkspaceService):
@@ -52,14 +69,7 @@ class FeedService(BaseWorkspaceService):
         return params
 
     async def _allowlist(self, settings: FeedSettings) -> Allowlist:
-        """Operator entries, Decoy's own hosts and every enabled known actor's networks."""
-        actor_matches = await self.session.scalars(
-            select(KnownActor.match).where(
-                KnownActor.workspace_id == self.workspace_id, KnownActor.enabled
-            )
-        )
-        actor_cidrs = [c for m in actor_matches for c in (m or {}).get("cidrs") or []]
-        return Allowlist.of([*settings.allowlist, *own_hosts(), *actor_cidrs])
+        return await workspace_allowlist(self.session, self.workspace_id, settings)
 
     async def entries(self, kind: FeedKind) -> list[str]:
         settings = await self.get_settings()

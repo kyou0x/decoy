@@ -11,6 +11,13 @@ const STATE_VARIANT: Record<IocState, "default" | "secondary" | "outline"> = {
   revoked: "outline",
 };
 
+const VERDICT_CLASS: Record<string, string> = {
+  malicious: "bg-sev-critical/15 text-sev-critical",
+  suspicious: "bg-sev-medium/15 text-sev-medium",
+  benign: "bg-muted text-muted-foreground",
+  unknown: "bg-muted text-muted-foreground",
+};
+
 function stateTitle(i: IocRead): string {
   if (i.state === "revoked") return `Revoked: ${i.revoked_reason ?? ""}`;
   return `${i.state === "active" ? "Valid until" : "Expired"} ${absolute(i.valid_until)}`;
@@ -95,6 +102,23 @@ export function IocTable({
           header: "Last seen",
           id: "seen",
           cell: ({ row }) => <RelativeTime value={row.original.last_seen_at} />,
+        },
+        {
+          header: "Enrichment",
+          id: "enrichment",
+          cell: ({ row }) => (
+            <div className="flex max-w-[16rem] flex-wrap gap-1">
+              {row.original.enrichments?.map((e) => (
+                <span
+                  key={e.connector_id}
+                  className={`rounded-sm px-1.5 py-px text-[11px] ${VERDICT_CLASS[e.verdict] ?? "bg-muted"}`}
+                  title={e.summary}
+                >
+                  {e.connector_name}: {e.verdict}
+                </span>
+              ))}
+            </div>
+          ),
         },
         {
           header: "State",

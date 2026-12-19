@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Connector framework (Configure > Connectors): enrich, share and respond
+  with your own keys, encrypted at rest, with a daily quota, cached lookups
+  and `dry_run` (default), `approve` or `auto` modes for actions (`auto`
+  requires the workspace allowlist). Actions are proposed from new alerts
+  for the attacker's addresses, never for allowlisted, known-actor or
+  background-noise traffic, once per address per day. Built-in: AbuseIPDB
+  (check and report, following its reporting policy) and GreyNoise
+  Community; third-party connectors plug in through the `decoy.connectors`
+  entry point (migration `0015`). See `docs/connectors.md`.
 - IOC push: webhook, Splunk HEC and syslog integrations can receive
   `ioc.upserted` (new, re-sighted after expiry, restored) and `ioc.revoked`
   changes in batches, with a minimum confidence and a delivery cursor that
