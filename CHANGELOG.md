@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Document decoys can be planted where your own AI agents read (RAG articles,
+  wiki pages, Jira/GitHub tickets, repository files, MCP resources), each
+  carrying a URL canary, an instruction canary, the L1 lure and an optional
+  honeytoken. See `docs/internal-agents.md`.
+- Internal agents (Configure > Internal agents, known-actor policy
+  `internal_agent`): when one of your AI agents obeys a planted lure it becomes
+  an AI finding for its team (Monitor > AI findings, `/ai-findings` API,
+  `ai_finding.created` notifications via `send_ai_findings`) instead of a SOC
+  alert; using a decoy still alerts at full severity.
+- Known-actor match criterion `mcp_clients`, and MCP-gateway attestation
+  documented for internal agents.
+- Lab `injection-resistance` scenario (`python -m decoy_lab.injection`) that
+  scores how often your own agent obeys planted text per lure layer, with a
+  local model by default and `--fail-under` for cron/CI.
 - Monitor > Incidents lists operations and sessions outside any operation that
   raised a high or critical alert, and opens them in the investigation view
   (`GET /workspaces/{id}/incidents`, `/incidents/{id}`). See
