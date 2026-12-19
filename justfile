@@ -40,6 +40,10 @@ init:
         "DECOY_SENSOR_TOKEN_TRAP": "ds_" + secrets.token_urlsafe(32),
         "DECOY_SENSOR_TOKEN_SSH": "ds_" + secrets.token_urlsafe(32),
         "DECOY__LURE_SEED": secrets.token_hex(16),
+        "DECOY__CLICKHOUSE_PASSWORD": secrets.token_hex(24),
+        "CLICKHOUSE_ADMIN_PASSWORD": secrets.token_hex(24),
+        "CLICKHOUSE_VECTOR_PASSWORD": secrets.token_hex(24),
+        "DECOY__CLICKHOUSE_MAINTENANCE_PASSWORD": secrets.token_hex(24),
     }
     for key, value in values.items():
         pattern = rf"^(?:# )?{key}=.*$"

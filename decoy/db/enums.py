@@ -213,10 +213,30 @@ class ActorPolicy(StrEnum):
 
 
 class AlertSource(StrEnum):
-    """What created an alert: a detection rule or a score threshold."""
+    """What created an alert: a detection rule, a score threshold, or a telemetry detector."""
 
     RULE = "rule"
     SCORE_THRESHOLD = "score_threshold"
+    ANALYTICS = "analytics"
+    """Telemetry detector of the analytics plane (`decoy.analytics.detectors`)."""
+
+
+class HuntStatus(StrEnum):
+    """Lifecycle of a patient-zero retro-hunt over telemetry."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class HuntTrigger(StrEnum):
+    DECOY_TOUCH = "decoy_touch"
+    """A session touched a decoy."""
+    DNS_CANARY = "dns_canary"
+    """A DNS canary name resolved (session with `dns.query` events)."""
+    MANUAL = "manual"
+    """Requested by a person through the API."""
 
 
 class RuleScope(StrEnum):
@@ -497,6 +517,28 @@ class HoneynetStopReason(StrEnum):
     """The latest preflight no longer passes for the current configuration (fail closed)."""
     DISABLED = "disabled"
     ERROR = "error"
+
+
+class IndicatorKind(StrEnum):
+    """What a retro-hunt hit matched in telemetry."""
+
+    SRC_IP = "src_ip"
+    """An attacker source address of the session."""
+    CANARY = "canary"
+    """A decoy canary id inside a DNS name or URL."""
+    DECOY_HOST = "decoy_host"
+    """A decoy hostname (resolved or requested)."""
+    JA4 = "ja4"
+    JA4H = "ja4h"
+    USER_AGENT = "user_agent"
+    """Weak on its own: never makes a host a patient-zero candidate."""
+
+
+class DetectorKind(StrEnum):
+    WINDOW_RULE = "window_rule"
+    BASELINE = "baseline"
+    ISOLATION_FOREST = "isolation_forest"
+    SUPERVISED = "supervised"
 
 
 class IocExportFormat(StrEnum):

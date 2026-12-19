@@ -1,0 +1,11 @@
+key: host-sweep
+name: Host sweep
+description: >-
+  Connections to many distinct addresses, mostly rejected or unanswered: network discovery
+  from an internal host.
+severity: medium
+techniques: [T1018, T1046]
+when:
+  all:
+    - {field: metrics.unique_dst_ips, op: gte, value: 200}
+    - {field: metrics.failed_conn_ratio, op: gte, value: 0.5}

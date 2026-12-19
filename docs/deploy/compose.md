@@ -72,6 +72,11 @@ docker compose --profile dns up -d dns
 
 It listens on `DECOY_DNS_PORT` (default 5353, UDP and TCP). Delegate the zone to
 this host on port 53 as described in [DNS canaries](../dns.md).
+## Analytics plane (optional)
+
+`docker compose --profile analytics up -d` adds ClickHouse and the Vector collector for
+patient-zero retro-hunts and telemetry detectors. Set `DECOY__CLICKHOUSE_URL` afterwards;
+see `docs/analytics.md`. Without the profile nothing changes.
 
 ## Stopping and resetting
 

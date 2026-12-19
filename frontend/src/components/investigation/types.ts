@@ -54,5 +54,7 @@ export type InvestigationData = {
   backHref: string;
   agentHref?: string;
   operation?: { href: string; label: string };
+  /** Earliest internal host found by the telemetry retro-hunt (live sessions only). */
+  patientZero?: React.ReactNode;
   rawEvents?: unknown;
 };

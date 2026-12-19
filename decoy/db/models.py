@@ -18,6 +18,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -45,10 +46,14 @@ from decoy.db.enums import (
     DecoyStatus,
     DecoyType,
     DeliveryStatus,
+    DetectorKind,
     EngagementStrategy,
     EventAction,
     HandoffCredentialKind,
     HoneynetCellStatus,
+    HuntStatus,
+    HuntTrigger,
+    IndicatorKind,
     IntegrationType,
     IntentStage,
     IocType,
@@ -1027,6 +1032,114 @@ class HoneynetCell(TimestampedBase):
     stop_reason: Mapped[str | None] = mapped_column(String(32))
     """`decoy.db.enums.HoneynetStopReason`."""
     error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Analytics plane (docs/analytics.md) -------------------------------------
+
+
+class Hunt(TimestampedBase):
+    """Patient-zero retro-hunt of one session over ClickHouse telemetry."""
+
+    __tablename__ = "hunts"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "session_id", name="uq_hunts_workspace_session"),
+        Index("ix_hunts_workspace_created", "workspace_id", text("created_at DESC")),
+        Index("ix_hunts_queue", "queued_at", postgresql_where=text("status = 'queued'")),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    trigger: Mapped[HuntTrigger] = mapped_column(
+        pg_enum(HuntTrigger, "hunt_trigger"), nullable=False
+    )
+    status: Mapped[HuntStatus] = mapped_column(
+        pg_enum(HuntStatus, "hunt_status"), nullable=False, server_default=HuntStatus.QUEUED.value
+    )
+    indicators: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.analytics.types.HuntIndicators` searched for."""
+    indicators_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    """sha256 of the canonical indicators; a change re-queues the hunt."""
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Set when the hunt runs (execution time)."""
+    queued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    error: Mapped[str | None] = mapped_column(Text)
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    """A query hit the row cap: more telemetry matched than was stored."""
+    patient_zero_host: Mapped[str | None] = mapped_column(String(255))
+    """Earliest internal candidate (address, or hostname when the address is unknown)."""
+    patient_zero_first_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class HuntHit(TimestampedBase):
+    """Telemetry aggregate of one host matching one indicator in one table."""
+
+    __tablename__ = "hunt_hits"
+    __table_args__ = (Index("ix_hunt_hits_hunt_first_seen", "hunt_id", "first_seen_at"),)
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    hunt_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("hunts.id", ondelete="CASCADE"), nullable=False
+    )
+    host_ip: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+    hostname: Mapped[str] = mapped_column(String(255), nullable=False, server_default="")
+    internal: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    candidate_rank: Mapped[int | None] = mapped_column(Integer)
+    """1 = patient zero; null when the host is not a candidate (external, excluded, weak)."""
+    indicator_kind: Mapped[IndicatorKind] = mapped_column(
+        pg_enum(IndicatorKind, "indicator_kind"), nullable=False
+    )
+    indicator: Mapped[str] = mapped_column(String(512), nullable=False)
+    telemetry: Mapped[str] = mapped_column(String(32), nullable=False)
+    """ClickHouse table the hit came from (`dns_queries`, `network_flows`, ...)."""
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    detail: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    """Short sample (query names, ports, URIs). Untrusted telemetry: render as text."""
+
+
+class AnalyticsFinding(TimestampedBase):
+    """One telemetry detector finding on one host and window; raises an `analytics` alert."""
+
+    __tablename__ = "analytics_findings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "dedup_key", name="uq_analytics_findings_dedup"),
+        Index("ix_analytics_findings_workspace_created", "workspace_id", text("created_at DESC")),
+        Index("ix_analytics_findings_workspace_host", "workspace_id", "host"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    alert_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("alerts.id", ondelete="SET NULL")
+    )
+    detector: Mapped[DetectorKind] = mapped_column(
+        pg_enum(DetectorKind, "detector_kind"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    """Window rule key, baseline metric, `isolation-forest`, or the supervised model id."""
+    dedup_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    host: Mapped[str] = mapped_column(String(255), nullable=False)
+    hostname: Mapped[str] = mapped_column(String(255), nullable=False, server_default="")
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    severity: Mapped[Severity] = mapped_column(pg_enum(Severity, "severity"), nullable=False)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    """Rule: 1; baseline: z-score; forest: anomaly score 0..1; supervised: probability."""
+    explanation: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.analytics.types.FindingExplanation`."""
 
 
 # --- Audit -------------------------------------------------------------------

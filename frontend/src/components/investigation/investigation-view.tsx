@@ -311,6 +311,12 @@ function CenterPane({
               ))}
             </div>
           </section>
+          {data.patientZero ? (
+            <section>
+              <SectionLabel>Patient zero</SectionLabel>
+              {data.patientZero}
+            </section>
+          ) : null}
           <section>
             <SectionLabel>Source details</SectionLabel>
             <KeyValueRows rows={data.source} />

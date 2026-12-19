@@ -247,6 +247,52 @@ DECOY__HONEYNET_DOMAIN: str = os.environ.get("DECOY__HONEYNET_DOMAIN") or "tessi
 """Fictional internal domain of the cell (AD realm, hostnames, e-mail addresses)."""
 DECOY__HONEYNET_CANARY_DNS_ZONE: str = os.environ.get("DECOY__HONEYNET_CANARY_DNS_ZONE") or ""
 """Zone of DNS-style canaries planted in cell data (`<canary_id>.<zone>`); empty plants none."""
+# --- Analytics plane (optional; docs/analytics.md) ---------------------------
+DECOY__CLICKHOUSE_URL: str = (os.environ.get("DECOY__CLICKHOUSE_URL") or "").rstrip("/")
+"""ClickHouse HTTP interface, e.g. `http://clickhouse:8123`. Empty disables the analytics
+plane (retro-hunts and telemetry detectors)."""
+DECOY__CLICKHOUSE_USER: str = os.environ.get("DECOY__CLICKHOUSE_USER") or "default"
+DECOY__CLICKHOUSE_DATABASE: str = os.environ.get("DECOY__CLICKHOUSE_DATABASE") or "decoy_telemetry"
+DECOY__CLICKHOUSE_MAINTENANCE_USER: str = os.environ.get("DECOY__CLICKHOUSE_MAINTENANCE_USER") or ""
+"""User with `ALTER DELETE` / `ALTER MODIFY TTL` on the telemetry tables, for erasure and
+retention (`decoy.analytics.clickhouse.TelemetryMaintenance`). Empty: those are unavailable."""
+DECOY__CLICKHOUSE_QUERY_TIMEOUT_SECONDS: int = max(
+    1, env_int("DECOY__CLICKHOUSE_QUERY_TIMEOUT_SECONDS", 30)
+)
+"""Server-side `max_execution_time` of every query (the HTTP timeout adds 5 s)."""
+DECOY__CLICKHOUSE_MAX_ROWS: int = max(1, env_int("DECOY__CLICKHOUSE_MAX_ROWS", 5000))
+"""Row cap of one query (`max_result_rows`, `LIMIT`); a capped hunt is marked truncated."""
+DECOY__ANALYTICS_SHARED_TELEMETRY: bool = env_bool("DECOY__ANALYTICS_SHARED_TELEMETRY", True)
+"""Telemetry rows with an empty `tenant` are visible to every workspace. Turn off on
+multi-tenant installs and set `DECOY_TENANT=<workspace id>` on each collector."""
+DECOY__ANALYTICS_INTERNAL_CIDRS: list[str] = env_list(
+    "DECOY__ANALYTICS_INTERNAL_CIDRS",
+    ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"],
+)
+"""Internal address space: only these hosts can be patient-zero candidates or get
+detector findings."""
+DECOY__ANALYTICS_EXCLUDE_CIDRS: list[str] = env_list("DECOY__ANALYTICS_EXCLUDE_CIDRS", [])
+"""Never candidates nor detector subjects: decoy and sensor addresses, resolvers, scanners."""
+DECOY__HUNT_LOOKBACK_DAYS: int = max(1, env_int("DECOY__HUNT_LOOKBACK_DAYS", 7))
+"""Retro-hunt window starts this many days before the session's first event."""
+DECOY__HUNT_BATCH: int = max(1, env_int("DECOY__HUNT_BATCH", 5))
+"""Hunts one worker runs per sweep (every 60 s)."""
+DECOY__HUNT_MAX_ATTEMPTS: int = max(1, env_int("DECOY__HUNT_MAX_ATTEMPTS", 3))
+DECOY__DETECTORS_ENABLED: bool = env_bool("DECOY__DETECTORS_ENABLED", True)
+"""Telemetry detectors (window rules, baselines, Isolation Forest, supervised model). Only
+run when `DECOY__CLICKHOUSE_URL` is set."""
+DECOY__DETECTOR_WINDOW_SECONDS: int = max(60, env_int("DECOY__DETECTOR_WINDOW_SECONDS", 3600))
+"""Aggregation window of the detectors; each closed window is analyzed once."""
+DECOY__DETECTOR_BASELINE_DAYS: int = max(1, env_int("DECOY__DETECTOR_BASELINE_DAYS", 7))
+DECOY__DETECTOR_ZSCORE: float = float(os.environ.get("DECOY__DETECTOR_ZSCORE") or 4.0)
+DECOY__DETECTOR_FOREST_THRESHOLD: float = float(
+    os.environ.get("DECOY__DETECTOR_FOREST_THRESHOLD") or 0.7
+)
+"""Isolation Forest anomaly score (0..1) at and above which a host window is reported."""
+DECOY__DETECTOR_RULES_DIR: str = os.environ.get("DECOY__DETECTOR_RULES_DIR") or ""
+"""Extra window rules (`*.yaml`) on top of the built-in ones; same key overrides."""
+DECOY__DETECTOR_MODEL_PATH: str = os.environ.get("DECOY__DETECTOR_MODEL_PATH") or ""
+"""Supervised model JSON written by `decoy-detect train`; empty disables that detector."""
 
 
 # --- Secrets (required; read lazily) -----------------------------------------
@@ -289,6 +335,16 @@ def anthropic_api_key() -> str | None:
 def llm_api_key() -> str | None:
     """Optional bearer key for hosted OpenAI-compatible endpoints (`DECOY__LLM_API_KEY`)."""
     return os.environ.get("DECOY__LLM_API_KEY") or None
+
+
+def clickhouse_password() -> str:
+    """`DECOY__CLICKHOUSE_PASSWORD` (empty for passwordless users)."""
+    return os.environ.get("DECOY__CLICKHOUSE_PASSWORD") or ""
+
+
+def clickhouse_maintenance_password() -> str:
+    """`DECOY__CLICKHOUSE_MAINTENANCE_PASSWORD`."""
+    return os.environ.get("DECOY__CLICKHOUSE_MAINTENANCE_PASSWORD") or ""
 
 
 def llm_available() -> bool:

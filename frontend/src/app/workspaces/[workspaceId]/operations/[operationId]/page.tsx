@@ -3,6 +3,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { PatientZeroPanel } from "@/components/analytics/patient-zero";
 import { ErrorState, LoadMore } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
@@ -64,6 +65,13 @@ export default function OperationPage() {
               </Badge>
             ))}
           </div>
+          <section className="max-w-2xl space-y-2">
+            <h2 className="text-sm font-medium">Patient zero</h2>
+            <PatientZeroPanel
+              workspaceId={workspaceId}
+              operationId={operationId}
+            />
+          </section>
           <h2 className="text-sm font-medium">Why these sessions are linked</h2>
           <DataTable
             data={o.evidence}

@@ -1,0 +1,11 @@
+key: dns-nxdomain-burst
+name: NXDOMAIN burst
+description: >-
+  Most queries of the window fail with NXDOMAIN: a domain generation algorithm looking for
+  its live C2 domain, or DNS reconnaissance by brute force.
+severity: medium
+techniques: [T1568.002]
+when:
+  all:
+    - {field: metrics.dns_query_count, op: gte, value: 200}
+    - {field: metrics.dns_nxdomain_ratio, op: gte, value: 0.5}

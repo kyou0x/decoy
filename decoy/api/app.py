@@ -13,6 +13,7 @@ from decoy import config
 from decoy.agents.router import router as agents_router
 from decoy.ai_findings.router import router as ai_findings_router
 from decoy.alerts.router import router as alerts_router
+from decoy.analytics.router import router as analytics_router
 from decoy.api_keys.router import router as api_keys_router
 from decoy.audit.router import router as audit_router
 from decoy.auth.router import router as auth_router
@@ -119,6 +120,7 @@ def create_app() -> FastAPI:
         connectors_router,
         lure_settings_router,
         dns_settings_router,
+        analytics_router,
     ):
         api.include_router(router)
     app.include_router(api)

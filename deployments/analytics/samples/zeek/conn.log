@@ -1,0 +1,1 @@
+{"ts":1765000000.0,"uid":"C2","id.orig_h":"10.0.0.20","id.orig_p":50000,"id.resp_h":"203.0.113.10","id.resp_p":443,"proto":"tcp","service":"ssl","duration":1.5,"orig_bytes":1200,"resp_bytes":5400,"conn_state":"SF","orig_pkts":10,"resp_pkts":12}

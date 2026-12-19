@@ -124,6 +124,13 @@ the release is marked failed; check `kubectl logs job/<release>-migrate`.
   See [DNS canaries](../dns.md). `dns.answerA` / `dns.answerAAAA` stay empty by
   default, so answers are inert. `dns.rateLimit` caps queries per source prefix.
 
+## Analytics plane (optional)
+
+`analytics.enabled` points the API and worker at an existing ClickHouse
+(`analytics.clickhouse.url`, password from `analytics.clickhouse.existingSecret`). The
+chart installs no ClickHouse and no collector: see `docs/analytics.md` and
+`values-analytics-vector.yaml` for the upstream Vector chart.
+
 ## Security defaults
 
 Every pod runs as a non-root UID (10001 for the control plane and UI, 65532 for

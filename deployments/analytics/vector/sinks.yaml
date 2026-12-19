@@ -1,0 +1,85 @@
+# ClickHouse sinks of the Decoy collector (loaded together with vector.yaml). Edit the
+# endpoint for another ClickHouse; the `vector` user password is read from the file
+# /run/secrets/clickhouse_vector_password (Compose secret or mounted Kubernetes Secret).
+
+secret:
+  files:
+    type: directory
+    path: /run/secrets
+    remove_trailing_whitespace: true
+
+sinks:
+  dns_queries:
+    type: clickhouse
+    inputs: [zeek_dns, suricata_dns, sysmon_dns, bind_dns, unbound_dns, dnsmasq_dns, coredns_dns]
+    endpoint: http://clickhouse:8123
+    database: decoy_telemetry
+    table: dns_queries
+    skip_unknown_fields: true
+    date_time_best_effort: true
+    auth:
+      strategy: basic
+      user: vector
+      password: "SECRET[files.clickhouse_vector_password]"
+    batch:
+      timeout_secs: 5
+
+  network_flows:
+    type: clickhouse
+    inputs: [zeek_conn, suricata_flow]
+    endpoint: http://clickhouse:8123
+    database: decoy_telemetry
+    table: network_flows
+    skip_unknown_fields: true
+    date_time_best_effort: true
+    auth:
+      strategy: basic
+      user: vector
+      password: "SECRET[files.clickhouse_vector_password]"
+    batch:
+      timeout_secs: 5
+
+  http_requests:
+    type: clickhouse
+    inputs: [zeek_http, suricata_http]
+    endpoint: http://clickhouse:8123
+    database: decoy_telemetry
+    table: http_requests
+    skip_unknown_fields: true
+    date_time_best_effort: true
+    auth:
+      strategy: basic
+      user: vector
+      password: "SECRET[files.clickhouse_vector_password]"
+    batch:
+      timeout_secs: 5
+
+  ids_alerts:
+    type: clickhouse
+    inputs: [suricata_alert]
+    endpoint: http://clickhouse:8123
+    database: decoy_telemetry
+    table: ids_alerts
+    skip_unknown_fields: true
+    date_time_best_effort: true
+    auth:
+      strategy: basic
+      user: vector
+      password: "SECRET[files.clickhouse_vector_password]"
+    batch:
+      timeout_secs: 5
+
+  generic_events:
+    type: clickhouse
+    inputs: [zeek_ssl, suricata_tls]
+    endpoint: http://clickhouse:8123
+    database: decoy_telemetry
+    table: generic_events
+    skip_unknown_fields: true
+    date_time_best_effort: true
+    auth:
+      strategy: basic
+      user: vector
+      password: "SECRET[files.clickhouse_vector_password]"
+    batch:
+      timeout_secs: 5

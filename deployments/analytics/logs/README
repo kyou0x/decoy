@@ -1,0 +1,2 @@
+# Default telemetry directory mounted into the Vector container (empty).
+# Point DECOY_TELEMETRY_DIR at your log directories, or at ../samples for a demo.

@@ -98,6 +98,45 @@ secrets:
   # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
   postgresPassword: ""
 
+# Optional analytics plane (docs/analytics.md): patient-zero retro-hunts and telemetry
+# detectors over an existing ClickHouse. This chart ships no ClickHouse: run your own or
+# use the official ClickHouse Operator, apply deployments/analytics/clickhouse/initdb/
+# and the users in deployments/analytics/clickhouse/users.d/. Collect telemetry with
+# Vector (example values: values-analytics-vector.yaml). Off by default.
+analytics:
+  enabled: false
+  clickhouse:
+    # HTTP interface, e.g. http://clickhouse-decoy.analytics.svc:8123
+    url: ""
+    user: decoy_reader
+    database: decoy_telemetry
+    # Secret holding the decoy_reader password (key `passwordKey`); empty = no password.
+    existingSecret: ""
+    passwordKey: password
+    # Erasure/retention user (decoy_maintainer); its password under `maintenancePasswordKey`
+    # in existingSecret. Empty: delete-by-address/user and retention changes are off.
+    maintenanceUser: ""
+    maintenancePasswordKey: maintenance-password
+    queryTimeoutSeconds: 30
+    maxRows: 5000
+  huntLookbackDays: 7
+  # Rows with an empty tenant are visible to every workspace; turn off on multi-tenant
+  # installs and stamp DECOY_TENANT=<workspace id> on each collector.
+  sharedTelemetry: true
+  # Empty: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7.
+  internalCidrs: ""
+  # Decoy and sensor addresses, resolvers, scanners: never candidates nor detector subjects.
+  excludeCidrs: ""
+  detectors:
+    enabled: true
+    windowSeconds: 3600
+    baselineDays: 7
+    zscore: 4
+    forestThreshold: 0.7
+    # Supervised model file from `decoy-detect train`, mounted into the worker with
+    # worker.extraVolumes/extraVolumeMounts. Empty: that detector is off.
+    modelPath: ""
+
 # External dependencies (default). Used when the bundled subcharts below are disabled.
 externalDatabase:
   # postgresql+asyncpg://user:password@host:5432/decoy
@@ -143,6 +182,10 @@ worker:
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "1", memory: 512Mi}
+  # Raw volumes/mounts, e.g. a ConfigMap with the supervised detector model
+  # (analytics.detectors.modelPath) or extra window rules.
+  extraVolumes: []
+  extraVolumeMounts: []
 
 # Decoy MCP server for SOC agents. Same image as the API.
 mcp:

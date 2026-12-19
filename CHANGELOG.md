@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Optional analytics plane: ClickHouse and the Vector collector (`--profile analytics`
+  in Compose, `analytics.enabled` in Helm, off by default) store Zeek, Suricata,
+  Sysmon DNS (Event ID 22) and BIND/Unbound/dnsmasq/CoreDNS query logs. See
+  `docs/analytics.md`.
+- Patient-zero retro-hunts: every session that touches a decoy (or resolves a DNS
+  canary) searches the telemetry of the lookback window for its addresses, canary
+  names, decoy hostnames and fingerprints, and ranks the internal hosts that matched
+  by first sighting. Shown on session and operation pages and on the new Hunts page.
+- Telemetry detectors: window rules on the rules DSL, per-host baselines, a seeded
+  Isolation Forest and an optional model trained offline with `decoy-detect train`
+  from `decoy-dataset` exports. Findings raise alerts with source `analytics` and
+  never change decoy alerts.
+- Erasure and retention helpers for the telemetry store (delete by address or user
+  name, per-table TTL) through a dedicated ClickHouse maintenance user.
 - Lab attacker profiles: pick the provider (local Ollama by default, Anthropic,
   any OpenAI-compatible URL) and the agent style (tool loop, ReAct planner,
   browsing reader) per run with `--profile`. Runs without `--profile` or

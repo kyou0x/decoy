@@ -1,0 +1,402 @@
+# Decoy analytics plane collector (Vector, MPL-2.0, separate process). docs/analytics.md
+#
+# Reads telemetry files under /telemetry (mount your log directories there) and
+# normalizes them to the ClickHouse schema in
+# deployments/analytics/clickhouse/initdb/01-schema.sql; sinks.yaml (loaded with this
+# file) writes them with the `vector` ClickHouse user. Nothing else leaves the host.
+#
+#   /telemetry/zeek/{conn,dns,http,ssl}*.log   Zeek JSON logs (LogAscii::use_json=T)
+#   /telemetry/suricata/eve*.json              Suricata EVE (alert, dns, flow, http, tls)
+#   /telemetry/sysmon/*.json                   Sysmon Event ID 22 (DNS query) as JSON lines
+#   /telemetry/resolver/bind/*.log             BIND query log (querylog yes)
+#   /telemetry/resolver/unbound/*.log          Unbound (log-queries / log-replies)
+#   /telemetry/resolver/dnsmasq/*.log          dnsmasq (log-queries)
+#   /telemetry/resolver/coredns/*.log          CoreDNS `log` plugin
+#
+# Environment read at runtime (Vector does not interpolate variables in config files):
+# DECOY_TENANT (workspace id; empty = shared telemetry), UNBOUND_REPLIES=1 when Unbound
+# also logs replies. Resolver logs without a timezone are read as UTC.
+#
+# Unit tests: vector test vector.yaml vector.tests.yaml
+
+data_dir: /var/lib/vector
+
+# Health endpoint for the container healthcheck, bound to loopback only.
+api:
+  enabled: true
+  address: 127.0.0.1:8686
+
+sources:
+  zeek:
+    type: file
+    include: ["/telemetry/zeek/*.log"]
+    read_from: beginning
+  suricata:
+    type: file
+    include: ["/telemetry/suricata/eve*.json"]
+    read_from: beginning
+  sysmon:
+    type: file
+    include: ["/telemetry/sysmon/*.json"]
+    read_from: beginning
+  bind:
+    type: file
+    include: ["/telemetry/resolver/bind/*.log"]
+    read_from: beginning
+  unbound:
+    type: file
+    include: ["/telemetry/resolver/unbound/*.log"]
+    read_from: beginning
+  dnsmasq:
+    type: file
+    include: ["/telemetry/resolver/dnsmasq/*.log"]
+    read_from: beginning
+  coredns:
+    type: file
+    include: ["/telemetry/resolver/coredns/*.log"]
+    read_from: beginning
+
+transforms:
+  # --- Zeek --------------------------------------------------------------------------
+  zeek_parsed:
+    type: remap
+    inputs: [zeek]
+    drop_on_error: true
+    reroute_dropped: false
+    source: |
+      file = string(.file) ?? ""
+      raw = object!(parse_json!(.message))
+      log = "other"
+      if match(file, r'/conn[^/]*\.log$') { log = "conn" }
+      if match(file, r'/dns[^/]*\.log$') { log = "dns" }
+      if match(file, r'/http[^/]*\.log$') { log = "http" }
+      if match(file, r'/ssl[^/]*\.log$') { log = "ssl" }
+      ts = to_float(raw.ts) ?? 0.0
+      . = {
+        "log": log,
+        "ts": from_unix_timestamp!(to_int(ts * 1000.0), unit: "milliseconds"),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "zeek",
+        "sensor": get_hostname() ?? "",
+        "uid": string(raw.uid) ?? "",
+        "src_ip": string(raw."id.orig_h") ?? "",
+        "src_port": to_int(raw."id.orig_p") ?? 0,
+        "dst_ip": string(raw."id.resp_h") ?? "",
+        "dst_port": to_int(raw."id.resp_p") ?? 0,
+        "raw": raw
+      }
+
+  zeek_route:
+    type: route
+    inputs: [zeek_parsed]
+    route:
+      conn: '.log == "conn"'
+      dns: '.log == "dns"'
+      http: '.log == "http"'
+      ssl: '.log == "ssl"'
+
+  zeek_conn:
+    type: remap
+    inputs: [zeek_route.conn]
+    source: |
+      raw = object(.raw) ?? {}
+      .proto = string(raw.proto) ?? ""
+      .service = string(raw.service) ?? ""
+      .duration = to_float(raw.duration) ?? 0.0
+      .bytes_out = to_int(raw.orig_bytes) ?? 0
+      .bytes_in = to_int(raw.resp_bytes) ?? 0
+      .packets_out = to_int(raw.orig_pkts) ?? 0
+      .packets_in = to_int(raw.resp_pkts) ?? 0
+      .conn_state = string(raw.conn_state) ?? ""
+      del(.raw)
+      del(.log)
+
+  zeek_dns:
+    type: remap
+    inputs: [zeek_route.dns]
+    drop_on_error: true
+    source: |
+      raw = object(.raw) ?? {}
+      .client_ip = del(.src_ip)
+      .resolver_ip = del(.dst_ip)
+      .qname = downcase(string!(raw.query))
+      .qtype = string(raw.qtype_name) ?? ""
+      .rcode = string(raw.rcode_name) ?? ""
+      .answers = array(raw.answers) ?? []
+      del(.raw)
+      del(.log)
+      del(.uid)
+      del(.src_port)
+      del(.dst_port)
+
+  zeek_http:
+    type: remap
+    inputs: [zeek_route.http]
+    source: |
+      raw = object(.raw) ?? {}
+      .method = string(raw.method) ?? ""
+      .http_host = downcase(string(raw.host) ?? "")
+      .uri = string(raw.uri) ?? ""
+      .user_agent = string(raw.user_agent) ?? ""
+      .status = to_int(raw.status_code) ?? 0
+      .ja4h = string(raw.ja4h) ?? ""
+      del(.raw)
+      del(.log)
+
+  zeek_ssl:
+    type: remap
+    inputs: [zeek_route.ssl]
+    source: |
+      raw = object(.raw) ?? {}
+      .kind = "tls"
+      .ja4 = string(raw.ja4) ?? ""
+      .fields = {
+        "server_name": string(raw.server_name) ?? "",
+        "version": string(raw.version) ?? "",
+        "uid": string(.uid) ?? ""
+      }
+      del(.raw)
+      del(.log)
+      del(.uid)
+      del(.src_port)
+
+  # --- Suricata EVE ------------------------------------------------------------------
+  suricata_parsed:
+    type: remap
+    inputs: [suricata]
+    drop_on_error: true
+    source: |
+      raw = object!(parse_json!(.message))
+      . = {
+        "event_type": string(raw.event_type) ?? "",
+        "ts": parse_timestamp(string(raw.timestamp) ?? "", "%Y-%m-%dT%H:%M:%S%.f%z") ?? now(),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "suricata",
+        "sensor": get_hostname() ?? "",
+        "src_ip": string(raw.src_ip) ?? "",
+        "src_port": to_int(raw.src_port) ?? 0,
+        "dst_ip": string(raw.dest_ip) ?? "",
+        "dst_port": to_int(raw.dest_port) ?? 0,
+        "proto": downcase(string(raw.proto) ?? ""),
+        "raw": raw
+      }
+
+  suricata_route:
+    type: route
+    inputs: [suricata_parsed]
+    route:
+      alert: '.event_type == "alert"'
+      dns: '.event_type == "dns"'
+      flow: '.event_type == "flow"'
+      http: '.event_type == "http"'
+      tls: '.event_type == "tls"'
+
+  suricata_alert:
+    type: remap
+    inputs: [suricata_route.alert]
+    source: |
+      alert = object(.raw.alert) ?? {}
+      .signature_id = to_int(alert.signature_id) ?? 0
+      .signature = string(alert.signature) ?? ""
+      .category = string(alert.category) ?? ""
+      .severity = to_int(alert.severity) ?? 0
+      .action = string(alert.action) ?? ""
+      del(.raw)
+      del(.event_type)
+
+  # DNS: answers (EVE v2 `type: answer`, v3 `type: response`) carry the name and rcode;
+  # queries are skipped so each lookup counts once. Enable DNS answer logging.
+  suricata_dns:
+    type: remap
+    inputs: [suricata_route.dns]
+    drop_on_error: true
+    source: |
+      dns = object(.raw.dns) ?? {}
+      kind = string(dns.type) ?? ""
+      if kind != "answer" && kind != "response" { abort }
+      queries = array(dns.queries) ?? []
+      first = object(queries[0]) ?? {}
+      name = string(dns.rrname) ?? string(first.rrname) ?? ""
+      if name == "" { abort }
+      # The answer flows resolver -> client: the client is the destination.
+      .client_ip = del(.dst_ip)
+      .resolver_ip = del(.src_ip)
+      .qname = downcase(name)
+      .qtype = string(dns.rrtype) ?? string(first.rrtype) ?? ""
+      .rcode = string(dns.rcode) ?? ""
+      .answers = []
+      for_each(array(dns.answers) ?? []) -> |_i, a| {
+        .answers = push(.answers, string(a.rdata) ?? "")
+      }
+      del(.raw)
+      del(.event_type)
+      del(.src_port)
+      del(.dst_port)
+      del(.proto)
+
+  suricata_flow:
+    type: remap
+    inputs: [suricata_route.flow]
+    source: |
+      flow = object(.raw.flow) ?? {}
+      .ts = parse_timestamp(string(flow.start) ?? "", "%Y-%m-%dT%H:%M:%S%.f%z") ?? .ts
+      .service = string(.raw.app_proto) ?? ""
+      .bytes_out = to_int(flow.bytes_toserver) ?? 0
+      .bytes_in = to_int(flow.bytes_toclient) ?? 0
+      .packets_out = to_int(flow.pkts_toserver) ?? 0
+      .packets_in = to_int(flow.pkts_toclient) ?? 0
+      .conn_state = string(flow.state) ?? ""
+      .uid = to_string(.raw.flow_id) ?? ""
+      del(.raw)
+      del(.event_type)
+
+  suricata_http:
+    type: remap
+    inputs: [suricata_route.http]
+    source: |
+      http = object(.raw.http) ?? {}
+      .method = string(http.http_method) ?? ""
+      .http_host = downcase(string(http.hostname) ?? "")
+      .uri = string(http.url) ?? ""
+      .user_agent = string(http.http_user_agent) ?? ""
+      .status = to_int(http.status) ?? 0
+      .ja4h = string(.raw.ja4h) ?? ""
+      .uid = to_string(.raw.flow_id) ?? ""
+      del(.raw)
+      del(.event_type)
+      del(.proto)
+
+  suricata_tls:
+    type: remap
+    inputs: [suricata_route.tls]
+    source: |
+      tls = object(.raw.tls) ?? {}
+      .kind = "tls"
+      .ja4 = string(tls.ja4) ?? ""
+      .fields = {
+        "server_name": string(tls.sni) ?? "",
+        "version": string(tls.version) ?? ""
+      }
+      del(.raw)
+      del(.event_type)
+      del(.src_port)
+      del(.proto)
+
+  # --- Sysmon Event ID 22 (DNSEvent) ---------------------------------------------------
+  # One JSON object per line, as written by a Windows forwarder (Winlogbeat/NXLog/WEF
+  # export): flat fields, `EventData`, or `winlog.event_data`.
+  sysmon_dns:
+    type: remap
+    inputs: [sysmon]
+    drop_on_error: true
+    source: |
+      raw = object!(parse_json!(.message))
+      winlog = object(raw.winlog) ?? {}
+      data = object(winlog.event_data) ?? object(raw.EventData) ?? raw
+      event_id = to_int(winlog.event_id || raw.EventID || raw.event_id) ?? 0
+      if event_id != 22 { abort }
+      name = string(data.QueryName) ?? ""
+      if name == "" { abort }
+      status = to_int(data.QueryStatus) ?? 0
+      rcode = "NOERROR"
+      if status == 9003 { rcode = "NXDOMAIN" } else if status == 9002 { rcode = "SERVFAIL" } else if status == 9005 { rcode = "REFUSED" } else if status != 0 { rcode = to_string(status) }
+      # "type: 5 cdn.example.com;::ffff:192.0.2.10;" -> addresses and names, IPv4-mapped
+      # prefixes removed.
+      results = map_values(split(string(data.QueryResults) ?? "", ";")) -> |a| {
+        replace(strip_whitespace(a), "::ffff:", "")
+      }
+      answers = filter(results) -> |_i, a| { a != "" }
+      computer = string(winlog.computer_name) ?? string(raw.Computer) ?? string(raw.host.name) ?? ""
+      ts = parse_timestamp(string(data.UtcTime) ?? "", "%Y-%m-%d %H:%M:%S%.f", timezone: "UTC") ?? parse_timestamp(string(raw."@timestamp") ?? "", "%+") ?? now()
+      . = {
+        "ts": ts,
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "sysmon",
+        "sensor": get_hostname() ?? "",
+        "client_ip": "",
+        "host": downcase(computer),
+        "process": string(data.Image) ?? "",
+        "qname": downcase(name),
+        "qtype": "",
+        "rcode": rcode,
+        "answers": answers,
+        "resolver_ip": ""
+      }
+
+  # --- Resolver query logs ---------------------------------------------------------------
+  # 19-Dec-2026 10:00:00.123 queries: info: client @0x7f00 10.0.0.5#53211 (www.example.com): query: www.example.com IN A +E(0)K (10.0.0.1)
+  bind_dns:
+    type: remap
+    inputs: [bind]
+    drop_on_error: true
+    source: |
+      p = parse_regex!(.message, r'^(?P<ts>\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2}\.\d{3}).*client (?:@\S+ )?(?P<client>[0-9a-fA-F:.]+)#\d+ \((?P<name>[^)]+)\): query: \S+ IN (?P<qtype>\S+).*?(?:\((?P<server>[0-9a-fA-F:.]+)\))?$')
+      . = {
+        "ts": parse_timestamp(p.ts, "%d-%b-%Y %H:%M:%S%.3f", timezone: "UTC") ?? now(),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "bind",
+        "sensor": get_hostname() ?? "",
+        "client_ip": p.client,
+        "qname": downcase(p.name),
+        "qtype": p.qtype,
+        "resolver_ip": p.server
+      }
+
+  # [1765000000] unbound[1234:0] info: 10.0.0.5 www.example.com. A IN
+  # [1765000000] unbound[1234:0] reply: 10.0.0.5 www.example.com. A IN NXDOMAIN 0.000123 0 40
+  unbound_dns:
+    type: remap
+    inputs: [unbound]
+    drop_on_error: true
+    source: |
+      p = parse_regex!(.message, r'^\[(?P<epoch>\d+)\] unbound\[[^\]]+\] (?P<kind>info|reply): (?P<client>[0-9a-fA-F:.]+) (?P<name>\S+) (?P<qtype>\S+) IN(?: (?P<rcode>[A-Z]+))?')
+      # With log-replies the query line repeats as a reply line: keep replies (they carry
+      # the rcode) and drop info lines only when replies are logged too (UNBOUND_REPLIES=1).
+      if p.kind == "info" && (get_env_var("UNBOUND_REPLIES") ?? "0") == "1" { abort }
+      . = {
+        "ts": from_unix_timestamp!(to_int!(p.epoch)),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "unbound",
+        "sensor": get_hostname() ?? "",
+        "client_ip": p.client,
+        "qname": downcase(replace(p.name, r'\.$', "")),
+        "qtype": p.qtype,
+        "rcode": p.rcode
+      }
+
+  # Dec 19 10:00:00 dnsmasq[123]: query[A] www.example.com from 10.0.0.5
+  # (no year in the line: the read time is used as the timestamp)
+  dnsmasq_dns:
+    type: remap
+    inputs: [dnsmasq]
+    drop_on_error: true
+    source: |
+      p = parse_regex!(.message, r'dnsmasq\[\d+\]: (?:\d+ )?(?:[0-9a-fA-F:.]+/\d+ )?query\[(?P<qtype>[^\]]+)\] (?P<name>\S+) from (?P<client>[0-9a-fA-F:.]+)')
+      . = {
+        "ts": timestamp(.timestamp) ?? now(),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "dnsmasq",
+        "sensor": get_hostname() ?? "",
+        "client_ip": p.client,
+        "qname": downcase(p.name),
+        "qtype": p.qtype
+      }
+
+  # [INFO] 10.0.0.5:53211 - 4242 "A IN www.example.com. udp 40 false 512" NXDOMAIN qr,rd,ra 40 0.000123s
+  coredns_dns:
+    type: remap
+    inputs: [coredns]
+    drop_on_error: true
+    source: |
+      p = parse_regex!(.message, r'\[INFO\] \[?(?P<client>[0-9a-fA-F:.]+?)\]?:\d+ - \d+ "(?P<qtype>\S+) IN (?P<name>\S+) \S+ \d+ \S+ \d+" (?P<rcode>\S+)')
+      . = {
+        "ts": timestamp(.timestamp) ?? now(),
+        "tenant": get_env_var("DECOY_TENANT") ?? "",
+        "source": "coredns",
+        "sensor": get_hostname() ?? "",
+        "client_ip": p.client,
+        "qname": downcase(replace(p.name, r'\.$', "")),
+        "qtype": p.qtype,
+        "rcode": p.rcode
+      }
+

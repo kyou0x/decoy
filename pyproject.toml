@@ -36,6 +36,7 @@ dataset = ["pyarrow==26.0.1"]
 [project.scripts]
 decoy = "decoy.cli:main"
 decoy-dataset = "decoy.dataset.cli:main"
+decoy-detect = "decoy.analytics.cli:main"
 
 [dependency-groups]
 dev = [
@@ -70,6 +71,8 @@ ignore = ["E501"]
 "scripts/**" = ["S101", "S105", "S311"]
 # Enum labels and field names (API_TOKEN, PASSWORD, ...) are kinds of bait, not secrets.
 "decoy/db/enums.py" = ["S105"]
+# ClickHouse SQL is composed from module constants only; every value is a query parameter.
+"decoy/analytics/queries.py" = ["S608"]
 "decoy/decoys/types.py" = ["S105"]
 # Lab runner drives `docker` with a fixed argv list (no shell) against the isolated range.
 "lab/runner/decoy_lab/run.py" = ["S603", "S607"]

@@ -1,0 +1,8 @@
+key: ids-alert-burst
+name: IDS alert burst
+description: Many IDS alerts with the host as source in one window.
+severity: medium
+techniques: []
+when:
+  all:
+    - {field: metrics.ids_alert_count, op: gte, value: 20}
