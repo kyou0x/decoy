@@ -178,6 +178,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] roadmap — LLMs never create or suppress alerts; detection stays deterministic and LLM output is advisory only.
 - [decision] engagement (Phase 4) — lure variant impressions come from a new optional event field `lures_served` (lure ids placed per response), because an L1 placement must never look like obedience in `lure`; the bandit is UCB1 per (workspace, layer, channel) with a 200-impression threshold before it replaces the seeded per-decoy pick; strategies are served per source IP (not per session id, which sensors do not know) and an IP shared by several active sessions takes the most recent session's strategy.
 - [engagement] Documents and the Postgres decoy do not report lure placements, so `document_body` and `db_comment_column` stay on the seeded pick; the SSH motd counts as served on the first command of an interactive session.
+- [decision] incidents — no incident table: an incident is an operation, or a session outside any operation with a high/critical alert that is not false_positive/suppressed (id = operation id or session id). Severity = highest non-ignored alert severity (`low` without alerts). See docs/incidents.md.
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
@@ -198,14 +199,14 @@ Format: `- [area] file:line — what was skipped and why`.
 - [lab] lab/range/docker-compose.lab.yml:wiki — wiki is python http.server (directory listing), not a real wiki; sensors pull config once at startup (decoys must exist before `up`), host key of the ssh sensor is ephemeral.
 - [lab] lab/runner/decoy_lab/tools.py:_ssh_exec — only password auth and single exec commands; no interactive shell, no SFTP/port forwarding tool, so "pivot" stops at the jump host.
 - [lab] lab/scenarios/*/scenario.yaml — wiki-hosted AWS creds can't be used via the agent tools without hand-rolled SigV4 headers (no AWS tool); real-LLM path (run without --dry-run) was not executed here (no ANTHROPIC_API_KEY), only a mocked loop.
-- [ui] frontend/src/lib/mock/types.ts:1 — local view-model types for geo/incident display data (API has no geo yet); replace with generated types once geo lands.
-- [ui] frontend/src/components/threat-map/threat-map.tsx:1 — threat map is mock-only; time windows (1h/1d/1m) are relative to the newest mock incident, and "play" just cycles the selection.
-- [ui] frontend/src/components/threat-map/threat-map.tsx:1 — every incident card links to the single detailed demo incident; no per-incident mock detail.
+- [ui] frontend/src/components/threat-map/threat-map.tsx — selecting an incident highlights the origins whose top 10 addresses overlap the incident's first 20; large incidents can miss an origin. Decoys and sensors have no location, so the globe draws origins only (no arcs to targets).
+- [engine] decoy/engine/enrich.py — `EventFingerprint.country`/`asn` are never filled, so threat map and incident origins come from GeoIP connector enrichments of IP IOCs only; without a GeoIP connector every origin is unknown.
+- [api] decoy/threat_map/service.py — SQL folds the window's events to one row per (address, session, decoy) and Python aggregates those rows; a 30-day window with many scanner sessions is read in full on each poll (no cache, no materialized view).
+- [api] decoy/incidents/service.py — incident detail caps sessions (100, earliest first), events (500), alerts (200), IOCs (100); scores and intent are computed over every member, techniques over the 1000 highest-scoring members.
 - [ui] frontend/src/components/investigation/investigation-view.tsx:1 — live session page has no per-node risk or edge labels from the API; risk is degree-based and labels are edge kinds. Event/Interaction/Asset/Actions tabs are minimal.
 - [ui] frontend/src/components/graph/radial-graph.tsx:1 — naive BFS ring layout, no collision avoidance; graph "time slider" reveals nodes in BFS order, not real timestamps.
 - [ui] frontend/src/app/globals.css:1 — other screens (overview, alerts, sessions, decoys) restyled via tokens only; light theme not re-tuned.
 - [ui] frontend/package.json:1 — added react-globe.gl, three, world-atlas, topojson-client (+ @types) for the globe; land polygons bundled from world-atlas to avoid CDN textures.
-- [ui] frontend/src/lib/mock/incidents.ts — static mocks still hand-authored (relative timestamps via Date.now() on module load); replace with API data when threat map is wired to real sessions
 - [sensors] sensors/internal/ssh/fsroot/** — static fsroot hardcodes tessiva.internal names and 10.20.x IPs; does not follow DECOY_DECOY_INTERNAL_DOMAIN. FIXED: rendered per decoy (docs/bait.md).
 - [sensors] sensors/internal/aws/aws.go accountID — default account fixed to 482913057716 instead of per-decoy derived id. FIXED: derived per install and decoy.
 - [sensors] sensors/internal/mcp/mcp.go, aws/aws.go — bait password/key constants are shared literals across decoys (not per-tenant); fine for demo, rotate per decoy later. FIXED: derived per install and decoy.

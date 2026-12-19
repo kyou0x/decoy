@@ -2,52 +2,17 @@
 
 import { useParams } from "next/navigation";
 import { useMemo } from "react";
-import type { EventRead, Severity } from "@/client/types.gen";
 import { ErrorState } from "@/components/common/error-state";
 import { PageBody } from "@/components/common/page-header";
 import { InvestigationView } from "@/components/investigation/investigation-view";
-import type {
-  InvestigationData,
-  TimelineItem,
-} from "@/components/investigation/types";
-import { eventSummary } from "@/components/sessions/timeline-tab";
+import { toTimeline } from "@/components/investigation/timeline";
+import type { InvestigationData } from "@/components/investigation/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKnownActorNames } from "@/hooks/use-known-actors";
 import { operationLabel } from "@/hooks/use-operations";
 import { useEvents, useSession, useSessionGraph } from "@/hooks/use-sessions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorStatus } from "@/lib/api";
-
-function eventSeverity(e: EventRead): Severity {
-  if (e.canary_hit || e.instruction_canary_hit) return "critical";
-  if (e.response_code !== null && e.response_code >= 400) return "medium";
-  return "low";
-}
-
-const WEIGHT: Record<Severity, number> = {
-  low: 0.2,
-  medium: 0.5,
-  high: 0.75,
-  critical: 0.95,
-};
-
-function toTimeline(events: EventRead[]): TimelineItem[] {
-  return events.map((e, i) => {
-    const sev = eventSeverity(e);
-    const tags: string[] = [];
-    if (e.canary_hit) tags.push("canary hit");
-    if (e.instruction_canary_hit) tags.push("instruction canary");
-    return {
-      id: e.id,
-      at: e.occurred_at,
-      title: `${i + 1}. ${eventSummary(e)}`,
-      detail: `${e.protocol} ${e.action} from ${e.src_ip}`,
-      severity: sev,
-      weight: WEIGHT[sev],
-      tags,
-    };
-  });
-}
 
 export default function SessionDetailPage() {
   const workspaceId = useWorkspaceId();

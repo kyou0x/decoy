@@ -6,7 +6,8 @@ import { MeshPhongMaterial } from "three";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import countries from "world-atlas/countries-110m.json";
-import type { MockIncident, MockSite } from "@/lib/mock";
+import type { ThreatOrigin } from "@/client/types.gen";
+import { dominantClass, esc, originKey, originName } from "./origins";
 import { CLS_HEX, hexAlpha } from "./palette";
 
 export type GlobePulse = {
@@ -16,22 +17,16 @@ export type GlobePulse = {
   color: string;
 };
 
+type Located = ThreatOrigin & { lat: number; lng: number };
+
 type PointD = {
+  key: string;
   lat: number;
   lng: number;
   color: string;
   alt: number;
   radius: number;
   label: string;
-  incidentId: string;
-};
-
-type ArcD = {
-  incident: MockIncident;
-  startLat: number;
-  startLng: number;
-  endLat: number;
-  endLng: number;
 };
 
 type RingD = {
@@ -43,38 +38,38 @@ type RingD = {
   period: number;
 };
 
-const SITE_HEX = "#7dd3fc";
+type LabelD = { key: string; lat: number; lng: number; text: string };
+
+const LABELS = 8;
 
 function tooltip(html: string): string {
   return `<div style="padding:6px 9px;font:11px/1.4 Inter,sans-serif;background:#0d1119f2;border:1px solid #26304a;border-radius:6px;color:#e5e9f2;box-shadow:0 8px 24px #0008">${html}</div>`;
 }
 
-function siteElement(site: MockSite, hits: number): HTMLElement {
+function labelElement(text: string): HTMLElement {
   const el = document.createElement("div");
   el.style.cssText =
-    "transform:translate(-50%,-100%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px";
-  el.innerHTML = `
-    <div style="display:flex;align-items:center;gap:5px;padding:2px 6px;border-radius:4px;background:#0b1220d9;border:1px solid #7dd3fc55;font:600 10px Inter,sans-serif;color:#e0f2fe;white-space:nowrap;box-shadow:0 0 12px #38bdf833">
-      <svg width="10" height="10" viewBox="0 0 32 32"><path d="M16 2.5 27.7 9.25v13.5L16 29.5 4.3 22.75V9.25Z" fill="none" stroke="#7dd3fc" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="#e0f2fe"/></svg>
-      ${site.region}
-      <span style="color:#fca5a5;font-family:'JetBrains Mono',monospace">${hits}</span>
-    </div>
-    <div style="width:1px;height:10px;background:linear-gradient(#7dd3fc,transparent)"></div>`;
+    "transform:translate(-50%,-140%);pointer-events:none;padding:1px 5px;border-radius:4px;background:#0b1220d9;border:1px solid #7dd3fc40;font:600 10px 'JetBrains Mono',monospace;color:#e0f2fe;white-space:nowrap";
+  el.textContent = text;
   return el;
 }
 
+function located(o: ThreatOrigin): o is Located {
+  return o.lat !== null && o.lng !== null;
+}
+
 export default function ThreatGlobe({
-  incidents,
-  sites,
-  selectedId,
+  origins,
+  selectedKey,
+  highlighted,
   pulses,
   onSelect,
 }: {
-  incidents: MockIncident[];
-  sites: MockSite[];
-  selectedId: string | null;
+  origins: ThreatOrigin[];
+  selectedKey: string | null;
+  highlighted: Set<string>;
   pulses: GlobePulse[];
-  onSelect: (id: string | null) => void;
+  onSelect: (key: string | null) => void;
 }) {
   const ref = useRef<GlobeMethods | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
@@ -94,16 +89,14 @@ export default function ThreatGlobe({
     const topo = countries as unknown as Topology<{
       countries: GeometryCollection;
     }>;
-    return feature(topo, topo.objects.countries).features;
+    // h3-js 4.5 `polygonToCells` throws (code 1) on the 110m North Korea shape at
+    // resolution 3, which surfaces as an uncaught runtime error; skip its land dots.
+    return feature(topo, topo.objects.countries).features.filter(
+      (f) => f.id !== "408",
+    );
   }, []);
 
-  const siteById = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
-
-  const hitsBySite = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of incidents) m.set(i.siteId, (m.get(i.siteId) ?? 0) + 1);
-    return m;
-  }, [incidents]);
+  const placed = useMemo(() => origins.filter(located), [origins]);
 
   useEffect(() => {
     const el = box.current;
@@ -116,7 +109,7 @@ export default function ThreatGlobe({
     return () => ro.disconnect();
   }, []);
 
-  // Initial camera, renderer and controls tuning.
+  // Initial camera and controls tuning.
   useEffect(() => {
     const g = ref.current;
     if (!g) return;
@@ -130,64 +123,61 @@ export default function ThreatGlobe({
   useEffect(() => {
     const controls = ref.current?.controls();
     if (!controls) return;
-    controls.autoRotate = selectedId === null;
+    controls.autoRotate = selectedKey === null && highlighted.size === 0;
     controls.autoRotateSpeed = 0.35;
-  }, [selectedId]);
+  }, [selectedKey, highlighted]);
 
-  const arcs = useMemo<ArcD[]>(
-    () =>
-      incidents.flatMap((i) => {
-        const site = siteById.get(i.siteId);
-        if (!site) return [];
-        return [
-          {
-            incident: i,
-            startLat: i.origin.lat,
-            startLng: i.origin.lng,
-            endLat: site.lat,
-            endLng: site.lng,
-          },
-        ];
-      }),
-    [incidents, siteById],
-  );
+  useEffect(() => {
+    const sel = placed.find((o) => originKey(o) === selectedKey);
+    if (!sel || !ref.current) return;
+    ref.current.pointOfView({ lat: sel.lat, lng: sel.lng, altitude: 2 }, 1000);
+  }, [selectedKey, placed]);
 
-  const points = useMemo<PointD[]>(
-    () =>
-      incidents.map((i) => ({
-        lat: i.origin.lat,
-        lng: i.origin.lng,
-        color: CLS_HEX[i.classification],
-        alt: 0.008 + (i.score / 100) * 0.035,
-        radius: selectedId === i.id ? 0.6 : 0.42,
-        label: `<b>${i.origin.ip}</b><br/><span style="color:#94a3b8">${i.origin.city}, ${i.origin.country}</span><br/><span style="color:${CLS_HEX[i.classification]}">${i.classification.replace("_", " ")}</span> &middot; score ${i.score}`,
-        incidentId: i.id,
-      })),
-    [incidents, selectedId],
-  );
+  const points = useMemo<PointD[]>(() => {
+    const max = Math.max(1, ...placed.map((o) => o.events));
+    return placed.map((o) => {
+      const key = originKey(o);
+      const cls = dominantClass(o);
+      const focus = key === selectedKey || highlighted.has(key);
+      return {
+        key,
+        lat: o.lat,
+        lng: o.lng,
+        color: CLS_HEX[cls],
+        alt: 0.01 + (Math.log1p(o.events) / Math.log1p(max)) * 0.12,
+        radius: focus ? 0.75 : 0.35 + Math.min(0.3, o.sessions / 40),
+        label: `<b>${esc(originName(o))}</b><br/><span style="color:#94a3b8">${o.events} events &middot; ${o.sessions} sessions &middot; ${o.src_ip_count} addresses</span><br/><span style="color:${CLS_HEX[cls]}">${cls.replace("_", " ")}</span>${o.live_sessions ? ` &middot; <span style="color:#34d399">${o.live_sessions} live</span>` : ""}`,
+      };
+    });
+  }, [placed, selectedKey, highlighted]);
 
   const rings = useMemo<RingD[]>(() => {
-    const base: RingD[] = sites.map((s) => ({
-      lat: s.lat,
-      lng: s.lng,
-      color: SITE_HEX,
-      maxR: 3.2,
-      speed: 1.2,
-      period: 2200,
-    }));
-    const sel = incidents.find((i) => i.id === selectedId);
-    if (sel) {
-      base.push({
-        lat: sel.origin.lat,
-        lng: sel.origin.lng,
-        color: CLS_HEX[sel.classification],
-        maxR: 6,
-        speed: 2.5,
-        period: 900,
-      });
+    const out: RingD[] = [];
+    for (const o of placed) {
+      const key = originKey(o);
+      const color = CLS_HEX[dominantClass(o)];
+      if (key === selectedKey || highlighted.has(key)) {
+        out.push({
+          lat: o.lat,
+          lng: o.lng,
+          color,
+          maxR: 6,
+          speed: 2.5,
+          period: 900,
+        });
+      } else if (o.live_sessions > 0) {
+        out.push({
+          lat: o.lat,
+          lng: o.lng,
+          color,
+          maxR: 3.2,
+          speed: 1.2,
+          period: 2200,
+        });
+      }
     }
     for (const p of pulses) {
-      base.push({
+      out.push({
         lat: p.lat,
         lng: p.lng,
         color: p.color,
@@ -196,36 +186,22 @@ export default function ThreatGlobe({
         period: 700,
       });
     }
-    return base;
-  }, [sites, incidents, selectedId, pulses]);
+    return out;
+  }, [placed, selectedKey, highlighted, pulses]);
 
-  const siteLabels = useMemo(
+  const labels = useMemo<LabelD[]>(
     () =>
-      sites.map((s) => ({
-        site: s,
-        lat: s.lat,
-        lng: s.lng,
-        alt: 0.02,
-        hits: hitsBySite.get(s.id) ?? 0,
-      })),
-    [sites, hitsBySite],
+      [...placed]
+        .sort((a, b) => b.events - a.events)
+        .slice(0, LABELS)
+        .map((o) => ({
+          key: originKey(o),
+          lat: o.lat,
+          lng: o.lng,
+          text: `${o.country ?? "?"} ${o.events}`,
+        })),
+    [placed],
   );
-
-  useEffect(() => {
-    const sel = arcs.find((a) => a.incident.id === selectedId);
-    if (!sel || !ref.current) return;
-    let dLng = sel.endLng - sel.startLng;
-    while (dLng > 180) dLng -= 360;
-    while (dLng < -180) dLng += 360;
-    ref.current.pointOfView(
-      {
-        lat: (sel.startLat + sel.endLat) / 2,
-        lng: sel.startLng + dLng / 2,
-        altitude: 2.15,
-      },
-      1200,
-    );
-  }, [selectedId, arcs]);
 
   return (
     <div ref={box} className="absolute inset-0">
@@ -255,7 +231,7 @@ export default function ThreatGlobe({
         pointResolution={12}
         pointsMerge={false}
         pointLabel={(d: object) => tooltip((d as PointD).label)}
-        onPointClick={(d: object) => onSelect((d as PointD).incidentId)}
+        onPointClick={(d: object) => onSelect((d as PointD).key)}
         ringsData={rings}
         ringLat="lat"
         ringLng="lng"
@@ -267,52 +243,15 @@ export default function ThreatGlobe({
         ringPropagationSpeed="speed"
         ringRepeatPeriod="period"
         ringAltitude={0.004}
-        htmlElementsData={siteLabels}
+        htmlElementsData={labels}
         htmlLat="lat"
         htmlLng="lng"
-        htmlAltitude="alt"
-        htmlElement={(d: object) => {
-          const s = d as (typeof siteLabels)[number];
-          return siteElement(s.site, s.hits);
-        }}
+        htmlAltitude={0.02}
+        htmlElement={(d: object) => labelElement((d as LabelD).text)}
         htmlElementVisibilityModifier={(el: HTMLElement, visible: boolean) => {
           el.style.opacity = visible ? "1" : "0";
           el.style.transition = "opacity 250ms";
         }}
-        arcsData={arcs}
-        arcStartLat="startLat"
-        arcStartLng="startLng"
-        arcEndLat="endLat"
-        arcEndLng="endLng"
-        arcColor={(d: object) => {
-          const a = d as ArcD;
-          const hex = CLS_HEX[a.incident.classification];
-          const dim = selectedId !== null && selectedId !== a.incident.id;
-          return [
-            hexAlpha(hex, dim ? 0.06 : 0.15),
-            hexAlpha(hex, dim ? 0.15 : 1),
-          ];
-        }}
-        arcStroke={(d: object) =>
-          (d as ArcD).incident.id === selectedId ? 1.1 : 0.45
-        }
-        arcDashLength={0.55}
-        arcDashGap={0.15}
-        arcDashInitialGap={(d: object) =>
-          (Number.parseInt((d as ArcD).incident.id.slice(-2), 10) % 5) / 5
-        }
-        arcDashAnimateTime={(d: object) =>
-          (d as ArcD).incident.classification === "ai_agent" ? 1400 : 2600
-        }
-        arcAltitudeAutoScale={0.42}
-        arcLabel={(d: object) => {
-          const i = (d as ArcD).incident;
-          const site = siteById.get(i.siteId);
-          return tooltip(
-            `<b>${i.title}</b><br/><span style="color:#94a3b8">${i.origin.ip} &rarr; ${site?.name ?? "decoy"}</span>`,
-          );
-        }}
-        onArcClick={(d: object) => onSelect((d as ArcD).incident.id)}
       />
     </div>
   );
