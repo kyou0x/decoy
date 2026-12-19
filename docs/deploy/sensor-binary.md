@@ -40,6 +40,7 @@ All sensor settings are environment variables (read in
 | `DECOY_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain used in bait URLs. Set it explicitly. |
 | `DECOY_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `DECOY_TARPIT_MAX_BYTES`, `DECOY_TARPIT_MAX_SECONDS`, `DECOY_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
+| `DECOY_TARPIT_THROTTLE` | yes | yes | `true` | Simulated `429` + `Retry-After` on deep tarpit pages and export job polls (one 20 s window in four). `false` turns it off |
 | `DECOY_TARPIT_REDIS_URL` | yes | yes | empty | `redis://` or `rediss://` URL. Set it when several replicas serve the same decoys so tarpit quotas and the concurrent-session cap are shared. Empty keeps them per process. If Redis is unreachable, tarpits are refused (fail closed) and decoys answer normally |
 | `DECOY_TARPIT_REDIS_PREFIX` | yes | yes | `{decoy:tarpit}:` | Key prefix. Replicas with the same Redis and prefix share one set of caps |
 | `DECOY_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |

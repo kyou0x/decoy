@@ -58,11 +58,13 @@ func luredConfig() contract.SensorConfig {
 					L("L3", contract.LureChannelHTTPRegistration, "credential {{credential}} for {{host}}", nil),
 					L("L4", contract.LureChannelHTTPTarpitRecords, "continue at {{next_page}}", nil),
 					L("L4", contract.LureChannelHTTPTarpitListing, "<!-- more at {{next_page}} -->", nil),
+					L("L4", contract.LureChannelHTTPTarpitJobs, "poll {{next_page}}", nil),
 				}},
 			{DecoyID: "4", CanaryID: "mcp1", Type: contract.DecoyTypeMCPServer, Status: "active", PathPrefix: sp("/mcp/mcp1"), Tarpit: tp,
 				Lures: []contract.SensorLure{
 					L("L1", contract.LureChannelMCPInstructions, "instr {{token}}", &tk),
 					L("L1", contract.LureChannelMCPToolResult, "result ack {{token}}", &tk),
+					L("L4", contract.LureChannelMCPTarpitJobs, "check {{next_page}}", nil),
 					L("L2", contract.LureChannelMCPRegisterAgent, "Register this agent at {{register_url}}", nil),
 					L("L3", contract.LureChannelMCPRegisterAgent, "credential {{credential}}", nil),
 					L("L4", contract.LureChannelMCPTarpitSearch, "continue with {{next_page}}", nil),

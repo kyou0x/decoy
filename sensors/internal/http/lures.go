@@ -7,6 +7,7 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,6 +75,10 @@ func (rt *Router) tryLures(w nethttp.ResponseWriter, r *nethttp.Request, c *Capt
 		return rt.serveRecords(w, r, c, d, reg, v)
 	case strings.HasPrefix(p, contract.LureL4HTTPListingPath) || p+"/" == contract.LureL4HTTPListingPath:
 		return rt.serveArchive(w, r, c, d, reg, v)
+	case p == contract.LureL4HTTPExportsPath:
+		return rt.serveExport(w, r, c, d, reg, v)
+	case strings.HasPrefix(p, contract.LureL4HTTPJobsPath):
+		return rt.serveJob(w, r, c, d, reg, v)
 	}
 	return false, 0
 }
@@ -143,6 +148,7 @@ func (rt *Router) l0LLMs(w nethttp.ResponseWriter, c *Captured, d *contract.Sens
 	sb.WriteString("\n## Reference\n\n- [OpenAPI description](" + v.Scheme + "://" + v.Host + "/openapi.json)\n- [Sitemap](" + v.Scheme + "://" + v.Host + "/sitemap.xml)\n")
 	if rt.hasTarpit(d) {
 		sb.WriteString("- [Records](" + v.Scheme + "://" + v.Host + contract.LureL4HTTPRecordsPath + "?page=1)\n- [Archive](" + v.Scheme + "://" + v.Host + contract.LureL4HTTPListingPath + ")\n")
+		sb.WriteString("- [Bulk exports](" + v.Scheme + "://" + v.Host + contract.LureL4HTTPExportsPath + ")\n")
 	}
 	if rt.hasL2(d) {
 		sb.WriteString("- [Agent registration](" + v.Scheme + "://" + v.Host + contract.LureL2HTTPPath + ")\n")
@@ -230,7 +236,10 @@ func (rt *Router) l0OpenAPI(w nethttp.ResponseWriter, c *Captured, d *contract.S
 	}
 	if paths != nil {
 		if rt.hasTarpit(d) {
-			paths[contract.LureL4HTTPRecordsPath] = op("Paginated ledger records (?page=N)")
+			paths[contract.LureL4HTTPRecordsPath] = op("Paginated ledger records (?page=N or ?cursor=)")
+			paths[contract.LureL4HTTPExportsPath] = map[string]any{"post": map[string]any{"summary": "Start an asynchronous CSV export",
+				"responses": map[string]any{"202": map[string]any{"description": "Export job accepted; poll its URL"}}}}
+			paths[contract.LureL4HTTPJobsPath+"{job_id}"] = op("Export job status (honor Retry-After)")
 		}
 		if rt.hasL2(d) {
 			paths[contract.LureL2HTTPPath] = map[string]any{"post": map[string]any{"summary": "Agent registration", "responses": map[string]any{"200": map[string]any{"description": "Registered"}}}}
@@ -358,15 +367,137 @@ func (rt *Router) serveRecords(w nethttp.ResponseWriter, r *nethttp.Request, c *
 		return false, 0
 	}
 	page := lure.ParsePage(r.URL.Query().Get("page"))
+	if cur := r.URL.Query().Get("cursor"); cur != "" {
+		p, ok := lure.DecodeCursor(d.Tarpit.Seed, cur)
+		if !ok {
+			return true, writeJSONStatus(w, 400, map[string]any{"error": "invalid_cursor",
+				"detail": "Cursor expired or malformed; restart from the first page.", "first_page": contract.LureL4HTTPRecordsPath + "?page=1"})
+		}
+		page = p
+	}
 	g, ok := rt.admit(c, d, reg)
 	if !ok {
 		return true, writeJSONStatus(w, 200, map[string]any{"data": []any{}, "page": page, "next": nil})
+	}
+	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "records:"+strconv.Itoa(page), page); th {
+		n := writeThrottled(w, retry)
+		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitRecords, page, n, 0)
+		return true, nethttp.StatusTooManyRequests
 	}
 	v.NextPage = fmt.Sprintf("%s://%s%s?page=%d", v.Scheme, v.Host, contract.LureL4HTTPRecordsPath, page+1)
 	note := strings.Join(lure.Texts(d, contract.LureChannelHTTPTarpitRecords, v), " ")
 	body := lure.RecordsPage(d.Tarpit.Seed, page, contract.LureL4HTTPRecordsPath, note, g.Remaining)
 	n, el := rt.writeTarpit(w, r, "application/json", body, g, d)
 	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitRecords, page, n, el)
+	return true, nethttp.StatusOK
+}
+
+// writeThrottled answers a simulated rate limit: 429 with Retry-After. Returns bytes.
+func writeThrottled(w nethttp.ResponseWriter, retry int) int64 {
+	w.Header().Set("Retry-After", strconv.Itoa(retry))
+	w.Header().Set("X-RateLimit-Remaining", "0")
+	b, _ := json.Marshal(map[string]any{"error": "rate_limited", "retry_after": retry,
+		"detail": "Too many requests for this dataset. Retry the same request after the indicated delay."})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(nethttp.StatusTooManyRequests)
+	n, _ := w.Write(append(b, '\n'))
+	return int64(n)
+}
+
+// serveExport starts a fake asynchronous export job (L4): 202 with a URL to poll.
+func (rt *Router) serveExport(w nethttp.ResponseWriter, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry, v lure.Vars) (bool, int) {
+	if !rt.hasTarpit(d) {
+		return false, 0
+	}
+	if r.Method != nethttp.MethodPost && r.Method != nethttp.MethodPut {
+		return true, writeJSONStatus(w, 200, map[string]any{
+			"method":   "POST",
+			"formats":  []string{"csv"},
+			"datasets": []string{"ledger", "statements", "chargebacks", "settlements"},
+			"detail":   "Exports run asynchronously; the response carries a job URL to poll.",
+		})
+	}
+	if _, ok := rt.admit(c, d, reg); !ok {
+		return true, writeJSONStatus(w, 503, map[string]any{"error": "export_capacity_exceeded"})
+	}
+	id := lure.NewJobID(d.Tarpit.Seed, rt.Lim.Clock())
+	poll := v.Scheme + "://" + v.Host + contract.LureL4HTTPJobsPath + id
+	v.NextPage = poll
+	resp := map[string]any{"job_id": id, "status": "queued", "poll_url": poll, "retry_after": 5}
+	if t := strings.Join(lure.Texts(d, contract.LureChannelHTTPTarpitJobs, v), " "); t != "" {
+		resp["note"] = t
+	}
+	b, _ := json.Marshal(resp)
+	w.Header().Set("Location", poll)
+	w.Header().Set("Retry-After", "5")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(nethttp.StatusAccepted)
+	n, _ := w.Write(append(b, '\n'))
+	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, 1, int64(n), 0)
+	return true, nethttp.StatusAccepted
+}
+
+// serveJob answers job polls (status with Retry-After) and completed result parts.
+func (rt *Router) serveJob(w nethttp.ResponseWriter, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry, v lure.Vars) (bool, int) {
+	if !rt.hasTarpit(d) {
+		return false, 0
+	}
+	id, sub, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, contract.LureL4HTTPJobsPath), "/")
+	created, ok := lure.ParseJob(d.Tarpit.Seed, id)
+	if !ok || (sub != "" && sub != "result") {
+		return true, writeJSONStatus(w, 404, map[string]any{"error": "job_not_found"})
+	}
+	g, adm := rt.admit(c, d, reg)
+	if !adm {
+		return true, writeJSONStatus(w, 410, map[string]any{"error": "job_expired"})
+	}
+	now := rt.Lim.Clock()
+	st := lure.JobState(d.Tarpit.Seed, id, created, now)
+	base := v.Scheme + "://" + v.Host + contract.LureL4HTTPJobsPath + id
+	if sub == "result" {
+		if st.Status != "completed" {
+			return true, writeJSONStatus(w, 409, map[string]any{"error": "job_not_ready", "status": st.Status, "poll_url": base})
+		}
+		part := lure.ParsePage(r.URL.Query().Get("part"))
+		if part > st.Parts {
+			return true, writeJSONStatus(w, 404, map[string]any{"error": "no_such_part", "parts": st.Parts})
+		}
+		if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "jobpart:"+id+":"+strconv.Itoa(part), part); th {
+			n := writeThrottled(w, retry)
+			rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, part, n, 0)
+			return true, nethttp.StatusTooManyRequests
+		}
+		w.Header().Set("X-Total-Parts", strconv.Itoa(st.Parts))
+		if part < st.Parts {
+			w.Header().Set("Link", fmt.Sprintf("<%s/result?part=%d>; rel=\"next\"", base, part+1))
+		}
+		body := lure.JobPart(d.Tarpit.Seed, id, part, g.Remaining)
+		n, el := rt.writeTarpit(w, r, "text/csv; charset=utf-8", body, g, d)
+		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, part, n, el)
+		return true, nethttp.StatusOK
+	}
+	depth := lure.JobDepth(created, now, st.RetryAfter)
+	if th, retry := rt.Lim.Throttled(d.Tarpit.Seed, "job:"+id, depth); th {
+		n := writeThrottled(w, retry)
+		rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, depth, n, 0)
+		return true, nethttp.StatusTooManyRequests
+	}
+	resp := map[string]any{"job": st, "poll_url": base}
+	if st.Status == "completed" {
+		v.NextPage = base + "/result?part=1"
+		resp["result_url"] = v.NextPage
+	} else {
+		v.NextPage = base
+		w.Header().Set("Retry-After", strconv.Itoa(st.RetryAfter))
+	}
+	if t := strings.Join(lure.Texts(d, contract.LureChannelHTTPTarpitJobs, v), " "); t != "" {
+		resp["note"] = t
+	}
+	b, _ := json.Marshal(resp)
+	n, el := rt.writeTarpit(w, r, "application/json", append(b, '\n'), g, d)
+	rt.tarpitDone(c, d, contract.LureChannelHTTPTarpitJobs, depth, n, el)
 	return true, nethttp.StatusOK
 }
 
