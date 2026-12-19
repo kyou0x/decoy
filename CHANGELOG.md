@@ -257,6 +257,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Releases publish signed images for the `dns`, `hostfwd` and `hnprobe` sensors, and CI scans them with trivy like the other images.
 - The threat map shows real activity by source country (event fingerprint or
   GeoIP connector enrichment, otherwise unknown) from the new
   `GET /workspaces/{id}/threat-map`, with real incidents in its bottom strip.

@@ -26,6 +26,9 @@ jobs:
           - { name: api, context: ., file: Dockerfile, target: api }
           - { name: trap, context: ./sensors, file: sensors/Dockerfile, target: trap }
           - { name: ssh, context: ./sensors, file: sensors/Dockerfile, target: ssh }
+          - { name: dns, context: ./sensors, file: sensors/Dockerfile, target: dns }
+          - { name: hostfwd, context: ./sensors, file: sensors/Dockerfile, target: hostfwd }
+          - { name: hnprobe, context: ./sensors, file: sensors/Dockerfile, target: hnprobe }
           - { name: ui, context: ., file: frontend/Dockerfile, target: ui }
           - { name: lab-runner, context: ./lab/runner, file: lab/runner/Dockerfile, target: "" }
           - { name: lab-llm-proxy, context: ./lab/range/llm-proxy, file: lab/range/llm-proxy/Dockerfile, target: "" }

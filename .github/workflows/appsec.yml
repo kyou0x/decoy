@@ -88,6 +88,9 @@ jobs:
           - { name: api, context: ., file: Dockerfile, target: api }
           - { name: trap, context: ./sensors, file: sensors/Dockerfile, target: trap }
           - { name: ssh, context: ./sensors, file: sensors/Dockerfile, target: ssh }
+          - { name: dns, context: ./sensors, file: sensors/Dockerfile, target: dns }
+          - { name: hostfwd, context: ./sensors, file: sensors/Dockerfile, target: hostfwd }
+          - { name: hnprobe, context: ./sensors, file: sensors/Dockerfile, target: hnprobe }
           - { name: ui, context: ., file: frontend/Dockerfile, target: ui }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
