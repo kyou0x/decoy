@@ -17,6 +17,7 @@ import { TableSkeleton } from "@/components/common/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAlerts, useUpdateAlert } from "@/hooks/use-alerts";
+import { useKnownActorNames } from "@/hooks/use-known-actors";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
 
@@ -28,6 +29,7 @@ const FILTERS: { value: string; label: string; status?: AlertStatus[] }[] = [
     label: "Resolved",
     status: ["resolved", "false_positive"],
   },
+  { value: "suppressed", label: "Suppressed", status: ["suppressed"] },
   { value: "all", label: "All" },
 ];
 
@@ -38,6 +40,7 @@ export default function AlertsPage() {
   const alerts = useAlerts(workspaceId, status);
   const data = alerts.items;
   const update = useUpdateAlert(workspaceId);
+  const actorNames = useKnownActorNames(workspaceId);
   const base = `/workspaces/${workspaceId}`;
 
   function setStatus(alertId: string, next: AlertStatus) {
@@ -98,6 +101,19 @@ export default function AlertsPage() {
                       {t}
                     </span>
                   ))}
+                  {a.known_actor_id ? (
+                    <Link
+                      href={`${base}/known-actors`}
+                      className="rounded-sm bg-muted px-1.5 py-px hover:underline"
+                    >
+                      Known actor:{" "}
+                      {actorNames.get(a.known_actor_id) ?? "deleted"}
+                      {a.policy ? ` (${a.policy})` : ""}
+                      {a.original_severity
+                        ? `, was ${a.original_severity}`
+                        : ""}
+                    </Link>
+                  ) : null}
                   {a.session_id ? (
                     <Link
                       href={`${base}/sessions/${a.session_id}`}
