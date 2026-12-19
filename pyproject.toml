@@ -25,6 +25,7 @@ dependencies = [
     "networkx==3.7",
     "anthropic==2.14.0",
     "fastmcp==4.2.6",
+    "signxml==5.4.1",
 ]
 
 [dependency-groups]
@@ -33,6 +34,7 @@ dev = [
     "anyio==4.16.0",
     "ruff==0.17.6",
     "basedpyright==1.40.2",
+    "lxml-stubs==0.5.1",
 ]
 
 [build-system]
