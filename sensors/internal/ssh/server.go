@@ -74,7 +74,7 @@ func (s *Server) Serve(ctx context.Context, addr string) error {
 			}
 			return err
 		}
-		go s.handle(c, key)
+		go s.handle(ctx, c, key)
 	}
 }
 
@@ -99,7 +99,7 @@ func (s *Server) decoyFor(user, pass string) (d *registry.Registry, decoy *contr
 	return reg, nil, false
 }
 
-func (s *Server) handle(nc net.Conn, key gossh.Signer) {
+func (s *Server) handle(ctx context.Context, nc net.Conn, key gossh.Signer) {
 	defer nc.Close()
 	src := emit.SrcFromAddr(nc.RemoteAddr().String())
 	var matched *contract.SensorDecoyConfig
@@ -173,7 +173,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 	// finds the next breadcrumb in the home directory.
 	var crumb *contract.HandoffResponse
 	if matched != nil && !ev.Exempt && registry.MatchCredential(matched, user, pass) {
-		crumb = s.handoffs().Chain(context.Background(), s.Handoff, matched, contract.LureChannelSSHFile, user, ev.EventID, src.IP, clientVer)
+		crumb = s.handoffs().Chain(ctx, s.Handoff, matched, contract.LureChannelSSHFile, user, ev.EventID, src.IP, clientVer)
 	}
 
 	// Idle sessions are cut after 10 minutes.
