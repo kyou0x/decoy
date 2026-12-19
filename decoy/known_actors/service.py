@@ -70,7 +70,7 @@ class PrecisionSettingsService(BaseWorkspaceService):
         ws.precision_settings = updated.model_dump(mode="json")
         await record(
             self.session, self.role, "precision_settings.update", "workspace", ws.id,
-            meta={k: (v.value if v else None) for k, v in changes.items()},
+            meta=updated.model_dump(mode="json", include=set(changes)),
         )  # fmt: skip
         await self.session.commit()
         return updated

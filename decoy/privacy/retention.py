@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from decoy.audit.service import record
 from decoy.auth.types import SYSTEM_ROLE
 from decoy.db.models import Workspace
+from decoy.engine.types import AlertScope, PrecisionSettings
 from decoy.privacy.pseudonym import IP_PREFIX
 from decoy.privacy.types import PrivacySettings, RetentionClass, RetentionPolicy
 
@@ -82,6 +83,16 @@ def _sessions_sql(cls: RetentionClass) -> str:
         f"AND {_cls(_SESSION_INTERNAL, cls)} AND NOT EXISTS (SELECT 1 FROM alerts a "
         f"WHERE a.session_id = s.id AND a.status IN {_OPEN}) LIMIT :n"
     )
+
+
+_NOISE_SESSIONS_SQL = (
+    "SELECT s.id FROM sessions s WHERE s.workspace_id = :ws "
+    "AND s.status = 'closed' AND s.last_seen_at < :cutoff "
+    "AND s.agent_fingerprint_id IS NULL "
+    "AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.session_id = s.id) LIMIT :n"
+)
+"""Closed sessions that never alerted: under the `ai_only` scope, the ones without AI
+evidence (decoy.engine.ai_evidence)."""
 
 
 def _events_sql(cls: RetentionClass) -> str:
@@ -180,6 +191,7 @@ class WorkspaceRef:
     id: uuid.UUID
     organization_id: uuid.UUID
     privacy_settings: dict[str, Any]
+    precision_settings: dict[str, Any] | None = None
 
 
 async def purge_workspace(
@@ -207,6 +219,14 @@ async def purge_workspace(
     }
     for cls in RetentionClass:
         await _purge_class(db, out, cls, settings.policy(cls), base, now)
+    precision = PrecisionSettings.model_validate(ws.precision_settings or {})
+    if precision.alert_scope is AlertScope.AI_ONLY and precision.noise_retention_hours:
+        cutoff = now - timedelta(hours=precision.noise_retention_hours)
+        s, e, _ = await _purge_sessions(
+            db, _NOISE_SESSIONS_SQL, {"ws": ws.id, "cutoff": cutoff, "n": BATCH}
+        )
+        out.add("noise.sessions", s)
+        out.add("noise.events", e)
     if out.counts:
         await record(
             db, SYSTEM_ROLE, "privacy.retention_purge", "workspace", ws.id,
@@ -219,9 +239,12 @@ async def purge_workspace(
 async def purge_expired(db: AsyncSession, *, now: datetime | None = None) -> list[WorkspacePurge]:
     """Sweep every workspace (see the module docstring). Commits per workspace."""
     rows = await db.execute(
-        select(Workspace.id, Workspace.organization_id, Workspace.privacy_settings).order_by(
-            Workspace.id
-        )
+        select(
+            Workspace.id,
+            Workspace.organization_id,
+            Workspace.privacy_settings,
+            Workspace.precision_settings,
+        ).order_by(Workspace.id)
     )
     workspaces = [WorkspaceRef(*r) for r in rows]
     await db.commit()

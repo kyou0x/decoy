@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- "AI agents only" alert scope (Known actors > workspace policies, `alert_scope: ai_only`): only sessions with definitive AI-agent evidence (obeyed lures, self-disclosure, honeytoken handoff, `ai_agent` classification, known agent MCP client) raise alerts and IOCs; scanners and AI crawlers stay silent. Optional `noise_retention_hours` deletes closed sessions that never alerted. See `docs/precision.md`.
 - Single-VM production deployment (`deployments/single-vm/`, `docs/deploy/single-vm.md`): HTTPS console with Let's Encrypt, decoys exposed on the public address, DNS records (Cloudflare notes) and daily backups.
 - Integration guide (`docs/integrations.md`), documentation index (`docs/README.md`), `CITATION.cff`, and a README that covers deploying and integrating Decoy in your own environment.
 - Every first-party source file carries an SPDX license identifier and copyright line; CI checks it (`scripts/license_headers.py --check`).
