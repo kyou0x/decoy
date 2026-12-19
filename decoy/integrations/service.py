@@ -52,6 +52,25 @@ def decrypt_config(stored: dict[str, Any]) -> IntegrationConfig:
     return _adapter.validate_python(data)
 
 
+IOC_PUSH_TYPES = frozenset(
+    {IntegrationType.WEBHOOK, IntegrationType.SPLUNK_HEC, IntegrationType.SYSLOG}
+)
+"""Integration types that can receive IOCs (Slack is for people, not indicator streams)."""
+
+
+def _set_send_iocs(row: Integration, on: bool) -> None:
+    """Turning IOC push on starts from now: the backlog is for TAXII or the export."""
+    if on and row.type not in IOC_PUSH_TYPES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"{row.type.value} integrations cannot receive IOCs; use a webhook, Splunk HEC"
+            " or syslog integration",
+        )
+    if on and not row.send_iocs:
+        row.ioc_cursor_at, row.ioc_cursor_id = datetime.now(UTC), None
+    row.send_iocs = on
+
+
 def to_read(row: Integration) -> IntegrationRead:
     return IntegrationRead(
         id=row.id,
@@ -63,6 +82,8 @@ def to_read(row: Integration) -> IntegrationRead:
         config=decrypt_config(row.config),
         enabled=row.enabled,
         min_severity=row.min_severity,
+        send_iocs=row.send_iocs,
+        ioc_min_confidence=row.ioc_min_confidence,
         last_status=row.last_status,
         last_status_at=row.last_status_at,
         last_error=row.last_error,
@@ -101,7 +122,9 @@ class IntegrationService(BaseWorkspaceService):
             config=encrypt_config(params.config),
             enabled=params.enabled,
             min_severity=params.min_severity,
+            ioc_min_confidence=params.ioc_min_confidence,
         )
+        _set_send_iocs(row, params.send_iocs)
         self.session.add(row)
         await self.session.flush()
         await record(
@@ -120,6 +143,10 @@ class IntegrationService(BaseWorkspaceService):
             row.enabled = params.enabled
         if params.min_severity is not None:
             row.min_severity = params.min_severity
+        if params.ioc_min_confidence is not None:
+            row.ioc_min_confidence = params.ioc_min_confidence
+        if params.send_iocs is not None:
+            _set_send_iocs(row, params.send_iocs)
         if params.config is not None:
             if params.config.type != row.type:
                 raise HTTPException(

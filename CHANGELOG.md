@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IOC push: webhook, Splunk HEC and syslog integrations can receive
+  `ioc.upserted` (new, re-sighted after expiry, restored) and `ioc.revoked`
+  changes in batches, with a minimum confidence and a delivery cursor that
+  retries failures without duplicates (migration `0014`).
 - Block feeds: plain-text lists of active addresses, domains and URLs for
   firewalls and proxies (`.../feeds/ip|domain|url`), off by default.
   Enabling requires an allowlist; non-routable addresses, the install's own

@@ -71,6 +71,33 @@ allow caching for 5 minutes.
 Blocking is still your decision: review the allowlist before pointing an enforcing
 device at a feed, and start in alert-only mode if the device has one.
 
+## Pushing IOC changes
+
+Webhook, Splunk HEC and syslog integrations can also receive indicator changes: turn
+on "Also push IOC changes" in the integration (`send_iocs`, with
+`ioc_min_confidence`, default 60). The worker sends, about every minute and in
+batches of up to 500:
+
+- `ioc.upserted`: a new indicator, one sighted again after it expired, or a restored
+  one;
+- `ioc.revoked`: an analyst revoked it (sent whatever its confidence, since a
+  consumer may already hold it).
+
+Each item carries the indicator (`type`, `value`, `confidence`, `sighting_count`,
+`first_seen_at`, `last_seen_at`, `valid_until`, `revoked_at`, `revoked_reason`,
+`session_id`, `changed_at`) and an OCSF `observable`. Delivery per type:
+
+| Type | Format |
+|---|---|
+| Webhook | one POST per batch: `{"type": "ioc.batch", "iocs": [...]}`, signed with `X-Decoy-Signature` like alerts |
+| Splunk HEC | one request per batch, one event per indicator, `sourcetype` `decoy:ioc` |
+| Syslog | one RFC 5424 message per indicator, MSGID `IOC`, JSON body |
+
+Only changes made after push was turned on are sent; pull the backlog with TAXII or
+the export. A failed delivery shows in the integration's status and is retried on
+the next sweep from the same position, so nothing is skipped and nothing is sent
+twice after a success. Changes younger than two minutes wait for the next sweep.
+
 ## TAXII 2.1
 
 A read-only TAXII 2.1 server lives at `/taxii2/`; each workspace is one collection

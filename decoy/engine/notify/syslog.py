@@ -14,7 +14,7 @@ TIMEOUT_S = 10.0
 _OCSF_SEVERITY = {"low": 2, "medium": 3, "high": 4, "critical": 5}
 _SYSLOG_SEVERITY = {"low": 5, "medium": 4, "high": 3, "critical": 2}
 # OCSF observable type_id per IOC type; anything else is 99 (Other).
-_OCSF_OBSERVABLE = {
+OCSF_OBSERVABLE = {
     "ipv4": (2, "IP Address"),
     "ipv6": (2, "IP Address"),
     "url": (6, "URL String"),
@@ -25,7 +25,7 @@ _OCSF_OBSERVABLE = {
 def ocsf_observables(payload: AlertPayload) -> list[dict[str, Any]]:
     out = []
     for o in payload.get("observables") or []:
-        type_id, type_name = _OCSF_OBSERVABLE.get(o["type"], (99, "Other"))
+        type_id, type_name = OCSF_OBSERVABLE.get(o["type"], (99, "Other"))
         out.append(
             {
                 "name": f"decoy.{o['type']}",
@@ -96,14 +96,24 @@ def format_rfc5424(cfg: SyslogConfig, payload: AlertPayload) -> bytes:
     return line.encode()
 
 
-async def send(cfg: SyslogConfig, payload: AlertPayload) -> None:
-    data = format_rfc5424(cfg, payload)
+def frame(cfg: SyslogConfig, msgid: str, sd: str, ts: datetime, body: dict[str, Any]) -> bytes:
+    """One RFC 5424 message with a JSON body."""
+    pri = cfg.facility * 8 + 6  # informational
+    host = socket.gethostname() or "-"
+    stamp = ts.isoformat(timespec="milliseconds")
+    msg = json_codec.dumps(body).decode()
+    return f"<{pri}>1 {stamp} {host} {cfg.app_name} - {msgid} {sd} ﻿{msg}".encode()
+
+
+async def transmit(cfg: SyslogConfig, frames: list[bytes]) -> None:
+    """Send messages over one TCP connection (octet counting) or as UDP datagrams."""
     if cfg.transport == SyslogTransport.TCP:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(cfg.host, cfg.port), TIMEOUT_S
         )
         try:
-            writer.write(f"{len(data)} ".encode() + data)
+            for data in frames:
+                writer.write(f"{len(data)} ".encode() + data)
             await asyncio.wait_for(writer.drain(), TIMEOUT_S)
         finally:
             writer.close()
@@ -116,6 +126,11 @@ async def send(cfg: SyslogConfig, payload: AlertPayload) -> None:
         TIMEOUT_S,
     )
     try:
-        transport.sendto(data)
+        for data in frames:
+            transport.sendto(data)
     finally:
         transport.close()
+
+
+async def send(cfg: SyslogConfig, payload: AlertPayload) -> None:
+    await transmit(cfg, [format_rfc5424(cfg, payload)])

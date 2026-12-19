@@ -2,7 +2,8 @@
 
 - consumer group `engine` on `decoy:events` -> pipeline per event
 - consumer group `notify` on `decoy:alerts` -> integrations dispatch
-- every 60 s: close idle sessions (+ narrative when the LLM is enabled)
+- every 60 s: close idle sessions (+ narrative when the LLM is enabled), redeliver
+  unprocessed events, and push IOC changes to integrations with `send_iocs`
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -32,6 +33,7 @@ from decoy.db.enums import AlertStatus
 from decoy.db.models import Alert, Integration
 from decoy.db.partitions import maintain_event_partitions
 from decoy.engine.notify.dispatch import dispatch_alert_targets
+from decoy.engine.notify.iocs import push_iocs
 from decoy.engine.notify.payload import load_alert_context
 from decoy.engine.pipeline import (
     EngineCaches,
@@ -280,6 +282,13 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 logger.warning("redelivered {} unprocessed event(s) to the stream", redelivered)
         except Exception:
             logger.exception("unprocessed event redelivery failed")
+        try:
+            async with get_async_session_context_manager() as db:
+                pushed = await push_iocs(db)
+            if pushed:
+                logger.info("pushed {} IOC change(s) to integrations", pushed)
+        except Exception:
+            logger.exception("IOC push failed")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 
