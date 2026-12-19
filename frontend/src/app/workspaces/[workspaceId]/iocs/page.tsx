@@ -281,8 +281,8 @@ export default function IocsPage() {
           <DialogHeader>
             <DialogTitle>Revoke this IOC?</DialogTitle>
             <DialogDescription>
-              It leaves exports, and TAXII consumers receive the
-              indicator as revoked. New sightings keep it revoked.
+              It leaves exports, and TAXII consumers receive the indicator as
+              revoked. New sightings keep it revoked.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
