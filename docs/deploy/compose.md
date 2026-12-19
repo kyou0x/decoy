@@ -90,6 +90,6 @@ Do not remove the `decoy-pg` volume unless you intend to delete all data.
 
 - Postgres and Redis are published on `127.0.0.1` with the generated password.
   Do not expose them on a shared host without a firewall.
-- Caddy serves plain HTTP only. Put a TLS-terminating proxy in front before
-  exposing the UI to users. See `docs/TODO-HARDENING.md`.
+- The default Caddyfile serves plain HTTP only. For HTTPS and public decoys use the
+  single-VM override in [single-vm.md](single-vm.md).
 - Trap hostnames use `*.trap.localhost`, which only resolves on the same machine.

@@ -9,6 +9,7 @@ quickstart. This page lists every guide by task.
 | --- | --- |
 | [deploy/profiles.md](deploy/profiles.md) | Starter, Medium and Large deployment profiles, sizing and cost |
 | [deploy/compose.md](deploy/compose.md) | Docker Compose install, first user, demo data, optional DNS sensor |
+| [deploy/single-vm.md](deploy/single-vm.md) | One VM in production: HTTPS console, decoys exposed on a public address, DNS records |
 | [deploy/helm.md](deploy/helm.md) | Kubernetes with the signed Helm chart (HA, TLS, backups, verification) |
 | [deploy/sensor-binary.md](deploy/sensor-binary.md) | Standalone sensors next to your real assets; every sensor setting |
 | [deploy/sso.md](deploy/sso.md) | OpenID Connect and SAML 2.0 single sign-on |

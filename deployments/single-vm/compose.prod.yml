@@ -1,0 +1,78 @@
+# Single-VM production override: HTTPS console, decoys exposed on the public address.
+# Used with the base file through `.env`:
+#   COMPOSE_FILE=docker-compose.yml:deployments/single-vm/compose.prod.yml
+#   COMPOSE_PROFILES=dns            # only if you run the DNS sensor
+# See docs/deploy/single-vm.md. Replace 192.0.2.10 with the VM's public address.
+services:
+  # Real data stores: never published.
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+
+  trap:
+    ports: !override
+      - "127.0.0.1:8081:8081"   # HTTP decoys, reached through Caddy
+      - "0.0.0.0:5432:5433"     # decoy Postgres on the well-known port
+      - "0.0.0.0:8443:8443"     # trap's own TLS listener (JA4 + SNI, self-signed)
+    environment:
+      DECOY_TLS_LISTEN: 0.0.0.0:8443
+    restart: unless-stopped
+
+  ssh:
+    ports: !override
+      - "0.0.0.0:2222:2222"
+    restart: unless-stopped
+
+  dns:
+    ports: !override
+      - "192.0.2.10:53:5353/udp"
+      - "192.0.2.10:53:5353/tcp"
+    restart: unless-stopped
+
+  caddy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes: !override
+      # A directory mount, so edits to the Caddyfile are seen by `caddy reload`.
+      - ./deployments/single-vm/caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+  api:
+    restart: unless-stopped
+  worker:
+    restart: unless-stopped
+  mcp:
+    restart: unless-stopped
+  ui:
+    restart: unless-stopped
+
+  # Daily logical backup kept for 14 days in ./backups (copy it off the VM).
+  postgres-backup:
+    image: postgres:16
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          sleep 3600
+          pg_dump -h postgres -U decoy -Fc decoy > /backups/decoy-$$(date +%F).dump && \
+          find /backups -name 'decoy-*.dump' -mtime +14 -delete
+          sleep 82800
+        done
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

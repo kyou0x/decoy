@@ -233,7 +233,8 @@ Useful recipes: `just health`, `just logs`, `just gate` (lint, tests, builds),
 1. **Pick a size.** [Deployment profiles](docs/deploy/profiles.md): Starter (one small VM,
    Postgres), Medium (partitioned Postgres, more workers), Large (ClickHouse analytics,
    horizontal workers). Measure your own numbers with the [benchmark](docs/deploy/benchmark.md).
-2. **Run the control plane** with [Docker Compose](docs/deploy/compose.md) or the signed
+2. **Run the control plane** on [one VM in production](docs/deploy/single-vm.md) (HTTPS
+   console, decoys on a public address), with [Docker Compose](docs/deploy/compose.md) or the signed
    [Helm chart](docs/deploy/helm.md) (HA, TLS, backups). Air-gapped installs:
    [air-gapped.md](docs/deploy/air-gapped.md). Upgrades: [upgrade.md](docs/deploy/upgrade.md).
 3. **Make the bait look like you.** Set `DECOY_DECOY_DOMAIN` and
