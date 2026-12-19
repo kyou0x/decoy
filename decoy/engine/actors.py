@@ -2,8 +2,8 @@
 
 A session matches a known actor when every one of its events meets every criterion the
 actor sets. The actor's policy then suppresses, downgrades or tags the session's alerts,
-except when the session used a decoy (roadmap rule 6): then alerts keep their severity
-and status and are only tagged. Pure; no DB access.
+or caps them for an internal AI agent, except when the session used a decoy (roadmap
+rule 6): then alerts keep their severity and status and are only tagged. Pure; no DB access.
 """
 
 import hashlib
@@ -14,7 +14,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from decoy.db.enums import ActorPolicy, AlertStatus, Classification, Severity
+from decoy.db.enums import (
+    SEVERITY_ORDER,
+    ActorPolicy,
+    AlertStatus,
+    Classification,
+    Protocol,
+    Severity,
+)
 from decoy.db.models import Event
 from decoy.engine.analysis import AlertDraft
 from decoy.engine.context import section
@@ -24,6 +31,8 @@ ATTESTATION_HEADER = "X-Decoy-Attestation"
 ATTESTATION_VERSION = "v1"
 ATTESTATION_MAX_SKEW_S = 300
 """Accepted distance between the attested timestamp and the event time."""
+INTERNAL_AGENT_MAX_SEVERITY = Severity.LOW
+"""Cap on the alerts of an internal AI agent's session (decoy use excepted, rule 6)."""
 
 type _Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -126,6 +135,14 @@ def event_matches(spec: ActorSpec, event: Event, networks: tuple[_Network, ...])
             return False
     if m.ja4h and section(event, "fingerprint").get("ja4h") not in m.ja4h:
         return False
+    if m.mcp_clients:
+        if event.protocol != Protocol.MCP:
+            if not m.identifies_any_protocol:
+                return False
+        else:
+            client = str(section(event, "mcp").get("client_name") or "").lower()
+            if not client or not any(c.lower() in client for c in m.mcp_clients):
+                return False
     if m.attestation and not verify_attestation(spec, event):
         return False
     return m.time_window is None or in_window(m.time_window, event.occurred_at)
@@ -156,7 +173,8 @@ class PolicySource:
 
     @classmethod
     def of_actor(cls, actor: ActorSpec) -> "PolicySource":
-        return cls(f"Known actor: {actor.name}", actor.policy, actor.id)
+        kind = "Internal agent" if actor.policy is ActorPolicy.INTERNAL_AGENT else "Known actor"
+        return cls(f"{kind}: {actor.name}", actor.policy, actor.id)
 
 
 def is_exempt(event: Event) -> bool:
@@ -200,6 +218,12 @@ def apply_policy(
                 tagged = replace(tagged, status=AlertStatus.SUPPRESSED)
             case ActorPolicy.DOWNGRADE if d.severity != Severity.LOW:
                 tagged = replace(tagged, severity=Severity.LOW, original_severity=d.severity)
+            case ActorPolicy.INTERNAL_AGENT if (
+                SEVERITY_ORDER[d.severity] > SEVERITY_ORDER[INTERNAL_AGENT_MAX_SEVERITY]
+            ):
+                tagged = replace(
+                    tagged, severity=INTERNAL_AGENT_MAX_SEVERITY, original_severity=d.severity
+                )
             case _:
                 pass
         out.append(tagged)

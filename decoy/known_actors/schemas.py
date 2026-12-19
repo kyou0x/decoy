@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from decoy.db.enums import ActorPolicy, Classification, IntentStage
 from decoy.engine.types import KnownActorMatch
@@ -16,8 +16,11 @@ SIMULATE_MAX_SESSIONS = 200
 class KnownActorRead(WorkspaceResourceRead):
     name: str
     description: str
+    team: str
+    """Owning team (internal AI agents)."""
     enabled: bool
     policy: ActorPolicy
+    """`internal_agent` marks one of the organization's own AI agents."""
     match: KnownActorMatch
     expires_at: datetime | None
     attestation_key_id: str | None
@@ -30,9 +33,13 @@ class KnownActorRead(WorkspaceResourceRead):
 class KnownActorCreate(Schema):
     name: str = Field(min_length=1, max_length=128)
     description: str = Field(default="", max_length=2000)
+    team: str = Field(default="", max_length=128)
+    """Owning team, shown on AI findings (internal AI agents)."""
     enabled: bool = True
     policy: ActorPolicy
-    """`suppress`, `downgrade` or `tag`. Sessions that use a decoy are only ever tagged."""
+    """`suppress`, `downgrade`, `tag`, or `internal_agent` for the organization's own AI agents
+    (alerts capped at low and not notified; lure obedience becomes an AI finding). Sessions
+    that use a decoy are only ever tagged."""
     match: KnownActorMatch
     expires_at: datetime | None = None
     """After this instant the actor no longer matches (null: never expires)."""
@@ -43,6 +50,7 @@ class KnownActorUpdate(Schema):
 
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2000)
+    team: str | None = Field(default=None, max_length=128)
     enabled: bool | None = None
     policy: ActorPolicy | None = None
     match: KnownActorMatch | None = None
@@ -77,7 +85,8 @@ class KnownActorSimulation(Schema):
     sessions_matched: int
     alerts_suppressed: int
     alerts_downgraded: int
-    """Alerts that would be lowered to low (alerts already low are not counted)."""
+    """Alerts that would be lowered to low by `downgrade` or the `internal_agent` cap (alerts
+    already low are not counted)."""
     alerts_tagged: int
     alerts_protected: int
     """Alerts kept as they are because their session used a decoy (rule 6)."""
@@ -90,6 +99,13 @@ class PrecisionSettingsUpdate(Schema):
 
     noise_policy: ActorPolicy | None = None
     exempt_policy: ActorPolicy | None = None
+
+    @field_validator("noise_policy", "exempt_policy")
+    @classmethod
+    def _not_internal_agent(cls, v: ActorPolicy | None) -> ActorPolicy | None:
+        if v is ActorPolicy.INTERNAL_AGENT:
+            raise ValueError("`internal_agent` applies to known actors only")
+        return v
 
 
 class KnownActorSaved(Schema):

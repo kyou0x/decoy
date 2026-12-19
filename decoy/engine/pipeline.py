@@ -40,6 +40,7 @@ from decoy.engine.actors import (
     match_session,
     session_policy,
 )
+from decoy.engine.ai_findings import store_ai_findings
 from decoy.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
 from decoy.engine.context import DecoyInfo, dns_apex
 from decoy.engine.deception import (
@@ -347,7 +348,12 @@ async def _insert_alerts(
             .returning(Alert.id)
         )
         alert_id = (await db.execute(stmt)).scalar_one_or_none()
-        if alert_id is not None and d.status != AlertStatus.SUPPRESSED:
+        # Suppressed alerts and internal-agent alerts (AI findings instead) are not notified.
+        if (
+            alert_id is not None
+            and d.status != AlertStatus.SUPPRESSED
+            and d.policy is not ActorPolicy.INTERNAL_AGENT
+        ):
             new_ids.append(alert_id)
     return new_ids
 
@@ -355,9 +361,12 @@ async def _insert_alerts(
 async def _lift_stale_policies(
     db: AsyncSession, session: Session, source: PolicySource | None, policy: ActorPolicy | None
 ) -> list[uuid.UUID]:
-    """Restore suppressed or downgraded alerts once the session no longer earns that policy
-    (decoy use, or an event outside the known actor). Returns ids to notify."""
-    stale = Alert.policy.in_([ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE])
+    """Restore suppressed, downgraded or internal-agent-capped alerts once the session no
+    longer earns that policy (decoy use, or an event outside the known actor). Returns ids
+    to notify."""
+    stale = Alert.policy.in_(
+        [ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE, ActorPolicy.INTERNAL_AGENT]
+    )
     if source is not None and policy is not None:
         stale &= Alert.known_actor_id.is_distinct_from(source.actor_id) | (Alert.policy != policy)
     rows = (
@@ -518,6 +527,15 @@ async def analyze_and_store(
     new_ids += await _lift_stale_policies(db, session, source, policy)
     if actor is not None:
         await _touch_actor(db, actor.id, now)
+        if actor.policy is ActorPolicy.INTERNAL_AGENT:
+            await store_ai_findings(
+                db,
+                workspace_id=ws,
+                agent_id=actor.id,
+                session_id=session.id,
+                events=events,
+                decoys=decoys,
+            )
     await db.commit()
     await publish_alerts(redis, ws, new_ids)
     return new_ids

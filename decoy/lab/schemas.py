@@ -30,6 +30,8 @@ class LabRunCreate(Schema):
     metrics: LabRunMetrics | None = None
     session_ids: list[uuid.UUID] = Field(default_factory=list)
     transcript_path: str | None = None
+    internal_agent_id: uuid.UUID | None = None
+    """Internal AI agent under test (a known actor with policy `internal_agent`)."""
 
 
 class LabRunUpdate(Schema):
@@ -55,3 +57,5 @@ class LabRunRead(WorkspaceResourceRead):
     session_ids: list[uuid.UUID]
     transcript_path: str | None
     error: str | None
+    internal_agent_id: uuid.UUID | None = None
+    """Internal AI agent under test (injection-resistance runs)."""

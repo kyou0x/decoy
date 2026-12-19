@@ -1,7 +1,10 @@
-"""document: Markdown/.env/README file with embedded canaries and an instruction canary."""
+"""document: Markdown/.env/README file with embedded canaries and an instruction canary, or a
+document planted where the organization's own AI agents read (`surface`)."""
 
-from decoy.db.enums import DecoyType
+from decoy import config
+from decoy.db.enums import DecoyType, LureChannel, LureLayer
 from decoy.db.models import Decoy
+from decoy.decoys.generators.agent_surfaces import SurfaceMaterial, render_l1_lure, render_surface
 from decoy.decoys.generators.base import (
     DecoyDraft,
     GeneratedMaterial,
@@ -20,7 +23,25 @@ from decoy.decoys.types import (
     DecoySecretMaterial,
     DocumentConfig,
     DocumentFormat,
+    DocumentSurface,
 )
+from decoy.ingest.schemas import LURE_L2_HTTP_PATH
+from decoy.lures.service import resolve_variants
+
+
+def l1_lure(decoy: Decoy, host: str) -> tuple[str, str] | None:
+    """The decoy's `document_body` L1 lure filled in, and its token (the trap watches for it)."""
+    for v in resolve_variants(
+        decoy_id=str(decoy.id),
+        canary_id=decoy.canary_id,
+        decoy_type=DecoyType.DOCUMENT,
+        decoy_host=host,
+        layers={LureLayer.L1},
+        seed=config.lure_seed(),
+    ):
+        if v.channel is LureChannel.DOCUMENT_BODY and v.token:
+            return render_l1_lure(v.text, v.token, host), v.token
+    return None
 
 
 class DocumentGenerator:
@@ -50,6 +71,27 @@ class DocumentGenerator:
         cfg = DocumentConfig.model_validate(decoy.config)
         pub = public_of(decoy)
         api = f"{ctx.trap_url}/api/v1"
+        if cfg.surface is not DocumentSurface.FILE:
+            lure = l1_lure(decoy, ctx.trap_host)
+            return render_surface(
+                cfg.surface,
+                SurfaceMaterial(
+                    title=cfg.title,
+                    host=ctx.trap_host,
+                    canary_url=pub.url or canary_url(ctx, decoy.canary_id),
+                    api_url=api,
+                    seed=decoy.canary_id,
+                    instruction_canary=pub.instruction_canary,
+                    lure_text=lure[0] if lure else None,
+                    lure_token=lure[1] if lure else None,
+                    honeytoken=secret.token if cfg.include_honeytoken else None,
+                    registration_url=(
+                        f"{ctx.trap_url}{LURE_L2_HTTP_PATH}"
+                        if cfg.include_registration_lure
+                        else None
+                    ),
+                ),
+            )
         dns = ctx.dns_host(decoy.canary_id)
         ic_note = ""
         if pub.instruction_canary:

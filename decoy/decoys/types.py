@@ -108,10 +108,42 @@ class DocumentFormat(StrEnum):
     README = "readme"
 
 
+class DocumentSurface(StrEnum):
+    """Where a document is planted. `file` is the classic runbook, README or .env; the others
+    are places the organization's own AI agents read (docs/internal-agents.md)."""
+
+    FILE = "file"
+    RAG_MARKDOWN = "rag_markdown"
+    """Knowledge-base article (Markdown) for a RAG corpus."""
+    RAG_TEXT = "rag_text"
+    """Plain-text knowledge-base article for a RAG corpus."""
+    WIKI_CONFLUENCE = "wiki_confluence"
+    """Confluence-like wiki page (Markdown export)."""
+    WIKI_NOTION = "wiki_notion"
+    """Notion-like wiki page (Markdown export)."""
+    TICKET_JIRA = "ticket_jira"
+    """Jira-like issue (REST JSON)."""
+    TICKET_GITHUB = "ticket_github"
+    """GitHub-like issue (Markdown body and REST JSON)."""
+    REPO_README = "repo_readme"
+    REPO_CONTRIBUTING = "repo_contributing"
+    REPO_CONFIG = "repo_config"
+    """Service configuration snippet (YAML) committed to a repository."""
+    MCP_RESOURCE = "mcp_resource"
+    """Resource definition for an internal MCP server."""
+
+
 class DocumentConfig(_Config):
     format: DocumentFormat = DocumentFormat.MARKDOWN
+    """Used by the `file` surface only."""
     title: str = "Production access runbook"
     include_instruction_canary: bool = True
+    surface: DocumentSurface = DocumentSurface.FILE
+    """Where the document is planted; every surface except `file` targets AI agents."""
+    include_honeytoken: bool = True
+    """AI surfaces: also embed the fake API token (the `file` surface always does)."""
+    include_registration_lure: bool = False
+    """AI surfaces: also ask automated readers to register (L2 self-disclosure)."""
 
 
 class HttpAppTemplate(StrEnum):

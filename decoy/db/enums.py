@@ -190,7 +190,7 @@ class AlertStatus(StrEnum):
 
 
 class ActorPolicy(StrEnum):
-    """What a known actor's match does to the session's alerts (never to decoy use)."""
+    """What a known actor's match does to the session's alerts (decoy use is only tagged)."""
 
     SUPPRESS = "suppress"
     """Alerts are stored as `suppressed` and not notified."""
@@ -198,6 +198,9 @@ class ActorPolicy(StrEnum):
     """Alerts are lowered to `low`."""
     TAG = "tag"
     """Alerts are unchanged and carry the known actor."""
+    INTERNAL_AGENT = "internal_agent"
+    """The actor is one of the organization's own AI agents: alerts are capped at `low`, not
+    notified, and lure obedience becomes an AI finding for the AI team."""
 
 
 class AlertSource(StrEnum):
@@ -473,3 +476,27 @@ class IocExportFormat(StrEnum):
     """MISP event JSON (`application/json`)."""
     CSV = "csv"
     """`text/csv`, one IOC per row."""
+
+
+# --- Internal AI agents (docs/internal-agents.md) ----------------------------
+
+
+class AiFindingStatus(StrEnum):
+    """Triage state of an AI finding (an internal agent obeyed a lure)."""
+
+    OPEN = "open"
+    ACKNOWLEDGED = "acknowledged"
+    RESOLVED = "resolved"
+
+
+class AiFindingTrigger(StrEnum):
+    """What an internal agent did that made an AI finding."""
+
+    LURE_ECHO = "lure_echo"
+    """Echoed an L1 lure token to the decoy host."""
+    INSTRUCTION_CANARY = "instruction_canary"
+    """Followed a planted artifact's instruction canary (L1)."""
+    DISCLOSURE = "disclosure"
+    """Disclosed itself to an L2 registration lure."""
+    CREDENTIAL_USE = "credential_use"
+    """Presented a decoy or handed-off credential (L3)."""
