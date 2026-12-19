@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -11,7 +12,12 @@ import { DecoyLogo } from "@/components/brand/decoy-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fetchMe, useLogin, useRegister } from "@/hooks/use-auth";
+import {
+  fetchMe,
+  useLogin,
+  useOidcConfig,
+  useRegister,
+} from "@/hooks/use-auth";
 import { apiErrorMessage } from "@/lib/api";
 
 const signInSchema = z.object({
@@ -74,6 +80,33 @@ function useRedirectToWorkspace() {
   };
 }
 
+const SSO_LOGIN_PATH = "/api/v1/auth/oidc/login";
+
+function SsoSignIn() {
+  const oidc = useOidcConfig();
+  useEffect(() => {
+    // The SSO callback redirects here with ?error=sso; the reason stays in the server log.
+    if (new URLSearchParams(window.location.search).get("error") === "sso") {
+      toast.error("Single sign-on failed. Contact your administrator.");
+    }
+  }, []);
+  if (!oidc.data?.enabled) return null;
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <Button asChild variant="outline" className="w-full">
+        <a href={SSO_LOGIN_PATH}>
+          Sign in with {oidc.data.provider_name ?? "SSO"}
+        </a>
+      </Button>
+    </div>
+  );
+}
+
 export function SignInForm() {
   const login = useLogin();
   const redirect = useRedirectToWorkspace();
@@ -129,6 +162,7 @@ export function SignInForm() {
           {login.isPending ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+      <SsoSignIn />
     </AuthShell>
   );
 }

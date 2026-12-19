@@ -44,6 +44,21 @@ config:
   decoyInternalDomain: corp.example.internal
   lureExemptCidrs: ""
   lureExemptUserAgents: ""
+  # Single sign-on (OpenID Connect). Empty issuer disables it. The client secret goes in
+  # secrets.oidcClientSecret (or DECOY__OIDC_CLIENT_SECRET in existingSecret).
+  oidc:
+    issuer: ""
+    clientId: ""
+    providerName: SSO
+    # Default: <apiUrl>/v1/auth/oidc/callback. Register this URI at the IdP.
+    redirectUri: ""
+    scopes: openid email profile
+    allowedDomains: ""
+    defaultOrg: ""
+    defaultRole: viewer
+    groupsClaim: groups
+    # Comma-separated group=role pairs, e.g. "decoy-admins=admin,soc=analyst".
+    roleMap: ""
 
 # Secrets. Either set existingSecret (a Secret you manage, with the keys listed in
 # templates/secret.yaml) or leave it empty and fill these values (dev only: they end
@@ -56,6 +71,7 @@ secrets:
   sensorTokenTrap: ""
   sensorTokenSsh: ""
   anthropicApiKey: ""
+  oidcClientSecret: ""
   # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
   postgresPassword: ""
 

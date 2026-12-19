@@ -32,6 +32,12 @@ class UserRead(ResourceRead):
     last_login_at: datetime | None
 
 
+class OidcConfigRead(Schema):
+    enabled: bool
+    provider_name: str | None
+    """Label of the SSO button; null when SSO is off."""
+
+
 class AuthTokenResponse(Schema):
     """Response of register and login. The same JWT is also set as the `decoy_session` cookie."""
 

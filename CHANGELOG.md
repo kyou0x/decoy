@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Single sign-on with any OpenID Connect provider (authorization code + PKCE,
+  state, nonce, JWKS-verified ID tokens): accounts are matched by IdP
+  identity, linked by verified email, or provisioned into a default
+  organization with roles mapped from IdP groups (`owner` is never granted by
+  SSO). Configure with `DECOY__OIDC_*` or the Helm `config.oidc` block; see
+  `docs/deploy/sso.md`.
 - The lab runs agents on local open-weights models through any
   OpenAI-compatible server, by default a bundled Ollama server that stays off
   the internet during the run (`--model qwen3:8b --pull-model`). `claude-*`

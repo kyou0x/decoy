@@ -5,6 +5,7 @@ import {
   authLogin,
   authLogout,
   authMe,
+  authOidcConfig,
   authRegister,
   workspacesGet,
 } from "@/client";
@@ -17,6 +18,19 @@ export async function fetchMe() {
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], retry: false, queryFn: fetchMe });
+}
+
+/** Whether OpenID Connect single sign-on is configured (public endpoint). */
+export function useOidcConfig() {
+  return useQuery({
+    queryKey: ["oidc-config"],
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const { data } = await authOidcConfig({ throwOnError: true });
+      return data;
+    },
+  });
 }
 
 export function useLogin() {
