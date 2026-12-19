@@ -258,7 +258,7 @@ func sum(seed, label string, block int) [32]byte {
 
 func num(seed, label string, m int) int {
 	b := sum(seed, label, 0)
-	return int(binary.BigEndian.Uint64(b[:8]) % uint64(m))
+	return int(binary.BigEndian.Uint64(b[:8]) % uint64(m)) // #nosec G115 -- m > 0 is a pool size; the result is < m
 }
 
 func pick(seed, label string, pool []string) string { return pool[num(seed, label, len(pool))] }
