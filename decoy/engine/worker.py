@@ -6,6 +6,7 @@
   unprocessed events, push IOC changes to integrations with `send_iocs`, and run
   connectors (lookups, planned share/respond actions, approved actions)
 - every 5 min: cluster recent sessions into operations
+- every 10 min: recompute lure variant statistics (`decoy.lures.stats`, bandit input)
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -46,6 +47,7 @@ from decoy.engine.pipeline import (
     redeliver_unprocessed,
     sync_builtin_rules,
 )
+from decoy.lures.stats import refresh_variant_stats
 from decoy.streams import (
     ALERTS_STREAM,
     ENGINE_CONSUMER_GROUP,
@@ -58,6 +60,7 @@ from decoy.streams import (
 IDLE_SWEEP_S = 60
 PARTITION_MAINTENANCE_S = 3600
 CLUSTER_SWEEP_S = 300
+VARIANT_SWEEP_S = 600
 READ_COUNT = 50
 BLOCK_MS = 2000
 RECLAIM_IDLE_MS = 60_000
@@ -267,7 +270,7 @@ async def maintain_partitions() -> None:
 
 
 async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
-    last_maintenance = last_cluster = float("-inf")
+    last_maintenance = last_cluster = last_variants = float("-inf")
     loop = asyncio.get_running_loop()
     while not stop.is_set():
         if loop.time() - last_maintenance >= PARTITION_MAINTENANCE_S:
@@ -313,6 +316,14 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                     logger.info("operations: {} session membership change(s)", linked)
             except Exception:
                 logger.exception("operation clustering failed")
+        if loop.time() - last_variants >= VARIANT_SWEEP_S:
+            last_variants = loop.time()
+            try:
+                async with get_async_session_context_manager() as db:
+                    kept = await refresh_variant_stats(db)
+                logger.debug("lure variant stats: {} row(s)", kept)
+            except Exception:
+                logger.exception("lure variant stats sweep failed")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 

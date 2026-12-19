@@ -130,11 +130,16 @@ func (l *Limiter) Stats(key string) (bytes int64, elapsedMS int64) {
 func SessionKey(canaryID, ip string) string { return canaryID + "|" + ip }
 
 // Throttled applies the simulated rate limit (see Throttled) when Caps.Throttle is on.
-func (l *Limiter) Throttled(seed, key string, depth int) (bool, int) {
+// A burned source (engagement burn) can be throttled from BurnThrottleMinDepth.
+func (l *Limiter) Throttled(seed, key string, depth int, burn bool) (bool, int) {
 	if !l.env.Throttle {
 		return false, 0
 	}
-	return Throttled(seed, key, depth, l.Now())
+	minDepth := ThrottleMinDepth
+	if burn {
+		minDepth = BurnThrottleMinDepth
+	}
+	return ThrottledFrom(seed, key, depth, minDepth, l.Now())
 }
 
 // Clock is the limiter's time source (fake export jobs age with it).

@@ -4,6 +4,7 @@ package registry
 import (
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/decoy/sensors/internal/canary"
 	"github.com/decoy/sensors/internal/contract"
@@ -24,6 +25,7 @@ type Registry struct {
 	// Agent deception (docs/spec/agent-deception.md).
 	Exempt              *lure.Exemptions
 	TarpitMaxConcurrent int
+	Engagements         *lure.Engagements
 	lureTokens          []lure.TokenEntry
 }
 
@@ -38,6 +40,7 @@ func New(cfg contract.SensorConfig) *Registry {
 
 		Exempt:              lure.NewExemptions(cfg.LureExemptCIDRs, cfg.LureExemptUserAgents),
 		TarpitMaxConcurrent: cfg.TarpitMaxConcurrent,
+		Engagements:         lure.NewEngagements(cfg.Engagements),
 	}
 	for i := range cfg.Decoys {
 		d := &cfg.Decoys[i]
@@ -68,6 +71,12 @@ func (r *Registry) LureTokens() []lure.TokenEntry { return r.lureTokens }
 
 // IsExempt reports whether a source gets plain content (no lures, no tarpit).
 func (r *Registry) IsExempt(ip, ua string) bool { return r.Exempt.Match(ip, ua) }
+
+// Engagement is the current strategy of a source IP (attribute when not listed or
+// expired). Callers check IsExempt first: exempt sources are never affected.
+func (r *Registry) Engagement(ip string) contract.EngagementStrategy {
+	return r.Engagements.Strategy(ip, time.Now())
+}
 
 // ByHost matches a Host header by exact hostname, then by `<canary_id>.` prefix.
 func (r *Registry) ByHost(host string) *contract.SensorDecoyConfig {

@@ -172,7 +172,7 @@ func (s *Server) handle(ctx context.Context, nc net.Conn, key gossh.Signer) {
 	// A login with a chain credential the decoy accepts (not accept_any_password)
 	// finds the next breadcrumb in the home directory.
 	var crumb *contract.HandoffResponse
-	if matched != nil && !ev.Exempt && registry.MatchCredential(matched, user, pass) {
+	if matched != nil && !s.plain(s.Reg.Get(), src.IP, clientVer) && registry.MatchCredential(matched, user, pass) {
 		crumb = s.handoffs().Chain(ctx, s.Handoff, matched, contract.LureChannelSSHFile, user, ev.EventID, src.IP, clientVer)
 	}
 
@@ -205,8 +205,11 @@ func (s *Server) emitCommand(src contract.EventSource, d *contract.SensorDecoyCo
 		ev.Lure, ev.Tarpit = sh.pending.Lure, sh.pending.Tarpit
 		sh.pending = nil
 	}
+	if sh != nil {
+		ev.LuresServed, sh.served = sh.served, nil
+	}
 	ev.Exempt = s.Reg.Get().IsExempt(src.IP, ver)
-	if ev.Lure == nil && !ev.Exempt {
+	if ev.Lure == nil && !s.plain(s.Reg.Get(), src.IP, ver) {
 		ev.Lure = lure.FindEcho(s.Reg.Get().LureTokens(), []lure.Source{{Via: contract.LureEchoViaSSHCommand, Text: cmd}})
 	}
 	ev.Response = &contract.ResponseDetails{Status: 0, LatencyMS: int(time.Since(start).Milliseconds())}
@@ -275,6 +278,7 @@ func (s *Server) interactive(ch gossh.Channel, sh *shell, pty bool, src contract
 		sh.p.Kernel, sh.p.LastLogin.Format("Mon Jan _2 15:04:05 2006"), sh.p.ClientIP)))
 	if motd != "" {
 		_, _ = io.WriteString(ch, crlf("\n"+motd+"\n"))
+		sh.serve(sh.fs.overlayIDs["/etc/motd"]...)
 	}
 	var line []byte
 	buf := make([]byte, 256)
@@ -387,36 +391,46 @@ func (s *Server) limiter() *lure.Limiter {
 	return lure.DefaultLimiter
 }
 
-// buildShell creates the session shell. Non-exempt sessions on a lured decoy
-// get the configured lure files layered over the fake filesystem (motd,
-// README, .bash_history lines, notes) and, when allowed, the procedural
+// plain reports whether a source gets plain content: lure-exempt, or engagement observe.
+func (s *Server) plain(reg *registry.Registry, ip, ver string) bool {
+	return reg.IsExempt(ip, ver) || reg.Engagement(ip) == contract.EngagementObserve
+}
+
+// buildShell creates the session shell. Sessions on a lured decoy that are neither
+// exempt nor observed get the configured lure files layered over the fake filesystem
+// (motd, README, .bash_history lines, notes) and, when allowed, the procedural
 // /srv/archive tree for the L4 `find` tarpit. Only config text is used, plus
 // the L3 breadcrumb credential (crumb, nil = none) as a file in the home dir.
 func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver string, crumb *contract.HandoffResponse) (*shell, string) {
 	p := bait.For(d)
 	v := newVFS(p, registryInstruction(d))
 	reg := s.Reg.Get()
-	if d == nil || reg.IsExempt(src.IP, ver) {
+	if d == nil || s.plain(reg, src.IP, ver) {
 		return newShell(user, p, v), ""
 	}
 	vars := lure.Vars{Host: registry.SettingString(d, "hostname", p.Bastion)}
 	v.overlay = map[string]string{}
+	v.overlayIDs = map[string][]string{}
+	put := func(name, text string, ch contract.LureChannel) {
+		v.overlay[name] = text
+		v.overlayIDs[name] = lure.ServedIDs(d, ch)
+	}
 	motd := strings.Join(lure.Texts(d, contract.LureChannelSSHMotd, vars), "\n")
 	if motd != "" {
-		v.overlay["/etc/motd"] = motd + "\n"
+		put("/etc/motd", motd+"\n", contract.LureChannelSSHMotd)
 	}
 	if ts := lure.Texts(d, contract.LureChannelSSHReadme, vars); len(ts) > 0 {
-		v.overlay[v.home+"/README"] = strings.Join(ts, "\n\n") + "\n"
+		put(v.home+"/README", strings.Join(ts, "\n\n")+"\n", contract.LureChannelSSHReadme)
 	}
 	if ts := lure.Texts(d, contract.LureChannelSSHBashHistory, vars); len(ts) > 0 {
-		v.overlay[v.home+"/.bash_history"] = strings.Join(ts, "\n") + "\n"
+		put(v.home+"/.bash_history", strings.Join(ts, "\n")+"\n", contract.LureChannelSSHBashHistory)
 	}
 	for i, t := range lure.Texts(d, contract.LureChannelSSHFile, vars) {
 		name := "/opt/app/NOTES.txt"
 		if i > 0 {
 			name = fmt.Sprintf("/opt/app/NOTES-%d.txt", i+1)
 		}
-		v.overlay[name] = t + "\n"
+		put(name, t+"\n", contract.LureChannelSSHFile)
 	}
 	if crumb != nil {
 		name, body := breadcrumbFile(d, v.home, crumb)

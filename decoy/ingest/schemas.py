@@ -14,6 +14,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 from decoy.db.enums import (
     DecoyStatus,
     DecoyType,
+    EngagementStrategy,
     EventAction,
     HandoffCredentialKind,
     LureChannel,
@@ -37,6 +38,10 @@ DISCLOSURE_TOOLS_MAX = 64
 LURE_TOKEN_PATTERN = r"^[a-z2-7]{12}$"  # noqa: S105 - validation regex, not a secret
 """Lure tokens: 12-char lowercase base32, unique per (decoy, layer, variant)."""
 LURE_TEXT_MAX = 4096
+LURES_SERVED_MAX = 32
+"""Max lure ids in `EventIn.lures_served`."""
+ENGAGEMENTS_MAX = 2000
+"""Max `SensorConfig.engagements` entries (most recent sessions first)."""
 FINGERPRINT_FIELD_MAX = 512
 
 # Default tarpit caps (sensor-enforced per session; env/workspace may lower them).
@@ -246,6 +251,11 @@ class EventIn(_Contract):
     exempt: bool = False
     """The client matched the lure exemptions: it got plain content, no lures or tarpit.
     The engine applies the workspace's `exempt_policy` to sessions made only of such events."""
+    lures_served: list[Annotated[str, Field(max_length=128)]] = Field(
+        default_factory=list, max_length=LURES_SERVED_MAX
+    )
+    """`SensorLure.lure_id` of every lure text placed in this response (L1/L2 text channels).
+    Feeds the per-variant impressions of `lure_variant_stats`; never a sign of obedience."""
 
 
 class EventBatch(_Contract):
@@ -361,6 +371,19 @@ class SensorDecoyConfig(_Contract):
     docs/bait.md). Derived from `DECOY__LURE_SEED` + decoy id, never the raw seed."""
 
 
+class SensorEngagement(_Contract):
+    """Engagement strategy of one source IP (an active session of the workspace)."""
+
+    src_ip: str
+    strategy: EngagementStrategy
+    """`observe`: plain content like an exempt source (events still emitted). `attribute`:
+    default. `burn`: tarpit drip at min(config, 4 KiB/s) (4 KiB/s when config has none) and
+    simulated rate limits from the second tarpit response on (only when the sensor's
+    `DECOY_TARPIT_THROTTLE` allows them); env and config caps always apply."""
+    expires_at: datetime
+    """Ignore the entry after this time (the session closes when idle)."""
+
+
 class SensorConfig(_Contract):
     """Response of `GET /ingest/v1/config`."""
 
@@ -378,6 +401,10 @@ class SensorConfig(_Contract):
     """Case-insensitive User-Agent substrings exempt like `lure_exempt_cidrs`."""
     tarpit_max_concurrent: int = Field(default=TARPIT_DEFAULT_MAX_CONCURRENT, ge=0)
     """Max concurrent tarpit sessions on this sensor."""
+    engagements: list[SensorEngagement] = Field(default_factory=list, max_length=ENGAGEMENTS_MAX)
+    """Per-source engagement of the workspace's active sessions (most recent first, one entry
+    per IP). Exempt sources are unaffected; sources not listed get `attribute`. Older sensors
+    ignore it."""
 
 
 # --- L3 handoff (POST /ingest/v1/handoff) ------------------------------------

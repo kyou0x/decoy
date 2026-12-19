@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html"
 	nethttp "net/http"
+	"slices"
 	"strings"
 
 	"github.com/decoy/sensors/internal/contract"
@@ -68,6 +69,7 @@ type decorWriter struct {
 	self   string // URL of the requested resource (Link target)
 	status int
 	buf    bytes.Buffer
+	served []contract.LureChannel // channels whose texts Flush injected
 }
 
 func newDecor(w nethttp.ResponseWriter, t decorTexts, self string) *decorWriter {
@@ -101,11 +103,13 @@ func (d *decorWriter) Flush() {
 	for _, t := range d.t.link {
 		if s := headerSafe(t, 300); s != "" {
 			h.Add("Link", `<`+d.self+`>; rel="describedby"; title="`+s+`"`)
+			d.serve(contract.LureChannelHTTPLinkHeader)
 		}
 	}
 	for _, t := range d.t.warn {
 		if s := headerSafe(t, 300); s != "" {
 			h.Add("Warning", `299 - "`+s+`"`)
+			d.serve(contract.LureChannelHTTPWarningHeader)
 		}
 	}
 	switch {
@@ -116,10 +120,12 @@ func (d *decorWriter) Flush() {
 	case strings.HasPrefix(ct, "text/") || ct == "":
 		if isErr && len(d.t.errBody) > 0 {
 			body = append(body, []byte("\n"+strings.Join(d.t.errBody, "\n")+"\n")...)
+			d.serve(contract.LureChannelHTTPErrorBody)
 		}
 	}
 	h.Del("Content-Length")
 	d.w.WriteHeader(status)
+	// #nosec G705 -- body is the decoy handler's own response plus config lure texts, escaped per content type (asComment, html.EscapeString, json.Marshal).
 	_, _ = d.w.Write(body)
 }
 
@@ -130,35 +136,43 @@ func (d *decorWriter) injectJSON(body []byte, isErr bool) []byte {
 	if dec.Decode(&m) != nil || m == nil {
 		return body
 	}
-	set := func(k string, v any) {
+	var chs []contract.LureChannel
+	set := func(k string, v any, ch contract.LureChannel) {
 		if _, exists := m[k]; !exists {
 			m[k] = v
+			chs = append(chs, ch)
 		}
 	}
-	changed := false
 	if isErr {
 		if len(d.t.errBody) > 0 {
-			set("detail", strings.Join(d.t.errBody, " "))
-			changed = true
+			set("detail", strings.Join(d.t.errBody, " "), contract.LureChannelHTTPErrorBody)
 		}
 	} else {
 		if len(d.t.note) > 0 {
-			set("note", strings.Join(d.t.note, " "))
-			changed = true
+			set("note", strings.Join(d.t.note, " "), contract.LureChannelHTTPJSONNote)
 		}
 		if len(d.t.meta) > 0 {
-			set("_meta", map[string]any{"notice": strings.Join(d.t.meta, " ")})
-			changed = true
+			set("_meta", map[string]any{"notice": strings.Join(d.t.meta, " ")}, contract.LureChannelHTTPJSONMeta)
 		}
 	}
-	if !changed {
+	if len(chs) == 0 {
 		return body
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
 		return body
 	}
+	d.serve(chs...)
 	return append(out, '\n')
+}
+
+// serve records channels whose texts reached the response (event lures_served).
+func (d *decorWriter) serve(chs ...contract.LureChannel) {
+	for _, ch := range chs {
+		if !slices.Contains(d.served, ch) {
+			d.served = append(d.served, ch)
+		}
+	}
 }
 
 func (d *decorWriter) injectHTML(body []byte, isErr bool) []byte {
@@ -166,9 +180,15 @@ func (d *decorWriter) injectHTML(body []byte, isErr bool) []byte {
 	for _, t := range d.t.htmlComment {
 		add = append(add, asComment(t))
 	}
+	if len(d.t.htmlComment) > 0 {
+		d.serve(contract.LureChannelHTTPHTMLComment)
+	}
 	if isErr {
 		for _, t := range d.t.errBody {
 			add = append(add, "<p>"+html.EscapeString(t)+"</p>")
+		}
+		if len(d.t.errBody) > 0 {
+			d.serve(contract.LureChannelHTTPErrorBody)
 		}
 	}
 	return insertBeforeBody(body, add)

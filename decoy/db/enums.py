@@ -364,6 +364,27 @@ class LureEchoVia(StrEnum):
     DB_QUERY = "db_query"
 
 
+class EngagementStrategy(StrEnum):
+    """Per-session engagement the engine assigns (`sessions.engagement_strategy`) and sensors
+    apply by source IP (`SensorConfig.engagements`). Only modulates decoy content, within caps."""
+
+    OBSERVE = "observe"
+    """Plain decoy: no lures, no tarpit (likely human, scanner or background noise). Still logged."""
+    ATTRIBUTE = "attribute"
+    """Default: lures on, tarpit with the workspace settings."""
+    BURN = "burn"
+    """Likely AI agent that reached the tarpit: slow drip and simulated rate limits, within caps."""
+
+
+class VariantSelection(StrEnum):
+    """How the control plane picks the lure variant served per (layer, channel)."""
+
+    SEEDED = "seeded"
+    """Fixed per decoy: hash(DECOY__LURE_SEED, decoy, layer, channel) mod variants."""
+    BANDIT = "bandit"
+    """Deterministic UCB1 over `lure_variant_stats`; seeded below the impressions threshold."""
+
+
 class HandoffCredentialKind(StrEnum):
     """Kind of per-session L3 credential issued by `POST /ingest/v1/handoff`."""
 

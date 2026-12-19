@@ -131,6 +131,12 @@ attack any system. No hack-back. Enforcement:
 - Optional slow drip (bytes per second).
 - Each response records `tarpit.bytes` and `tarpit.depth`.
 
+**Adaptive engagement (Phase 4):** the engine assigns each active session an engagement
+strategy (`observe`, `attribute`, `burn`) that sensors apply by source IP, and the control
+plane picks lure variants per (layer, channel) with a deterministic UCB1 bandit over
+recent per-variant statistics. Strategies only modulate decoy content within the caps
+above; see `docs/engagement.md`.
+
 ## Contract changes (additive, backward compatible)
 
 **Event schema** (`contracts/event.schema.json`, `decoy/ingest/schemas.py`,
@@ -142,8 +148,12 @@ attack any system. No hack-back. Enforcement:
 - `tarpit`: `{depth: int, bytes: int, elapsed_ms: int}`.
 - `fingerprint`: `{ja4: str|null, ja4h: str|null, tls_sni: str|null, header_order: str|null}`.
   `ja4h` and `header_order` are always computable in HTTP sensors; `ja4` only when the sensor terminates TLS.
+- `lures_served`: `[lure_id]` (at most 32) of the lure texts placed in the response (L1/L2
+  text channels). Impressions for the variant statistics only, never obedience.
 
 **Sensor config** (`SensorDecoyConfig`): add `lures: [{layer, channel, lure_id, text, token, variant}]` and `tarpit: {enabled, max_bytes, max_seconds}`.
+`SensorConfig.engagements`: at most 2000 `{src_ip, strategy, expires_at}` for the
+workspace's active sessions (older sensors ignore it).
 
 **DB** (one new migration):
 - `agent_fingerprints`:

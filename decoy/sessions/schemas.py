@@ -5,7 +5,14 @@ from datetime import datetime
 
 from pydantic import Field
 
-from decoy.db.enums import Classification, IntentStage, ScoreName, SessionStatus, UseSignal
+from decoy.db.enums import (
+    Classification,
+    EngagementStrategy,
+    IntentStage,
+    ScoreName,
+    SessionStatus,
+    UseSignal,
+)
 from decoy.engine.types import (
     GraphPayload,
     Prediction,
@@ -47,6 +54,9 @@ class SessionRead(WorkspaceResourceRead):
     """Known actor every event of the session matched (see `/known-actors/{id}`)."""
     operation_id: uuid.UUID | None = None
     """Operation the session was attributed to (see `/operations/{id}`)."""
+    engagement_strategy: EngagementStrategy | None = None
+    """Engine-assigned engagement served to sensors while the session is active (`observe`,
+    `attribute`, `burn`); null for known actors and lure-exempt clients."""
 
 
 class IntentDetail(Schema):
@@ -58,6 +68,8 @@ class IntentDetail(Schema):
 
 class SessionDetail(SessionRead):
     intent_detail: IntentDetail | None = None
+    engagement_reason: str | None = None
+    """Rule that set `engagement_strategy`."""
     features: SessionFeatures
     score_explanations: dict[ScoreName, ScoreResult]
     techniques: list[TechniqueHit]

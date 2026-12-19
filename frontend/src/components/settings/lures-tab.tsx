@@ -3,18 +3,40 @@
 import { ShieldCheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { LureLayer, LureSettingsRead } from "@/client/types.gen";
+import type {
+  LureLayer,
+  LureSettingsRead,
+  LureVariantStatsRead,
+  VariantSelection,
+} from "@/client/types.gen";
 import { LAYER_META, LAYERS } from "@/components/agents/layer-pills";
 import { ErrorState } from "@/components/common/error-state";
 import { TableSkeleton } from "@/components/common/table-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useLureSettings,
+  useLureVariantStats,
   useUpdateLureSettings,
 } from "@/hooks/use-lure-settings";
 import { apiErrorMessage } from "@/lib/api";
@@ -77,6 +99,10 @@ function Form({
   );
   const [cidrs, setCidrs] = useState((s.exempt_cidrs ?? []).join("\n"));
   const [uas, setUas] = useState((s.exempt_user_agents ?? []).join("\n"));
+  const [selection, setSelection] = useState<VariantSelection>(
+    s.variant_selection ?? "bandit",
+  );
+  const [engagementOn, setEngagementOn] = useState(s.engagement ?? true);
 
   useEffect(() => {
     setLayers(new Set(data.settings.enabled_layers ?? []));
@@ -111,6 +137,8 @@ function Form({
         },
         exempt_cidrs: lines(cidrs),
         exempt_user_agents: lines(uas),
+        variant_selection: selection,
+        engagement: engagementOn,
       },
       {
         onSuccess: () => toast.success("Lure settings saved"),
@@ -203,6 +231,55 @@ function Form({
       </section>
 
       <section className="space-y-3">
+        <h4 className="text-sm font-medium">
+          Variant selection and engagement
+        </h4>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="variant-selection">Lure variant selection</Label>
+            <Select
+              value={selection}
+              disabled={!canEdit}
+              onValueChange={(v) => setSelection(v as VariantSelection)}
+            >
+              <SelectTrigger id="variant-selection" className="w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="bandit">Best performing (bandit)</SelectItem>
+                <SelectItem value="seeded">Fixed per decoy (seeded)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Bandit serves, per channel, the variant with the best recent
+              results (deterministic UCB1, no randomness). Until a channel has
+              enough impressions every decoy keeps its fixed variant. Variants
+              that fail the lure policy are never served.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="engagement-enabled"
+                checked={engagementOn}
+                disabled={!canEdit}
+                onCheckedChange={setEngagementOn}
+              />
+              <Label htmlFor="engagement-enabled">
+                Per-session engagement strategies
+              </Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The engine picks a strategy per active session: observe (likely
+              human or scanner: plain decoy, no lures or tarpit), attribute
+              (default) or burn (likely AI agent in the tarpit: slow drip and
+              rate limits). Strategies stay within the tarpit caps above.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
         <h4 className="text-sm font-medium">Exemptions</h4>
         <p className="text-xs text-muted-foreground">
           Matching requests get plain decoy content: no lures, no tarpit. They
@@ -266,6 +343,119 @@ function Form({
   );
 }
 
+function pct(v: number): string {
+  return `${(v * 100).toFixed(1)}%`;
+}
+
+function kib(v: number): string {
+  return v >= 1024 ? `${(v / 1024).toFixed(1)} KiB` : `${v} B`;
+}
+
+export function VariantPerformance({ data }: { data: LureVariantStatsRead }) {
+  const channels = data.channels.filter((c) => c.impressions > 0);
+  return (
+    <section className="space-y-3">
+      <div>
+        <h4 className="text-sm font-medium">Lure variant performance</h4>
+        <p className="text-xs text-muted-foreground">
+          {data.window_start
+            ? `Since ${new Date(data.window_start).toLocaleDateString()}, updated ${
+                data.updated_at
+                  ? new Date(data.updated_at).toLocaleString()
+                  : "never"
+              }. `
+            : "Not computed yet. "}
+          Conversion: L0 a deeper lure followed, L1 token echoed, L2 agent
+          disclosed itself, L3 credential used, L4 read past the first response.
+          A channel needs {data.min_impressions} impressions before the bandit
+          replaces the fixed per-decoy variant.
+        </p>
+      </div>
+      {channels.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No lure impressions in the statistics window yet.
+        </p>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Variant</TableHead>
+                <TableHead className="text-right">Impressions</TableHead>
+                <TableHead className="text-right">Sessions</TableHead>
+                <TableHead className="text-right">Conversion</TableHead>
+                <TableHead className="text-right">Avg dwell</TableHead>
+                <TableHead className="text-right">Avg bytes</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {channels.map((c) => [
+                <TableRow
+                  key={`${c.layer}-${c.channel}`}
+                  className="bg-muted/40 hover:bg-muted/40"
+                >
+                  <TableCell colSpan={7} className="text-xs">
+                    <span className="font-mono font-medium">
+                      {c.layer} {c.channel}
+                    </span>
+                    <span className="ml-2 text-muted-foreground">
+                      {c.chosen_variant === null
+                        ? `Fixed per decoy: ${c.reason}`
+                        : `Serving variant ${c.chosen_variant}: ${c.reason}`}
+                    </span>
+                  </TableCell>
+                </TableRow>,
+                ...c.variants
+                  .filter((v) => v.impressions > 0 || v.chosen)
+                  .map((v) => (
+                    <TableRow key={`${c.layer}-${c.channel}-${v.variant}`}>
+                      <TableCell className="font-mono text-xs">
+                        #{v.variant}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {v.impressions}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {v.sessions}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {pct(v.conversion_rate)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {c.layer === "L4"
+                          ? `${(v.avg_dwell_ms / 1000).toFixed(1)} s`
+                          : "n/a"}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {c.layer === "L4" ? kib(v.avg_bytes) : "n/a"}
+                      </TableCell>
+                      <TableCell className="space-x-1 text-right">
+                        {v.chosen ? <Badge>serving</Badge> : null}
+                        {v.eligible ? null : (
+                          <Badge variant="outline">policy excluded</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )),
+              ])}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function VariantStatsSection({ workspaceId }: { workspaceId: string }) {
+  const q = useLureVariantStats(workspaceId);
+  if (q.isError) {
+    return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  }
+  if (q.isLoading || !q.data) return <TableSkeleton rows={3} />;
+  return <VariantPerformance data={q.data} />;
+}
+
 export function LuresTab({
   workspaceId,
   canEdit,
@@ -289,6 +479,7 @@ export function LuresTab({
           canEdit={canEdit}
         />
       )}
+      <VariantStatsSection workspaceId={workspaceId} />
     </div>
   );
 }

@@ -1,8 +1,9 @@
 """Ingest: event persistence, decoy resolution, heartbeat, sensor config."""
 
 import hashlib
+import math
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from loguru import logger
@@ -18,11 +19,13 @@ from decoy.db.enums import (
     DecoyType,
     HandoffCredentialKind,
     SensorStatus,
+    SessionStatus,
 )
-from decoy.db.models import Decoy, Event, HandoffCredential, Sensor, Workspace
+from decoy.db.models import Decoy, Event, HandoffCredential, Sensor, Session, Workspace
 from decoy.decoys.generators.mcp_server import BAIT_TOOL_SPECS
 from decoy.decoys.types import DecoyPublicMaterial, McpBaitTool
 from decoy.ingest.schemas import (
+    ENGAGEMENTS_MAX,
     EventBatch,
     EventIn,
     HeartbeatRequest,
@@ -31,6 +34,7 @@ from decoy.ingest.schemas import (
     SensorConfig,
     SensorCredential,
     SensorDecoyConfig,
+    SensorEngagement,
 )
 from decoy.lures.service import (
     bait_seed,
@@ -39,6 +43,7 @@ from decoy.lures.service import (
     resolve_variants,
     sensor_tarpit,
     to_sensor_lure,
+    variant_orders,
 )
 from decoy.streams import publish_events
 
@@ -101,6 +106,8 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
     }
     if ev.exempt:
         out["exempt"] = True
+    if ev.lures_served:
+        out["lures_served"] = ev.lures_served
     return out
 
 
@@ -367,6 +374,40 @@ def _with_handoff(cfg: SensorDecoyConfig, creds: list[HandoffCredential]) -> Sen
     return cfg
 
 
+def _expiry(last_seen_at: datetime) -> datetime:
+    """When an idle session closes, rounded up to the minute (fewer config versions)."""
+    at = last_seen_at + timedelta(seconds=config.DECOY__SESSION_GAP_SECONDS)
+    return datetime.fromtimestamp(math.ceil(at.timestamp() / 60) * 60, UTC)
+
+
+async def _engagements(session: AsyncSession, workspace_id: uuid.UUID) -> list[SensorEngagement]:
+    """Strategy per source IP of the workspace's active sessions (most recent wins)."""
+    now = datetime.now(UTC)
+    rows = (
+        await session.execute(
+            select(Session.src_ips, Session.engagement_strategy, Session.last_seen_at)
+            .where(
+                Session.workspace_id == workspace_id,
+                Session.status == SessionStatus.ACTIVE,
+                Session.engagement_strategy.is_not(None),
+                Session.last_seen_at > now - timedelta(seconds=config.DECOY__SESSION_GAP_SECONDS),
+            )
+            .order_by(Session.last_seen_at.desc(), Session.id.desc())
+            .limit(ENGAGEMENTS_MAX)
+        )
+    ).all()
+    out: dict[str, SensorEngagement] = {}
+    for ips, strategy, last_seen in rows:
+        if strategy is None:
+            continue
+        for ip in ips:
+            if ip not in out and len(out) < ENGAGEMENTS_MAX:
+                out[ip] = SensorEngagement(
+                    src_ip=ip, strategy=strategy, expires_at=_expiry(last_seen)
+                )
+    return list(out.values())
+
+
 async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorConfig:
     kind_types = [t for t, k in DECOY_TYPE_SENSOR_KIND.items() if k == sensor.kind]
     rows = (
@@ -386,6 +427,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
     seed = config.lure_seed()
     layers = set(eff.enabled_layers)
     handoff = await _handoff_by_decoy(session, sensor.workspace_id, [d.id for d in rows])
+    orders = await variant_orders(session, sensor.workspace_id, eff) if layers else {}
     decoys: list[SensorDecoyConfig] = []
     for d in rows:
         cfg = _with_handoff(_decoy_config(d), handoff.get(d.id, []))
@@ -397,11 +439,13 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
                 decoy_host=cfg.hostname,
                 layers=layers,
                 seed=seed,
+                orders=orders,
             )
             cfg.lures = [to_sensor_lure(v) for v in variants]
         cfg.tarpit = sensor_tarpit(eff, seed, str(d.id))
         cfg.bait_seed = bait_seed(seed, str(d.id))
         decoys.append(cfg)
+    engagements = await _engagements(session, sensor.workspace_id) if eff.engagement else []
     digest = hashlib.sha256(
         json_codec.dumps(
             {
@@ -409,6 +453,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
                 "exempt_cidrs": eff.exempt_cidrs,
                 "exempt_user_agents": eff.exempt_user_agents,
                 "tarpit_max_concurrent": eff.tarpit.max_concurrent,
+                "engagements": [e.model_dump(mode="json") for e in engagements],
             },
             sort_keys=True,
         )
@@ -424,6 +469,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
         lure_exempt_cidrs=eff.exempt_cidrs,
         lure_exempt_user_agents=eff.exempt_user_agents,
         tarpit_max_concurrent=eff.tarpit.max_concurrent,
+        engagements=engagements,
     )
 
 

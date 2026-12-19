@@ -1,7 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lureSettingsGet, lureSettingsUpdate } from "@/client";
+import {
+  lureSettingsGet,
+  lureSettingsUpdate,
+  lureVariantStats,
+} from "@/client";
 import type { LureSettingsUpdate } from "@/client/types.gen";
 
 export function useLureSettings(workspaceId: string) {
@@ -9,6 +13,19 @@ export function useLureSettings(workspaceId: string) {
     queryKey: ["workspace", workspaceId, "lure-settings"],
     queryFn: async () => {
       const { data } = await lureSettingsGet({
+        path: { workspace_id: workspaceId },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+export function useLureVariantStats(workspaceId: string) {
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "lure-settings", "variant-stats"],
+    queryFn: async () => {
+      const { data } = await lureVariantStats({
         path: { workspace_id: workspaceId },
         throwOnError: true,
       });

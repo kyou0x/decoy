@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,6 +79,7 @@ type shell struct {
 
 	tp      *tarpitCtx // nil when the L4 find tarpit is off for this session
 	pending *pendingNote
+	served  []string // lure ids shown since the last event (motd, lure files read)
 }
 
 func newShell(user string, p bait.Profile, v vfs) *shell {
@@ -287,9 +289,19 @@ func (s *shell) cat(cmd string, args []string) string {
 			fmt.Fprintf(&o, "%s: %s: No such file or directory\n", cmd, a)
 			continue
 		}
+		s.serve(s.fs.overlayIDs[p]...)
 		o.WriteString(b)
 	}
 	return o.String()
+}
+
+// serve records lure ids shown to the client (bounded, deduplicated).
+func (s *shell) serve(ids ...string) {
+	for _, id := range ids {
+		if len(s.served) < contract.LuresServedMax && !slices.Contains(s.served, id) {
+			s.served = append(s.served, id)
+		}
+	}
 }
 
 func kubectl(args []string) string {

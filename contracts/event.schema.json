@@ -183,6 +183,16 @@
       "description": "The client matched the lure exemptions: it got plain content, no lures or tarpit.\nThe engine applies the workspace's `exempt_policy` to sessions made only of such events.",
       "title": "Exempt",
       "type": "boolean"
+    },
+    "lures_served": {
+      "description": "`SensorLure.lure_id` of every lure text placed in this response (L1/L2 text channels).\nFeeds the per-variant impressions of `lure_variant_stats`; never a sign of obedience.",
+      "items": {
+        "maxLength": 128,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Lures Served",
+      "type": "array"
     }
   },
   "required": [
@@ -437,6 +447,16 @@
       },
       "title": "Disclosure",
       "type": "object"
+    },
+    "EngagementStrategy": {
+      "description": "Per-session engagement the engine assigns (`sessions.engagement_strategy`) and sensors\napply by source IP (`SensorConfig.engagements`). Only modulates decoy content, within caps.",
+      "enum": [
+        "observe",
+        "attribute",
+        "burn"
+      ],
+      "title": "EngagementStrategy",
+      "type": "string"
     },
     "EventAction": {
       "description": "Normalized action of an event. Prefix matches the protocol.",
@@ -1150,6 +1170,15 @@
           "minimum": 0,
           "title": "Tarpit Max Concurrent",
           "type": "integer"
+        },
+        "engagements": {
+          "description": "Per-source engagement of the workspace's active sessions (most recent first, one entry\nper IP). Exempt sources are unaffected; sources not listed get `attribute`. Older sensors\nignore it.",
+          "items": {
+            "$ref": "#/$defs/SensorEngagement"
+          },
+          "maxItems": 2000,
+          "title": "Engagements",
+          "type": "array"
         }
       },
       "required": [
@@ -1305,6 +1334,32 @@
         "name"
       ],
       "title": "SensorDecoyConfig",
+      "type": "object"
+    },
+    "SensorEngagement": {
+      "description": "Engagement strategy of one source IP (an active session of the workspace).",
+      "properties": {
+        "src_ip": {
+          "title": "Src Ip",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/EngagementStrategy",
+          "description": "`observe`: plain content like an exempt source (events still emitted). `attribute`:\ndefault. `burn`: tarpit drip at min(config, 4 KiB/s) (4 KiB/s when config has none) and\nsimulated rate limits from the second tarpit response on (only when the sensor's\n`DECOY_TARPIT_THROTTLE` allows them); env and config caps always apply."
+        },
+        "expires_at": {
+          "description": "Ignore the entry after this time (the session closes when idle).",
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "src_ip",
+        "strategy",
+        "expires_at"
+      ],
+      "title": "SensorEngagement",
       "type": "object"
     },
     "SensorKind": {
