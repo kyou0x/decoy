@@ -6,25 +6,25 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi[standard]==0.165.0",
-    "uvicorn==0.55.0",
-    "sqlalchemy[asyncio]==2.1.9",
+    "fastapi[standard]==0.168.1",
+    "uvicorn==0.57.0",
+    "sqlalchemy[asyncio]==2.1.10",
     "asyncpg==0.32.0",
     "alembic==1.20.1",
     "alembic-postgresql-enum==1.11.1",
     "pydantic==2.14.4",
-    "pydantic-settings==2.16.3",
+    "pydantic-settings==2.16.4",
     "loguru==0.8.0",
-    "redis==8.2.0",
+    "redis==8.2.1",
     "pyjwt==2.15.1",
     "argon2-cffi==25.1.0",
     "cryptography==51.0.1",
     "uuid6==2025.0.1",
     "httpx==0.29.0",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "networkx==3.7",
-    "anthropic==2.14.0",
-    "fastmcp==4.2.6",
+    "anthropic==2.21.0",
+    "fastmcp==4.2.10",
     "signxml==5.4.1",
     "maxminddb==3.3.0",
 ]
@@ -42,7 +42,7 @@ decoy-detect = "decoy.analytics.cli:main"
 dev = [
     "pytest==9.2.0",
     "anyio==4.16.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "basedpyright==1.40.2",
     "lxml-stubs==0.5.1",
 ]
