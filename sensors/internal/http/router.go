@@ -77,6 +77,10 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 		return
 	}
 	c := Capture(r)
+	// 0. Sources routed into a high-interaction honeynet cell (falls through when unreachable).
+	if rt.forwardToCell(w, r, c, reg) {
+		return
+	}
 	c.X.Exempt = reg.IsExempt(c.SrcIP, c.UA)
 	if !c.X.Exempt {
 		s := reg.Engagement(c.SrcIP)

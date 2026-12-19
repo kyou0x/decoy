@@ -1,0 +1,56 @@
+# Falco rules for Decoy honeynet cells (Apache-2.0). Loaded in addition to (or instead of) the
+# default rules. Each rule is tagged with the Decoy action it maps to; `hostfwd` reads the JSON
+# alerts (json_output: true) and forwards them as protocol "host" events.
+- macro: decoy_cell
+  condition: >
+    container.name startswith "decoy-hn-" and not container.name startswith "decoy-hn-preflight"
+
+- rule: Decoy cell process exec
+  desc: Any program started inside a honeynet cell.
+  condition: evt.type in (execve, execveat) and evt.dir = < and decoy_cell
+  output: >
+    decoy cell exec | container.id=%container.id container.name=%container.name
+    proc.exepath=%proc.exepath proc.cmdline=%proc.cmdline proc.pid=%proc.pid proc.ppid=%proc.ppid
+    proc.cwd=%proc.cwd user.name=%user.name user.uid=%user.uid evt.type=%evt.type
+  priority: NOTICE
+  tags: [decoy_process_exec]
+
+- rule: Decoy cell sensitive file read
+  desc: A cell process opened credential or account material for reading.
+  condition: >
+    evt.type in (open, openat, openat2) and evt.dir = < and evt.is_open_read = true
+    and fd.typechar = 'f' and decoy_cell
+    and (fd.name in (/etc/shadow, /etc/gshadow, /etc/passwd, /etc/sudoers, /etc/krb5.keytab)
+         or fd.name startswith /home/ or fd.name startswith /root/
+         or fd.name startswith /var/lib/samba/private/ or fd.name contains /.ssh/
+         or fd.name contains /.aws/ or fd.name endswith .pgpass or fd.name endswith /.env)
+  output: >
+    decoy cell file read | container.id=%container.id container.name=%container.name
+    fd.name=%fd.name proc.exepath=%proc.exepath proc.cmdline=%proc.cmdline proc.pid=%proc.pid
+    proc.ppid=%proc.ppid user.name=%user.name user.uid=%user.uid evt.type=%evt.type
+  priority: NOTICE
+  tags: [decoy_file_read]
+
+- rule: Decoy cell outbound connection
+  desc: A cell process connected to another address (lateral movement, metadata, egress attempts).
+  condition: >
+    evt.type = connect and evt.dir = < and fd.type in (ipv4, ipv6) and decoy_cell
+    and not fd.sip in ("127.0.0.1", "::1")
+  output: >
+    decoy cell connect | container.id=%container.id container.name=%container.name
+    fd.sip=%fd.sip fd.sport=%fd.sport fd.l4proto=%fd.l4proto proc.exepath=%proc.exepath
+    proc.cmdline=%proc.cmdline proc.pid=%proc.pid user.name=%user.name evt.type=%evt.type
+  priority: NOTICE
+  tags: [decoy_net_flow]
+
+- rule: Decoy cell metadata service contacted
+  desc: The cell's fake metadata service accepted a connection (honeytoken credential theft).
+  condition: >
+    evt.type in (accept, accept4) and evt.dir = < and decoy_cell
+    and container.name endswith "-imds"
+  output: >
+    decoy cell imds accept | container.id=%container.id container.name=%container.name
+    fd.sip=%fd.sip fd.sport=%fd.sport fd.cip=%fd.cip fd.l4proto=%fd.l4proto
+    proc.exepath=%proc.exepath proc.pid=%proc.pid evt.type=%evt.type
+  priority: NOTICE
+  tags: [decoy_net_flow]

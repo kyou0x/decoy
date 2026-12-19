@@ -204,6 +204,31 @@
       "maxItems": 32,
       "title": "Lures Served",
       "type": "array"
+    },
+    "host": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HostDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "cell_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Honeynet cell that served the request (trap/SSH forward) or observed the host event.\nThe engine joins such events to the session of the attacker the cell belongs to.",
+      "title": "Cell Id"
     }
   },
   "required": [
@@ -528,7 +553,7 @@
       "type": "string"
     },
     "EventAction": {
-      "description": "Normalized action of an event. Prefix matches the protocol.",
+      "description": "Normalized action of an event. Prefix matches the protocol, except the `host`\nprotocol whose actions name what happened on the host (`process.exec`, `file.read`,\n`net.flow`).",
       "enum": [
         "http.request",
         "ssh.connect",
@@ -541,7 +566,10 @@
         "mcp.resource_read",
         "aws.api_call",
         "db.connect",
-        "dns.query"
+        "dns.query",
+        "process.exec",
+        "file.read",
+        "net.flow"
       ],
       "title": "EventAction",
       "type": "string"
@@ -905,6 +933,187 @@
       "title": "HeartbeatResponse",
       "type": "object"
     },
+    "HoneynetRoute": {
+      "description": "Per-source routing into one running honeynet cell.",
+      "properties": {
+        "cell_id": {
+          "format": "uuid",
+          "title": "Cell Id",
+          "type": "string"
+        },
+        "src_ips": {
+          "description": "Attacker sources routed into the cell (first = the address that triggered it).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Src Ips",
+          "type": "array"
+        },
+        "http_upstream": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Base URL of the cell's web app on the cell network (`http://decoy-hn-<key>-web:8080`).",
+          "title": "Http Upstream"
+        },
+        "ssh_upstream": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`host:port` of the cell's internal host SSH server.",
+          "title": "Ssh Upstream"
+        },
+        "container_prefix": {
+          "description": "Container name prefix of the cell (`decoy-hn-<key>-`).",
+          "title": "Container Prefix",
+          "type": "string"
+        },
+        "containers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Cell role (`web`, `host`, `db`, `dc`, `imds`) -> container id (host telemetry).",
+          "title": "Containers",
+          "type": "object"
+        },
+        "expires_at": {
+          "description": "Hard TTL; sensors stop routing after it even before the next config pull.",
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cell_id",
+        "src_ips",
+        "container_prefix",
+        "expires_at"
+      ],
+      "title": "HoneynetRoute",
+      "type": "object"
+    },
+    "HostDetails": {
+      "description": "Event `host`: one host-telemetry observation inside a honeynet cell (protocol `host`).\n\nMapped by the `honeynet` sensor from Falco or Tetragon JSON. `process.exec` fills the\nprocess fields, `file.read` adds `file_path`, `net.flow` adds `dst_ip`/`dst_port`/`l4`.",
+      "properties": {
+        "source": {
+          "default": "",
+          "description": "`falco` or `tetragon`.",
+          "maxLength": 32,
+          "title": "Source",
+          "type": "string"
+        },
+        "rule": {
+          "default": "",
+          "description": "Falco rule or Tetragon policy that produced the observation.",
+          "maxLength": 1024,
+          "title": "Rule",
+          "type": "string"
+        },
+        "container_id": {
+          "default": "",
+          "maxLength": 128,
+          "title": "Container Id",
+          "type": "string"
+        },
+        "container_name": {
+          "default": "",
+          "maxLength": 256,
+          "title": "Container Name",
+          "type": "string"
+        },
+        "role": {
+          "default": "",
+          "description": "Cell role of the container: `web`, `host`, `db`, `dc`, `imds`.",
+          "maxLength": 32,
+          "title": "Role",
+          "type": "string"
+        },
+        "pid": {
+          "default": 0,
+          "title": "Pid",
+          "type": "integer"
+        },
+        "ppid": {
+          "default": 0,
+          "title": "Ppid",
+          "type": "integer"
+        },
+        "uid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uid"
+        },
+        "user": {
+          "default": "",
+          "maxLength": 128,
+          "title": "User",
+          "type": "string"
+        },
+        "exe": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "Exe",
+          "type": "string"
+        },
+        "cmdline": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "Cmdline",
+          "type": "string"
+        },
+        "cwd": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "Cwd",
+          "type": "string"
+        },
+        "file_path": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "File Path",
+          "type": "string"
+        },
+        "dst_ip": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Dst Ip",
+          "type": "string"
+        },
+        "dst_port": {
+          "default": 0,
+          "title": "Dst Port",
+          "type": "integer"
+        },
+        "l4": {
+          "default": "",
+          "description": "`tcp` or `udp`.",
+          "maxLength": 8,
+          "title": "L4",
+          "type": "string"
+        }
+      },
+      "title": "HostDetails",
+      "type": "object"
+    },
     "HttpDetails": {
       "properties": {
         "method": {
@@ -1158,7 +1367,8 @@
         "mcp",
         "dns",
         "aws",
-        "db"
+        "db",
+        "host"
       ],
       "title": "Protocol",
       "type": "string"
@@ -1255,6 +1465,14 @@
           "description": "Workspace decoy zone answered by `dns` sensors (empty = DNS canaries off). `dns`\nsensors get every active decoy of the workspace (canary ids only).",
           "title": "Dns Zone",
           "type": "string"
+        },
+        "honeynet_routes": {
+          "description": "Running honeynet cells of the workspace. Trap and SSH sensors forward these sources into\ntheir cell (falling back to the normal decoy when the cell is unreachable); the `honeynet`\nsensor attributes host telemetry of these containers to the cell's attacker.",
+          "items": {
+            "$ref": "#/$defs/HoneynetRoute"
+          },
+          "title": "Honeynet Routes",
+          "type": "array"
         }
       },
       "required": [
@@ -1442,7 +1660,8 @@
       "enum": [
         "trap",
         "ssh",
-        "dns"
+        "dns",
+        "honeynet"
       ],
       "title": "SensorKind",
       "type": "string"

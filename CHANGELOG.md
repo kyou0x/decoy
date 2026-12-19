@@ -26,6 +26,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and renders a reproducible markdown/JSON report under `docs/benchmark/`
   (obedience per layer, time to disclosure, bytes burned), with a synthetic
   sample report. Nothing is uploaded.
+- High-interaction honeynet (optional, off by default): attackers who use an
+  L3 credential or cross the malicious threshold are routed by the trap and SSH
+  sensors into a disposable gVisor cell (weak web app, internal SSH host,
+  Postgres, Samba AD domain controller, fake cloud metadata service) with no
+  egress. Cells start only after the mandatory `decoy doctor --high-interaction`
+  preflight passes for the current configuration, and are torn down on TTL,
+  idleness, a manual stop or any preflight failure. See `docs/honeynet.md`.
+- Watermarked synthetic data per honeynet cell, with URL and DNS canaries,
+  honeytoken credentials and an attribution search that finds the session any
+  leaked value came from.
+- Host telemetry: a new `honeynet` sensor forwards Falco (gVisor engine) or
+  Tetragon JSON as `host` events (`process.exec`, `file.read`, `net.flow`) that
+  join the attacker's session, with new built-in rules for credential file
+  reads, lateral movement and metadata-service access.
+- Honeynet page in the UI (preflight checks, cells, attribution) and a `decoy`
+  command line (`doctor`, `honeynet render-cell`, `honeynet teardown`).
 - Document decoys can be planted where your own AI agents read (RAG articles,
   wiki pages, Jira/GitHub tickets, repository files, MCP resources), each
   carrying a URL canary, an instruction canary, the L1 lure and an optional

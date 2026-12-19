@@ -39,7 +39,7 @@ MAX_CONDITION_NODES = 64
 MAX_REGEX_LENGTH = 256
 MAX_CIDRS = 256
 _EVENT_SECTIONS = (
-    *("http", "ssh", "mcp", "aws", "db", "dns"),
+    *("http", "ssh", "mcp", "aws", "db", "dns", "host"),
     *("response", "lure", "disclosure", "tarpit"),
 )
 """Protocol and deception sections of `events.request` exposed to rules."""
@@ -275,6 +275,7 @@ def event_context(
     for name in _EVENT_SECTIONS:
         value = req.get(name)
         ctx[name] = value if isinstance(value, dict) else {}
+    ctx["cell_id"] = req.get("cell_id")
     cfp = req.get("fingerprint")
     ctx["client_fingerprint"] = cfp if isinstance(cfp, dict) else {}
     ctx["handoff"] = handoff_event_context(event, handoffs or {}, session_id)

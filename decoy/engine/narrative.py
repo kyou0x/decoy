@@ -84,6 +84,13 @@ def _outline_entry(e: Event, start: datetime) -> dict[str, Any]:
     elif action == EventAction.DNS_QUERY:
         dns = section(e, "dns")
         target = f"{dns.get('qtype') or ''} {dns.get('qname') or ''} -> {dns.get('rcode') or ''}"
+    elif action == EventAction.PROCESS_EXEC:
+        target = redact(str(section(e, "host").get("cmdline") or ""))[:200]
+    elif action == EventAction.FILE_READ:
+        target = f"file={section(e, 'host').get('file_path') or ''}"
+    elif action == EventAction.NET_FLOW:
+        host = section(e, "host")
+        target = f"connect {host.get('dst_ip') or ''}:{host.get('dst_port') or 0}"
     return {
         "t_s": round((e.occurred_at - start).total_seconds(), 1),
         "src_ip": e.src_ip,

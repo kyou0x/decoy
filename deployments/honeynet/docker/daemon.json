@@ -1,0 +1,14 @@
+{
+  "labels": ["decoy.honeynet=dedicated"],
+  "runtimes": {
+    "runsc": {
+      "path": "/usr/local/bin/runsc",
+      "runtimeArgs": ["--pod-init-config=/etc/falco/runsc-pod-init.json"]
+    }
+  },
+  "icc": false,
+  "userland-proxy": false,
+  "live-restore": true,
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "10m", "max-file": "3"}
+}

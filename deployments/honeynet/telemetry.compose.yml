@@ -1,0 +1,42 @@
+# Host telemetry on the dedicated honeynet host: Falco (gVisor engine) writes JSON alerts,
+# the `honeynet` sensor (hostfwd) forwards them to the Decoy ingest API.
+#   docker compose -f deployments/honeynet/telemetry.compose.yml up -d
+# Falco is a trusted host component (it needs the gVisor socket and the Docker socket for
+# container metadata); cells never get either. Enroll a sensor of kind `honeynet` and put its
+# token in DECOY_SENSOR_TOKEN_HONEYNET.
+services:
+  falco:
+    image: falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e
+    restart: unless-stopped
+    command: ["falco", "-c", "/etc/falco/falco.yaml", "-o", "config_files="]
+    volumes:
+      - ./falco/falco.yaml:/etc/falco/falco.yaml:ro
+      - ./falco/decoy_honeynet_rules.yaml:/etc/falco/decoy_honeynet_rules.yaml:ro
+      - /etc/falco/runsc-pod-init.json:/etc/falco/runsc-pod-init.json:ro
+      - /run/falco:/run/falco
+      - /var/run/docker/runtime-runc/moby:/var/run/docker/runtime-runc/moby:ro
+      - /var/run/docker.sock:/host/var/run/docker.sock:ro
+      - honeynet-events:/var/log/decoy-honeynet
+    network_mode: none
+  hostfwd:
+    image: decoy-honeynet/hostfwd:0.1.0
+    restart: unless-stopped
+    environment:
+      DECOY_API_URL: ${DECOY_API_URL:-http://api:8000}
+      DECOY_SENSOR_TOKEN: ${DECOY_SENSOR_TOKEN_HONEYNET:-}
+      DECOY_HOSTFWD_SOURCE: ${DECOY_HOSTFWD_SOURCE:-falco}
+      DECOY_HOSTFWD_FILE: /var/log/decoy-honeynet/events.json
+      DECOY_HOSTFWD_MAX_EVENTS_PER_SEC: ${DECOY_HOSTFWD_MAX_EVENTS_PER_SEC:-50}
+      DECOY_HOSTFWD_FROM_START: ${DECOY_HOSTFWD_FROM_START:-false}
+    volumes:
+      - honeynet-events:/var/log/decoy-honeynet:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/hostfwd", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  honeynet-events:

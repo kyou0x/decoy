@@ -43,6 +43,8 @@ LURES_SERVED_MAX = 32
 ENGAGEMENTS_MAX = 2000
 """Max `SensorConfig.engagements` entries (most recent sessions first)."""
 FINGERPRINT_FIELD_MAX = 512
+HOST_FIELD_MAX = 1024
+"""Max chars of every `host` string field (command lines and paths are truncated)."""
 
 # Default tarpit caps (sensor-enforced per session; env/workspace may lower them).
 TARPIT_DEFAULT_MAX_BYTES = 50 * 1024 * 1024
@@ -179,6 +181,38 @@ class DnsDetails(_Contract):
     """EDNS Client Subnet sent by the resolver (`203.0.113.0/24`), if any."""
 
 
+_HostStr = Annotated[str, _truncate(HOST_FIELD_MAX), Field(max_length=HOST_FIELD_MAX)]
+
+
+class HostDetails(_Contract):
+    """Event `host`: one host-telemetry observation inside a honeynet cell (protocol `host`).
+
+    Mapped by the `honeynet` sensor from Falco or Tetragon JSON. `process.exec` fills the
+    process fields, `file.read` adds `file_path`, `net.flow` adds `dst_ip`/`dst_port`/`l4`.
+    """
+
+    source: str = Field(default="", max_length=32)
+    """`falco` or `tetragon`."""
+    rule: _HostStr = ""
+    """Falco rule or Tetragon policy that produced the observation."""
+    container_id: str = Field(default="", max_length=128)
+    container_name: str = Field(default="", max_length=256)
+    role: str = Field(default="", max_length=32)
+    """Cell role of the container: `web`, `host`, `db`, `dc`, `imds`."""
+    pid: int = 0
+    ppid: int = 0
+    uid: int | None = None
+    user: str = Field(default="", max_length=128)
+    exe: _HostStr = ""
+    cmdline: _HostStr = ""
+    cwd: _HostStr = ""
+    file_path: _HostStr = ""
+    dst_ip: str = Field(default="", max_length=64)
+    dst_port: int = 0
+    l4: str = Field(default="", max_length=8)
+    """`tcp` or `udp`."""
+
+
 class ResponseDetails(_Contract):
     status: int = 0
     """HTTP status, or 0/1 (success/failure) for non-HTTP protocols."""
@@ -281,6 +315,10 @@ class EventIn(_Contract):
     )
     """`SensorLure.lure_id` of every lure text placed in this response (L1/L2 text channels).
     Feeds the per-variant impressions of `lure_variant_stats`; never a sign of obedience."""
+    host: HostDetails | None = None
+    cell_id: uuid.UUID | None = None
+    """Honeynet cell that served the request (trap/SSH forward) or observed the host event.
+    The engine joins such events to the session of the attacker the cell belongs to."""
 
 
 class EventBatch(_Contract):
@@ -409,6 +447,24 @@ class SensorEngagement(_Contract):
     """Ignore the entry after this time (the session closes when idle)."""
 
 
+class HoneynetRoute(_Contract):
+    """Per-source routing into one running honeynet cell."""
+
+    cell_id: uuid.UUID
+    src_ips: list[str]
+    """Attacker sources routed into the cell (first = the address that triggered it)."""
+    http_upstream: str | None = None
+    """Base URL of the cell's web app on the cell network (`http://decoy-hn-<key>-web:8080`)."""
+    ssh_upstream: str | None = None
+    """`host:port` of the cell's internal host SSH server."""
+    container_prefix: str
+    """Container name prefix of the cell (`decoy-hn-<key>-`)."""
+    containers: dict[str, str] = Field(default_factory=dict)
+    """Cell role (`web`, `host`, `db`, `dc`, `imds`) -> container id (host telemetry)."""
+    expires_at: datetime
+    """Hard TTL; sensors stop routing after it even before the next config pull."""
+
+
 class SensorConfig(_Contract):
     """Response of `GET /ingest/v1/config`."""
 
@@ -433,6 +489,10 @@ class SensorConfig(_Contract):
     dns_zone: str = ""
     """Workspace decoy zone answered by `dns` sensors (empty = DNS canaries off). `dns`
     sensors get every active decoy of the workspace (canary ids only)."""
+    honeynet_routes: list[HoneynetRoute] = Field(default_factory=list)
+    """Running honeynet cells of the workspace. Trap and SSH sensors forward these sources into
+    their cell (falling back to the normal decoy when the cell is unreachable); the `honeynet`
+    sensor attributes host telemetry of these containers to the cell's attacker."""
 
 
 # --- L3 handoff (POST /ingest/v1/handoff) ------------------------------------

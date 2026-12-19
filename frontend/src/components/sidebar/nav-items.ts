@@ -4,6 +4,7 @@ import {
   BlocksIcon,
   BotIcon,
   BotMessageSquareIcon,
+  ContainerIcon,
   FingerprintIcon,
   FlaskConicalIcon,
   GlobeIcon,
@@ -45,6 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { title: "Sensors", slug: "sensors", icon: RadarIcon },
       { title: "Agents", slug: "agents", icon: BotIcon },
       { title: "IOCs", slug: "iocs", icon: FingerprintIcon },
+      { title: "Honeynet", slug: "honeynet", icon: ContainerIcon },
     ],
   },
   {

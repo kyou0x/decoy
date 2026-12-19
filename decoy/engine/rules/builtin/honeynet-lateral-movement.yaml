@@ -1,0 +1,31 @@
+key: honeynet-lateral-movement
+name: Lateral movement attempt inside a honeynet cell
+description: A cell process connected to a remote service port of another host (SSH, Kerberos, SMB, LDAP, RDP, Postgres, WinRM) or ran a remote-access tool.
+severity: high
+techniques: [T1021]
+scope: event
+when:
+  any:
+    - all:
+        - field: action
+          op: eq
+          value: net.flow
+        - field: host.dst_port
+          op: in
+          value: [22, 88, 135, 139, 389, 445, 636, 3389, 5432, 5985]
+        - not:
+            field: host.dst_ip
+            op: cidr
+            value: [127.0.0.0/8, "::1/128"]
+        - field: host.role
+          op: neq
+          value: imds
+    - all:
+        - field: action
+          op: eq
+          value: process.exec
+        - field: host.exe
+          op: regex
+          value: "/(ssh|scp|sshpass|psql|smbclient|rpcclient|ldapsearch|kinit|nmap|ncat|nc|socat|crackmapexec|netexec|evil-winrm)$|impacket"
+threshold: 1
+window: 30m

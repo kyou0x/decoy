@@ -1,0 +1,20 @@
+key: honeynet-imds-access
+name: Cloud metadata access from a honeynet cell
+description: A cell process tried the instance metadata address 169.254.169.254, or the cell's fake metadata service (which serves only honeytoken credentials) received a connection.
+severity: high
+techniques: [T1552.005]
+scope: event
+when:
+  all:
+    - field: action
+      op: eq
+      value: net.flow
+    - any:
+        - field: host.dst_ip
+          op: eq
+          value: 169.254.169.254
+        - field: host.role
+          op: eq
+          value: imds
+threshold: 1
+window: 30m

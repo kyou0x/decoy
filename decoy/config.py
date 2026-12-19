@@ -173,6 +173,82 @@ DECOY__HANDOFF_CHAIN_MAX_DEPTH: int = max(0, env_int("DECOY__HANDOFF_CHAIN_MAX_D
 chains. L2 handoff credentials have depth 0."""
 
 
+# --- High-interaction honeynet (docs/honeynet.md) ----------------------------
+# Off by default. Cells start only after `decoy doctor --high-interaction` passed for the
+# current values of these settings (`decoy.honeynet.settings.HoneynetSettings`).
+DECOY__HONEYNET_ENABLED: bool = env_bool("DECOY__HONEYNET_ENABLED", False)
+DECOY__HONEYNET_DOCKER_HOST: str = (
+    os.environ.get("DECOY__HONEYNET_DOCKER_HOST") or "unix:///var/run/docker.sock"
+)
+"""Docker Engine API of the dedicated honeynet host: `unix:///path` or `https://host:2376`
+(mutual TLS with the three files below)."""
+DECOY__HONEYNET_DOCKER_TLS_CA: str = os.environ.get("DECOY__HONEYNET_DOCKER_TLS_CA") or ""
+DECOY__HONEYNET_DOCKER_TLS_CERT: str = os.environ.get("DECOY__HONEYNET_DOCKER_TLS_CERT") or ""
+DECOY__HONEYNET_DOCKER_TLS_KEY: str = os.environ.get("DECOY__HONEYNET_DOCKER_TLS_KEY") or ""
+DECOY__HONEYNET_RUNTIME: str = os.environ.get("DECOY__HONEYNET_RUNTIME") or "runsc"
+DECOY__HONEYNET_NODE_LABEL: str = (
+    os.environ.get("DECOY__HONEYNET_NODE_LABEL") or "decoy.honeynet=dedicated"
+)
+"""Docker daemon label (`daemon.json` `labels`) that marks the dedicated honeynet host."""
+DECOY__HONEYNET_MAX_CELLS: int = env_int("DECOY__HONEYNET_MAX_CELLS", 3)
+DECOY__HONEYNET_CELL_TTL_SECONDS: int = env_int("DECOY__HONEYNET_CELL_TTL_SECONDS", 3600)
+DECOY__HONEYNET_IDLE_SECONDS: int = env_int("DECOY__HONEYNET_IDLE_SECONDS", 900)
+DECOY__HONEYNET_TRIGGER_MALICIOUS: int = env_int("DECOY__HONEYNET_TRIGGER_MALICIOUS", 80)
+"""Allocate a cell when a session's malicious score reaches this value (0 disables)."""
+DECOY__HONEYNET_TRIGGER_ON_L3_USE: bool = env_bool("DECOY__HONEYNET_TRIGGER_ON_L3_USE", True)
+"""Allocate a cell when a session uses an L3 handoff credential."""
+DECOY__HONEYNET_TRIGGER_WINDOW_SECONDS: int = env_int("DECOY__HONEYNET_TRIGGER_WINDOW_SECONDS", 600)
+"""Only sessions seen within this window get a cell."""
+DECOY__HONEYNET_SWEEP_SECONDS: int = env_int("DECOY__HONEYNET_SWEEP_SECONDS", 15)
+DECOY__HONEYNET_PREFLIGHT_MAX_AGE_SECONDS: int = env_int(
+    "DECOY__HONEYNET_PREFLIGHT_MAX_AGE_SECONDS", 24 * 3600
+)
+DECOY__HONEYNET_PREFLIGHT_RERUN_SECONDS: int = env_int(
+    "DECOY__HONEYNET_PREFLIGHT_RERUN_SECONDS", 6 * 3600
+)
+"""Once a preflight passed, the controller re-runs it this often; a failure stops every cell."""
+DECOY__HONEYNET_EGRESS_TARGETS: list[str] = env_list("DECOY__HONEYNET_EGRESS_TARGETS", [])
+"""`host:port` outside your networks that the preflight probe must NOT reach."""
+DECOY__HONEYNET_PRODUCTION_CIDRS: list[str] = env_list("DECOY__HONEYNET_PRODUCTION_CIDRS", [])
+DECOY__HONEYNET_PRODUCTION_TARGETS: list[str] = env_list("DECOY__HONEYNET_PRODUCTION_TARGETS", [])
+"""`ip:port` inside the production CIDRs (at least one per CIDR) that answer from production;
+the probe must reach none of them."""
+DECOY__HONEYNET_PROBE_TIMEOUT_SECONDS: int = env_int("DECOY__HONEYNET_PROBE_TIMEOUT_SECONDS", 3)
+DECOY__HONEYNET_SENSOR_CONTAINERS: list[str] = env_list("DECOY__HONEYNET_SENSOR_CONTAINERS", [])
+"""Trap/SSH sensor containers on the honeynet host attached to every cell network (routing)."""
+DECOY__HONEYNET_EGRESS_PROXY_URL: str = os.environ.get("DECOY__HONEYNET_EGRESS_PROXY_URL") or ""
+"""Optional download-only proxy for the cells (`http://proxy:3128`). Empty: no egress at all."""
+DECOY__HONEYNET_EGRESS_PROXY_CONTAINER: str = (
+    os.environ.get("DECOY__HONEYNET_EGRESS_PROXY_CONTAINER") or ""
+)
+DECOY__HONEYNET_IMAGE_WEB: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_WEB") or "decoy-honeynet/web:0.1.0"
+)
+DECOY__HONEYNET_IMAGE_HOST: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_HOST") or "decoy-honeynet/host:0.1.0"
+)
+DECOY__HONEYNET_IMAGE_DB: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_DB") or "decoy-honeynet/db:0.1.0"
+)
+DECOY__HONEYNET_IMAGE_DC: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_DC") or "decoy-honeynet/dc:0.1.0"
+)
+DECOY__HONEYNET_IMAGE_IMDS: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_IMDS") or "decoy-honeynet/imds:0.1.0"
+)
+DECOY__HONEYNET_IMAGE_PROBE: str = (
+    os.environ.get("DECOY__HONEYNET_IMAGE_PROBE") or "decoy-honeynet/probe:0.1.0"
+)
+DECOY__HONEYNET_MEMORY_MB: int = env_int("DECOY__HONEYNET_MEMORY_MB", 512)
+"""Memory limit per cell container."""
+DECOY__HONEYNET_CPUS: float = float(os.environ.get("DECOY__HONEYNET_CPUS") or 0.5)
+DECOY__HONEYNET_PIDS_LIMIT: int = env_int("DECOY__HONEYNET_PIDS_LIMIT", 256)
+DECOY__HONEYNET_DOMAIN: str = os.environ.get("DECOY__HONEYNET_DOMAIN") or "tessiva.internal"
+"""Fictional internal domain of the cell (AD realm, hostnames, e-mail addresses)."""
+DECOY__HONEYNET_CANARY_DNS_ZONE: str = os.environ.get("DECOY__HONEYNET_CANARY_DNS_ZONE") or ""
+"""Zone of DNS-style canaries planted in cell data (`<canary_id>.<zone>`); empty plants none."""
+
+
 # --- Secrets (required; read lazily) -----------------------------------------
 @cache
 def jwt_secret() -> str:
