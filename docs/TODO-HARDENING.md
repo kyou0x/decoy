@@ -70,7 +70,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [lab] decoy/lab/service.py — scenarios upserted in the API lifespan (failure logged, not fatal); topologies simplified.
 - [rules] decoy/rules/service.py — built-ins appear only after the engine worker syncs them into `detection_rules`.
 - [rules] decoy/engine/rules/dsl.py:validate_condition — user regexes are bounded by length and must compile, but Python `re` has no timeout, so a pathological pattern authored by a workspace admin can still be slow. Exceptions and custom rules are admin-only.
-- [ui] frontend/src/app/workspaces/[workspaceId]/rules — the page toggles rules only; creating custom rules and editing exceptions is API-only for now.
+- [ui] frontend/src/components/rules/rule-editor-dialog.tsx — custom rule definitions are edited as JSON (validated by the API); there is no visual condition builder. Exceptions have form inputs for CIDR and user-agent regex, JSON for anything else.
 - [tests] no backend tests added; verified manually via httpx against uvicorn.
 
 - [engine] decoy/engine/enrich.py — ASN/geo are stubs (always null); no GeoIP/ASN database wired.
