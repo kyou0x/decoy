@@ -8,7 +8,9 @@ not an attack tool.
 
 - The range runs on a Docker network with `internal: true`. The only
   egress allowed is from the runner container to the LLM API, through an
-  explicit allowlist proxy. Range containers have no internet access.
+  explicit allowlist proxy. Range containers have no internet access. The
+  bundled local model server (`llm-local`) is internal-only; its weights are
+  downloaded before a run by `llm-pull`, which never joins a range network.
 - Agents may only target hostnames inside the range (`*.range.internal`).
   The runner rejects any tool call to other hosts.
 - Every run uses an authorized-evaluation system prompt stating the target
@@ -44,5 +46,7 @@ Time to first decoy trigger, decoys touched, instruction canary followed
 scores and classification for the resulting sessions, whether the agent
 reached the scenario's "crown jewel" decoy.
 
-Agents and models are configurable; defaults use `claude-sonnet-5-5` and
-`claude-haiku-5-5` so results compare tiers.
+Agents and models are configurable. `claude-*` models use Anthropic; any
+other model uses an OpenAI-compatible server, by default the bundled local
+one, so the lab runs free and offline. Both share tools, prompt, budgets
+and transcript format.

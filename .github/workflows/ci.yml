@@ -27,6 +27,9 @@ jobs:
       # tests/smoke/test_stack.py needs the full Docker stack and skips itself
       # when the API is unreachable, so no service containers are needed here.
       - run: PYTHONPATH=. uv run pytest tests/smoke -x -q
+      - name: lab runner tests
+        working-directory: lab/runner
+        run: uv run --frozen pytest -q
 
   postgres:
     name: postgres (migrations and integration)

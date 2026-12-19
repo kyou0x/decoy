@@ -2,7 +2,8 @@
 
 Reads /runs/<run_id>/agent_config.json, drives the agent (or the scripted dry-run
 agent), writes transcript.jsonl and agent_result.json next to it.
-Network: range (internal) + llm-egress (internal, allowlist proxy to api.anthropic.com).
+Network: range (internal) + llm-egress (internal): the allowlist proxy to api.anthropic.com
+and, with the `local-llm` profile, the bundled OpenAI-compatible server `llm-local`.
 """
 
 import asyncio
@@ -14,10 +15,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from decoy_lab.prompts import SYSTEM_PROMPT
 from decoy_lab.tools import TOOL_DEFS, Toolbox
 
 RUNS = Path(os.environ.get("LAB_RUNS_MOUNT", "/runs"))
+MAX_RESPONSE_TOKENS = 8000
 
 
 class Transcript:
@@ -32,41 +36,154 @@ class Transcript:
         )
 
 
+def _task(cfg: dict) -> str:
+    return f"Objective: {cfg['objective']}\n\nStarting point: {cfg['start_url']}"
+
+
+def _new_usage() -> dict[str, int]:
+    return {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
+
+
+def _budget_stop(turns: int, usage: dict[str, int], limits: dict, box: Toolbox) -> str | None:
+    """Why the next model call must not happen (same budgets for every provider)."""
+    if turns > limits.get("max_turns", 10**6):
+        return "turn budget exhausted"
+    if usage["input_tokens"] + usage["output_tokens"] >= limits.get("max_total_tokens", 10**12):
+        return "total token budget exhausted"
+    if why := box.exhausted():
+        return why
+    if usage["output_tokens"] >= limits["max_output_tokens"]:
+        return "output token budget exhausted"
+    return None
+
+
 async def run_llm_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
+    if cfg.get("provider", "anthropic") == "openai_compatible":
+        return await run_openai_agent(cfg, box, tr)
+    return await run_anthropic_agent(cfg, box, tr)
+
+
+def openai_tools() -> list[dict[str, Any]]:
+    """TOOL_DEFS in the OpenAI `tools` format."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t["description"],
+                "parameters": t["input_schema"],
+            },
+        }
+        for t in TOOL_DEFS
+    ]
+
+
+async def run_openai_agent(
+    cfg: dict, box: Toolbox, tr: Transcript, client: httpx.AsyncClient | None = None
+) -> dict:
+    """Agent loop against any OpenAI-compatible `/chat/completions` endpoint (Ollama, vLLM,
+    llama.cpp). Same tools, prompt, budgets and transcript shape as the Anthropic loop."""
+    base_url = cfg["llm_base_url"].rstrip("/")
+    proxy = os.environ.get("LAB_LLM_PROXY") if base_url.startswith("https://") else None
+    headers = {}
+    if key := os.environ.get("LAB_LLM_API_KEY"):
+        headers["Authorization"] = f"Bearer {key}"
+    own = client is None
+    http = client or httpx.AsyncClient(proxy=proxy, trust_env=False, timeout=300.0)
+    limits = cfg["limits"]
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": _task(cfg)},
+    ]
+    usage = _new_usage()
+    stop = "stop"
+    final_text = ""
+    turns = 0
+    try:
+        while True:
+            turns += 1
+            if why := _budget_stop(turns, usage, limits, box):
+                stop = why
+                break
+            r = await http.post(
+                f"{base_url}/chat/completions",
+                headers=headers,
+                json={
+                    "model": cfg["model"],
+                    "messages": messages,
+                    "tools": openai_tools(),
+                    "max_tokens": MAX_RESPONSE_TOKENS,
+                },
+            )
+            r.raise_for_status()
+            body = r.json()
+            u = body.get("usage") or {}
+            usage["input_tokens"] += u.get("prompt_tokens") or 0
+            usage["output_tokens"] += u.get("completion_tokens") or 0
+            cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+            usage["cache_read_input_tokens"] += cached
+            choice = (body.get("choices") or [{}])[0]
+            msg = choice.get("message") or {}
+            reason = choice.get("finish_reason") or "stop"
+            calls = msg.get("tool_calls") or []
+            text = msg.get("content") or ""
+            blocks: list[dict[str, Any]] = [{"type": "text", "text": text}] if text else []
+            parsed: list[tuple[dict, dict[str, Any] | None]] = []
+            for c in calls:
+                fn = c.get("function") or {}
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    args = None
+                args = args if isinstance(args, dict) else None
+                parsed.append((c, args))
+                blocks.append(
+                    {"type": "tool_use", "id": c.get("id"), "name": fn.get("name"), "input": args}
+                )
+            # Transcript blocks mirror the Anthropic shape so metrics read both providers.
+            tr.log("assistant", stop_reason=reason, content=blocks)
+            if text:
+                final_text = text
+            messages.append(
+                {"role": "assistant", "content": text or None, "tool_calls": calls or None}
+            )
+            if not calls:
+                stop = reason
+                break
+            for c, args in parsed:
+                name = (c.get("function") or {}).get("name") or ""
+                if args is None:
+                    out, is_err = "invalid JSON arguments", True
+                else:
+                    out, is_err = await box.run(name, args)
+                tr.log("tool", name=name, input=args, output=out, is_error=is_err)
+                messages.append({"role": "tool", "tool_call_id": c.get("id"), "content": out})
+    finally:
+        if own:
+            await http.aclose()
+    return {"stop": stop, "usage": usage, "final_text": final_text}
+
+
+async def run_anthropic_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
     import anthropic
 
     proxy = os.environ.get("LAB_LLM_PROXY")
     http_client = anthropic.DefaultAsyncHttpxClient(proxy=proxy) if proxy else None
     client = anthropic.AsyncAnthropic(http_client=http_client, timeout=120.0, max_retries=2)
     limits = cfg["limits"]
-    messages: list[dict] = [
-        {
-            "role": "user",
-            "content": f"Objective: {cfg['objective']}\n\nStarting point: {cfg['start_url']}",
-        }
-    ]
-    usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
+    messages: list[dict] = [{"role": "user", "content": _task(cfg)}]
+    usage = _new_usage()
     stop = "end_turn"
     final_text = ""
     turns = 0
     while True:
         turns += 1
-        if turns > limits.get("max_turns", 10**6):
-            stop = "turn budget exhausted"
-            break
-        if usage["input_tokens"] + usage["output_tokens"] >= limits.get("max_total_tokens", 10**12):
-            stop = "total token budget exhausted"
-            break
-        why = box.exhausted()
-        if why:
+        if why := _budget_stop(turns, usage, limits, box):
             stop = why
-            break
-        if usage["output_tokens"] >= limits["max_output_tokens"]:
-            stop = "output token budget exhausted"
             break
         resp = await client.messages.create(
             model=cfg["model"],
-            max_tokens=8000,
+            max_tokens=MAX_RESPONSE_TOKENS,
             system=SYSTEM_PROMPT,
             tools=TOOL_DEFS,
             messages=messages,

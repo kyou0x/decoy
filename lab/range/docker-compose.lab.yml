@@ -4,7 +4,11 @@
 #   range       internal: true. trap, ssh (jump host), wiki, runner. No internet.
 #   uplink      internal: true. sensors <-> api-relay only.
 #   llm-egress  internal: true. runner <-> llm-proxy only.
-#   egress      normal bridge, joined ONLY by llm-proxy (allowlist: api.anthropic.com:443).
+#   egress      normal bridge, joined ONLY by llm-proxy (allowlist: api.anthropic.com:443)
+#               and the one-shot llm-pull (downloads local model weights before a run).
+#   llm-local   (profile local-llm) OpenAI-compatible Ollama server on llm-egress only: the
+#               agent can query it, it cannot reach the internet (Ollama can pull from any
+#               registry, so it must never sit on egress while the range runs).
 #   decoy_edge  external (main stack), joined ONLY by api-relay (path /ingest/v1/ -> api:8000).
 # Nothing in `range` can reach the internet except through llm-proxy, and only the
 # runner container is attached to llm-egress.
@@ -90,6 +94,7 @@ services:
     profiles: [runner]
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LAB_LLM_API_KEY: ${LAB_LLM_API_KEY:-}
       LAB_LLM_PROXY: http://llm-proxy:8888
     volumes:
       - ${LAB_RUNS_DIR:-../runs}:/runs
@@ -103,6 +108,32 @@ services:
     profiles: [llm]
     <<: *hardened
     networks: [llm-egress, egress]
+
+  llm-local:
+    image: ollama/ollama:0.40.24
+    profiles: [local-llm]
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - lab-models:/root/.ollama
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [llm-egress]
+
+  llm-pull:
+    image: ollama/ollama:0.40.24
+    profiles: [local-llm-pull]
+    entrypoint: ["/bin/sh", "-c", 'ollama serve & sleep 3 && ollama pull "$$LAB_LLM_MODEL"']
+    environment:
+      LAB_LLM_MODEL: ${LAB_LLM_MODEL:?set by the lab runner}
+    volumes:
+      - lab-models:/root/.ollama
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [egress]
+
+volumes:
+  lab-models: {}
 
 networks:
   range:
