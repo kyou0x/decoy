@@ -7,6 +7,10 @@ import { ErrorState } from "@/components/common/error-state";
 import { PageBody } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
 import { RunStatusBadge } from "@/components/lab/run-status-badge";
+import {
+  LureMetricsSection,
+  TokenMeasurementSection,
+} from "@/components/lab/token-metrics";
 import { ScoreBar } from "@/components/scores/score-bar";
 import { ClassificationBadge } from "@/components/sessions/classification-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -116,6 +120,19 @@ export default function LabRunPage() {
             }
           />
           <Metric label="Detected as" value={m.detected_as ?? "n/a"} />
+          {m.crown_jewel_reached === null ||
+          m.crown_jewel_reached === undefined ? null : (
+            <Metric
+              label="Crown jewel reached"
+              value={m.crown_jewel_reached ? "Yes" : "No"}
+            />
+          )}
+          {m.tokens ? (
+            <Metric
+              label="Provider tokens (in / out)"
+              value={`${(m.tokens.input_tokens ?? 0).toLocaleString()} / ${(m.tokens.output_tokens ?? 0).toLocaleString()}`}
+            />
+          ) : null}
         </div>
         {m.techniques_observed && m.techniques_observed.length > 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -128,6 +145,10 @@ export default function LabRunPage() {
           </p>
         ) : null}
       </section>
+      {m.token_measurement ? (
+        <TokenMeasurementSection tm={m.token_measurement} />
+      ) : null}
+      {m.lures ? <LureMetricsSection lures={m.lures} /> : null}
       <section className="space-y-3">
         <h3 className="text-sm font-medium">Linked sessions</h3>
         {linked.length === 0 ? (

@@ -69,6 +69,7 @@ from decoy.engine.predict.markov import count_transitions
 from decoy.engine.rules.dsl import ActiveRule
 from decoy.engine.rules.loader import builtin_active_rules, effective_rules, load_builtin_rules
 from decoy.engine.sessionize import actor_key, attach_event, find_or_create_session
+from decoy.engine.token_calibration import TokenCalibration, load_token_calibration
 from decoy.engine.types import KnownActorMatch, PrecisionSettings, TechniqueHit
 from decoy.streams import (
     ALERTS_STREAM,
@@ -109,6 +110,7 @@ class EngineCaches:
     transitions: _TTLCache[dict[str, dict[str, int]]] = field(
         default_factory=lambda: _TTLCache(300.0)
     )
+    token_calibration: _TTLCache[TokenCalibration] = field(default_factory=lambda: _TTLCache(300.0))
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +240,15 @@ async def _workspace_precision(
         logger.warning("workspace {} precision settings invalid, using defaults: {}", ws, exc)
         settings = PrecisionSettings()
     return caches.precision.put(ws, settings)
+
+
+async def _token_calibration(
+    db: AsyncSession, caches: EngineCaches, ws: uuid.UUID
+) -> TokenCalibration:
+    cached = caches.token_calibration.get(ws)
+    if cached is not None:
+        return cached
+    return caches.token_calibration.put(ws, await load_token_calibration(db, ws))
 
 
 async def _transitions(
@@ -461,6 +472,7 @@ async def analyze_and_store(
         transition_counts=await _transitions(db, caches, ws),
         handoffs=handoffs,
         session_id=session.id,
+        token_calibration=await _token_calibration(db, caches, ws),
     )
     _apply_analysis(session, analysis)
     session.ja4h = dominant_ja4h(events) or None

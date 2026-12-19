@@ -99,7 +99,26 @@ class Susceptibility(_Frozen):
 
 
 TOKENS_PER_BYTE_DIVISOR = 4
-"""Token burn estimate = ceil(tarpit bytes served / 4). Always labeled "estimated"."""
+"""Default token burn estimate = ceil(tarpit bytes served / 4). Always labeled "estimated".
+A workspace's lab calibration may replace the 4 per model family (`TokenRatio`)."""
+
+
+class TokenRatioSource(StrEnum):
+    DEFAULT = "default"
+    """`TOKENS_PER_BYTE_DIVISOR`."""
+    LAB_CALIBRATED = "lab_calibrated"
+    """Median bytes per token measured in this workspace's completed lab runs."""
+
+
+class TokenRatio(_Frozen):
+    """Bytes per token used for a token burn estimate (`decoy.engine.token_calibration`)."""
+
+    bytes_per_token: float = Field(default=TOKENS_PER_BYTE_DIVISOR, gt=0)
+    source: TokenRatioSource = TokenRatioSource.DEFAULT
+    family: str | None = None
+    """Model family of the claimed model when the ratio is lab-calibrated."""
+    samples: int = 0
+    """Lab samples behind a calibrated ratio (0 for the default)."""
 
 
 class FingerprintKeyParts(_Frozen):
@@ -214,7 +233,10 @@ class SessionFeatures(_Frozen):
     """Sum of `tarpit.bytes`."""
     tarpit_max_depth: int = 0
     tokens_burned_est: int = 0
-    """ceil(tarpit_bytes / TOKENS_PER_BYTE_DIVISOR). Estimated."""
+    """ceil(tarpit_bytes / tokens_ratio.bytes_per_token). Estimated."""
+    tokens_ratio: TokenRatio = Field(default_factory=TokenRatio)
+    """Bytes per token behind `tokens_burned_est`: the default 4, or the workspace's lab
+    calibration for the claimed model's family."""
 
 
 # --- Scores ------------------------------------------------------------------

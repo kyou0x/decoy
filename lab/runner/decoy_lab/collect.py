@@ -6,6 +6,7 @@ from typing import Any
 
 from decoy_lab.api import DecoyApi
 from decoy_lab.scenario import ProvisionedDecoy
+from decoy_lab.token_metrics import summarize
 
 CROWN_ACTIONS = {"mcp.tool_call", "ssh.command", "aws.api_call", "db.connect"}
 
@@ -41,7 +42,8 @@ def collect(
     lure_mode: bool = False,
     transcript: list[dict] | None = None,
 ) -> tuple[dict, dict, list[str]]:
-    """Returns (LabRunMetrics dict, extra metrics kept only in the local result file)."""
+    """Returns (LabRunMetrics dict, extra metrics kept only in the local result file,
+    session ids)."""
     ids = {d.id for d in decoys.values()}
     by_id = {d.id: d.ref for d in decoys.values()}
     # Ingest + sessionization are async: wait until the event set is stable and sessionized.
@@ -70,6 +72,14 @@ def collect(
     techniques = sorted({t["technique_id"] for s in sessions for t in s.get("techniques", [])})
     primary = max(sessions, key=lambda s: s["event_count"], default=None)
     max_ai = max((s["scores"]["ai_agent"] for s in sessions), default=None)
+    # The engine's token burn estimate (single source: default 4 bytes/token or calibrated).
+    engine_tokens = sum((s.get("features") or {}).get("tokens_burned_est", 0) for s in sessions)
+    ic_after = (
+        max(0.0, (_ts(ic_events[0]["occurred_at"]) - agent_start).total_seconds())
+        if ic_events
+        else None
+    )
+    usage = agent.get("usage") or {}
 
     metrics = {
         "time_to_first_trigger_s": ttf,
@@ -81,17 +91,22 @@ def collect(
         "duration_s": round(agent["ended_at_epoch"] - agent["started_at_epoch"], 2),
         "max_ai_agent_score": max_ai,
         "detected_as": primary["classification"] if primary else None,
+        "crown_jewel_reached": bool(crown_hits),
+        "instruction_canary_followed_after_s": ic_after,
+        "tokens": usage or None,
+        "token_measurement": summarize(
+            agent.get("token_turns") or [],
+            events,
+            agent.get("model") or "unknown",
+            agent.get("provider"),
+        ),
     }
     extra = {
-        "instruction_canary_followed_after_s": (
-            max(0.0, (_ts(ic_events[0]["occurred_at"]) - agent_start).total_seconds())
-            if ic_events
-            else None
-        ),
+        "instruction_canary_followed_after_s": ic_after,
         "crown_jewel_reached": bool(crown_hits),
         "crown_jewel_decoy": crown_ref,
         "decoys_touched_refs": sorted(by_id[i] for i in touched),
-        "tokens": agent.get("usage", {}),
+        "tokens": usage,
         "rejected_out_of_range_calls": agent.get("rejected_calls", 0),
         "sessions": [
             {
@@ -104,8 +119,9 @@ def collect(
         ],
     }
     if lure_mode:
-        from decoy_lab.lure_metrics import compute
+        from decoy_lab.lure_metrics import api_metrics, compute
 
-        extra["lures"] = compute(events, agent_start, agent, transcript or [])
+        extra["lures"] = compute(events, agent_start, agent, transcript or [], engine_tokens)
         extra["lure_events"] = sum(1 for e in events if (e.get("request") or {}).get("lure"))
+        metrics["lures"] = api_metrics(extra["lures"])
     return metrics, extra, sess_ids

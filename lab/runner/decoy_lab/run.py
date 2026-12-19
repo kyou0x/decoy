@@ -164,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="download the model into the bundled local server before the run",
     )
+    ap.add_argument(
+        "--count-tokens",
+        action="store_true",
+        help="Anthropic only: measure tool-result tokens with the provider's token counting "
+        "endpoint instead of usage deltas (two extra free requests per tool turn)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="scripted fake agent, no LLM call")
     ap.add_argument(
         "--offline",
@@ -295,6 +301,7 @@ def main(argv: list[str] | None = None) -> int:
             "model": model,
             "provider": provider,
             "llm_base_url": a.llm_base_url,
+            "count_tokens": a.count_tokens and provider == "anthropic",
             "dry_run": a.dry_run,
             "objective": scn["objective"].strip(),
             "start_url": scn["start_url"],

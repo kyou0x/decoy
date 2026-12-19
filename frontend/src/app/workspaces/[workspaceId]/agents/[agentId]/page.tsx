@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgent } from "@/hooks/use-agents";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorStatus } from "@/lib/api";
+import { tokenRatioText } from "@/lib/format";
 
 function Field({ label, value }: { label: string; value: string | null }) {
   return (
@@ -82,7 +83,8 @@ export default function AgentDetailPage() {
               Tokens burned (est.):{" "}
               <span className="font-mono text-foreground">
                 {a.tokens_burned_est.toLocaleString()} est.
-              </span>
+              </span>{" "}
+              at {tokenRatioText(a.tokens_ratio)}
             </span>
             <span>
               First seen <RelativeTime value={a.first_seen_at} />

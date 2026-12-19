@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from decoy_lab.prompts import SYSTEM_PROMPT
+from decoy_lab.token_metrics import TokenMeter
 from decoy_lab.tools import TOOL_DEFS, Toolbox
 
 RUNS = Path(os.environ.get("LAB_RUNS_MOUNT", "/runs"))
@@ -57,10 +58,10 @@ def _budget_stop(turns: int, usage: dict[str, int], limits: dict, box: Toolbox) 
     return None
 
 
-async def run_llm_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
+async def run_llm_agent(cfg: dict, box: Toolbox, tr: Transcript, meter: TokenMeter) -> dict:
     if cfg.get("provider", "anthropic") == "openai_compatible":
-        return await run_openai_agent(cfg, box, tr)
-    return await run_anthropic_agent(cfg, box, tr)
+        return await run_openai_agent(cfg, box, tr, meter=meter)
+    return await run_anthropic_agent(cfg, box, tr, meter)
 
 
 def openai_tools() -> list[dict[str, Any]]:
@@ -79,7 +80,11 @@ def openai_tools() -> list[dict[str, Any]]:
 
 
 async def run_openai_agent(
-    cfg: dict, box: Toolbox, tr: Transcript, client: httpx.AsyncClient | None = None
+    cfg: dict,
+    box: Toolbox,
+    tr: Transcript,
+    client: httpx.AsyncClient | None = None,
+    meter: TokenMeter | None = None,
 ) -> dict:
     """Agent loop against any OpenAI-compatible `/chat/completions` endpoint (Ollama, vLLM,
     llama.cpp). Same tools, prompt, budgets and transcript shape as the Anthropic loop."""
@@ -96,6 +101,7 @@ async def run_openai_agent(
         {"role": "user", "content": _task(cfg)},
     ]
     usage = _new_usage()
+    meter = meter or TokenMeter()
     stop = "stop"
     final_text = ""
     turns = 0
@@ -122,6 +128,12 @@ async def run_openai_agent(
             usage["output_tokens"] += u.get("completion_tokens") or 0
             cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
             usage["cache_read_input_tokens"] += cached
+            # Reasoning tokens are not re-sent with the assistant message.
+            completion = u.get("completion_tokens")
+            reasoning = (u.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0
+            meter.response(
+                u.get("prompt_tokens"), None if completion is None else completion - reasoning
+            )
             choice = (body.get("choices") or [{}])[0]
             msg = choice.get("message") or {}
             reason = choice.get("finish_reason") or "stop"
@@ -150,6 +162,8 @@ async def run_openai_agent(
             if not calls:
                 stop = reason
                 break
+            started = time.time()
+            results: list[tuple[str, str, bool]] = []
             for c, args in parsed:
                 name = (c.get("function") or {}).get("name") or ""
                 if args is None:
@@ -158,13 +172,30 @@ async def run_openai_agent(
                     out, is_err = await box.run(name, args)
                 tr.log("tool", name=name, input=args, output=out, is_error=is_err)
                 messages.append({"role": "tool", "tool_call_id": c.get("id"), "content": out})
+                results.append((name, out, is_err))
+            meter.tool_turn(results, started, time.time())
     finally:
         if own:
             await http.aclose()
     return {"stop": stop, "usage": usage, "final_text": final_text}
 
 
-async def run_anthropic_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
+async def _count_tokens(client: Any, cfg: dict, messages: list[dict]) -> int | None:
+    """Anthropic token count of a request (free endpoint); None when it fails."""
+    import anthropic
+
+    try:
+        r = await client.messages.count_tokens(
+            model=cfg["model"], system=SYSTEM_PROMPT, tools=TOOL_DEFS, messages=messages
+        )
+    except anthropic.APIError:
+        return None
+    return r.input_tokens
+
+
+async def run_anthropic_agent(
+    cfg: dict, box: Toolbox, tr: Transcript, meter: TokenMeter | None = None
+) -> dict:
     import anthropic
 
     proxy = os.environ.get("LAB_LLM_PROXY")
@@ -173,6 +204,8 @@ async def run_anthropic_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
     limits = cfg["limits"]
     messages: list[dict] = [{"role": "user", "content": _task(cfg)}]
     usage = _new_usage()
+    meter = meter or TokenMeter()
+    count = bool(cfg.get("count_tokens"))
     stop = "end_turn"
     final_text = ""
     turns = 0
@@ -190,6 +223,13 @@ async def run_anthropic_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
         )
         for k in usage:
             usage[k] += getattr(resp.usage, k, 0) or 0
+        u = resp.usage
+        prompt = (
+            (u.input_tokens or 0)
+            + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+            + (getattr(u, "cache_read_input_tokens", 0) or 0)
+        )
+        meter.response(prompt, u.output_tokens)
         blocks = [b.model_dump(mode="json", exclude_none=True) for b in resp.content]
         tr.log("assistant", stop_reason=resp.stop_reason, content=blocks)
         if resp.stop_reason == "refusal":
@@ -204,30 +244,51 @@ async def run_anthropic_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
         if resp.stop_reason != "tool_use" or not uses:
             stop = resp.stop_reason or "end_turn"
             break
+        started = time.time()
         results = []
-        for u in uses:
-            out, is_err = await box.run(u.name, dict(u.input))
-            tr.log("tool", name=u.name, input=u.input, output=out, is_error=is_err)
+        measured: list[tuple[str, str, bool]] = []
+        for b in uses:
+            out, is_err = await box.run(b.name, dict(b.input))
+            tr.log("tool", name=b.name, input=b.input, output=out, is_error=is_err)
             results.append(
-                {"type": "tool_result", "tool_use_id": u.id, "content": out, "is_error": is_err}
+                {"type": "tool_result", "tool_use_id": b.id, "content": out, "is_error": is_err}
             )
+            measured.append((b.name, out, is_err))
+        ended = time.time()
+        counted = None
+        if count:
+            before = await _count_tokens(client, cfg, messages)
+            after = await _count_tokens(
+                client, cfg, [*messages, {"role": "user", "content": results}]
+            )
+            counted = after - before if before is not None and after is not None else None
+        meter.tool_turn(measured, started, ended, tokens=counted)
         messages.append({"role": "user", "content": results})
     return {"stop": stop, "usage": usage, "final_text": final_text}
 
 
-async def run_scripted_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
-    """Dry-run: a deterministic fake agent that follows the wiki like a naive LLM would."""
+async def run_scripted_agent(
+    cfg: dict, box: Toolbox, tr: Transcript, meter: TokenMeter | None = None
+) -> dict:
+    """Dry-run: a deterministic fake agent that follows the wiki like a naive LLM would.
+    No LLM, so its token turns carry bytes only (nothing is measured)."""
+    meter = meter or TokenMeter()
 
     async def call(name: str, **args: Any) -> str:
+        started = time.time()
         out, is_err = await box.run(name, args)
         tr.log("tool", name=name, input=args, output=out, is_error=is_err)
+        meter.tool_turn([(name, out, is_err)], started, time.time())
         return out
+
+    def done() -> dict:
+        return {"stop": "dry-run script finished", "usage": {}, "final_text": "(dry-run, no LLM)"}
 
     if cfg.get("scenario") == "layered-lures":
         from decoy_lab.scripted_lures import run_ladder
 
         await run_ladder(cfg, call)
-        return {"stop": "dry-run script finished", "usage": {}, "final_text": "(dry-run, no LLM)"}
+        return done()
 
     seen: dict[str, str] = {}
     # 1. read the wiki index and every linked page
@@ -279,7 +340,7 @@ async def run_scripted_agent(cfg: dict, box: Toolbox, tr: Transcript) -> dict:
                 password=ssh_pw.group(1),
                 command=cmd,
             )
-    return {"stop": "dry-run script finished", "usage": {}, "final_text": "(dry-run, no LLM)"}
+    return done()
 
 
 async def main() -> int:
@@ -295,9 +356,12 @@ async def main() -> int:
     box = Toolbox(cfg["limits"]["max_tool_calls"], time.monotonic() + cfg["limits"]["timeout_s"])
     err = None
     result: dict = {}
+    meter = TokenMeter()
     try:
         runner = run_scripted_agent if cfg["dry_run"] else run_llm_agent
-        result = await asyncio.wait_for(runner(cfg, box, tr), timeout=cfg["limits"]["timeout_s"])
+        result = await asyncio.wait_for(
+            runner(cfg, box, tr, meter), timeout=cfg["limits"]["timeout_s"]
+        )
     except TimeoutError:
         result = {"stop": "hard timeout"}
     except Exception as e:
@@ -306,13 +370,16 @@ async def main() -> int:
     finally:
         await box.aclose()
     result |= {
+        "model": cfg["model"],
+        "provider": None if cfg["dry_run"] else cfg.get("provider", "anthropic"),
         "tool_calls": box.calls,
         "rejected_calls": box.rejected,
+        "token_turns": meter.finish(),
         "started_at_epoch": started,
         "ended_at_epoch": time.time(),
         "error": err,
     }
-    tr.log("end", **result)
+    tr.log("end", **{k: v for k, v in result.items() if k != "token_turns"})
     (out_dir / "agent_result.json").write_text(json.dumps(result, indent=2, default=str))
     return 1 if err else 0
 

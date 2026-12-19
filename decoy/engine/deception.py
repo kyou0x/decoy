@@ -19,12 +19,14 @@ from decoy.db.enums import IOC_DEFAULT_CONFIDENCE, LURE_LAYER_ORDER, IocType, Lu
 from decoy.db.models import Event
 from decoy.engine.context import section, sort_events
 from decoy.engine.enrich import fingerprint_of
+from decoy.engine.token_calibration import TokenCalibration
 from decoy.engine.types import (
     TOKENS_PER_BYTE_DIVISOR,
     FingerprintKeyParts,
     IocCandidate,
     LayerCounts,
     Susceptibility,
+    TokenRatio,
     UserAgentFamily,
 )
 
@@ -158,16 +160,26 @@ def susceptibility(
     )
 
 
-def tokens_burned(bytes_served: int) -> int:
+def tokens_burned(bytes_served: int, bytes_per_token: float = TOKENS_PER_BYTE_DIVISOR) -> int:
     """Estimated tokens an LLM spent reading `bytes_served` bytes."""
-    return math.ceil(max(bytes_served, 0) / TOKENS_PER_BYTE_DIVISOR)
+    return math.ceil(max(bytes_served, 0) / bytes_per_token)
+
+
+def token_ratio(events: Sequence[Event], calibration: TokenCalibration | None) -> TokenRatio:
+    """The workspace calibration for the session's claimed model, else the default ratio."""
+    if calibration is None or not calibration.has_active:
+        return TokenRatio()
+    return calibration.ratio_for(session_claims(events).model)
 
 
 def deception_features(
-    events: Sequence[Event], handoffs: Mapping[str, HandoffRef] | None = None
+    events: Sequence[Event],
+    handoffs: Mapping[str, HandoffRef] | None = None,
+    calibration: TokenCalibration | None = None,
 ) -> dict[str, Any]:
     handoffs = handoffs or {}
     tarpit_bytes = sum(_int(tarpit_of(e).get("bytes")) for e in events)
+    ratio = token_ratio(events, calibration)
     return {
         "susceptibility": susceptibility(events, handoffs),
         "lure_tokens_echoed": sum(
@@ -181,7 +193,8 @@ def deception_features(
         ),
         "tarpit_bytes": tarpit_bytes,
         "tarpit_max_depth": max((_int(tarpit_of(e).get("depth")) for e in events), default=0),
-        "tokens_burned_est": tokens_burned(tarpit_bytes),
+        "tokens_burned_est": tokens_burned(tarpit_bytes, ratio.bytes_per_token),
+        "tokens_ratio": ratio,
     }
 
 

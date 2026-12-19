@@ -500,7 +500,7 @@ class AgentFingerprint(TimestampedBase):
     tokens_burned_est: Mapped[int] = mapped_column(
         BigInteger, nullable=False, server_default=text("0")
     )
-    """Estimated: sum over sessions of ceil(tarpit bytes served / 4)."""
+    """Estimated: sum over sessions of ceil(tarpit bytes served / bytes per token)."""
     session_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
 
 

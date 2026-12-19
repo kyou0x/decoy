@@ -14,8 +14,13 @@ import {
 import { DataTable } from "@/components/data-table/data-table";
 import { NewRunDialog } from "@/components/lab/new-run-dialog";
 import { RunStatusBadge } from "@/components/lab/run-status-badge";
+import { CalibrationSection } from "@/components/lab/token-metrics";
 import { Button } from "@/components/ui/button";
-import { useLabRuns, useLabScenarios } from "@/hooks/use-lab";
+import {
+  useLabCalibration,
+  useLabRuns,
+  useLabScenarios,
+} from "@/hooks/use-lab";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { formatDuration } from "@/lib/format";
 
@@ -24,6 +29,7 @@ export default function LabPage() {
   const router = useRouter();
   const scenarios = useLabScenarios();
   const runs = useLabRuns(workspaceId);
+  const calibration = useLabCalibration(workspaceId);
   const [open, setOpen] = useState(false);
   const [scenarioId, setScenarioId] = useState<string | null>(null);
   const scenarioName = (id: string) =>
@@ -152,6 +158,17 @@ export default function LabPage() {
                 ),
               },
               {
+                header: "Bytes/token",
+                id: "bpt",
+                cell: ({ row }) => (
+                  <span className="font-mono text-xs">
+                    {row.original.metrics.token_measurement?.bytes_per_token_median?.toFixed(
+                      2,
+                    ) ?? "n/a"}
+                  </span>
+                ),
+              },
+              {
                 header: "Duration",
                 id: "dur",
                 cell: ({ row }) => (
@@ -171,6 +188,13 @@ export default function LabPage() {
           />
         ) : null}
       </section>
+      {calibration.isError ? (
+        <ErrorState
+          error={calibration.error}
+          onRetry={() => calibration.refetch()}
+        />
+      ) : null}
+      {calibration.data ? <CalibrationSection cal={calibration.data} /> : null}
       <NewRunDialog
         workspaceId={workspaceId}
         scenarios={scenarios.data ?? []}

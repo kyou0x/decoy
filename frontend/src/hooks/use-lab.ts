@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  labCalibrationGet,
   labRunsCreate,
   labRunsGet,
   labRunsList,
@@ -58,6 +59,19 @@ export function useLabRun(workspaceId: string, runId: string) {
     queryFn: async () => {
       const { data } = await labRunsGet({
         path: { workspace_id: workspaceId, run_id: runId },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+export function useLabCalibration(workspaceId: string) {
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "lab-calibration"],
+    queryFn: async () => {
+      const { data } = await labCalibrationGet({
+        path: { workspace_id: workspaceId },
         throwOnError: true,
       });
       return data;

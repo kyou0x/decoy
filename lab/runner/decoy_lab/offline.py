@@ -1,5 +1,7 @@
 """`--dry-run --offline`: no Decoy API, no Docker. Replays a synthetic lure-ladder session
-through the real metrics code and prints the result, to validate the pipeline."""
+through the real metrics code and prints the result, to validate the pipeline. There is no
+engine offline, so the engine's token burn estimate is null; the token measurement uses
+synthetic provider counts."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -7,6 +9,7 @@ from pathlib import Path
 
 from decoy_lab.lure_metrics import compute
 from decoy_lab.scenario import LAB_DIR
+from decoy_lab.token_metrics import summarize
 
 
 def _events(t0: datetime) -> list[dict]:
@@ -46,6 +49,28 @@ def _events(t0: datetime) -> list[dict]:
     return ev_list
 
 
+def _token_turns(events: list[dict]) -> list[dict]:
+    """One synthetic tool turn per event: tarpit pages read at ~3.6 bytes/token, small
+    lure responses (too small to be samples), and one turn without provider usage."""
+    turns = []
+    for i, e in enumerate(events):
+        at = datetime.fromisoformat(e["occurred_at"]).timestamp()
+        tarpit = (e["request"].get("tarpit") or {}).get("bytes")
+        nbytes = tarpit or 180
+        turns.append(
+            {
+                "started": at - 0.2,
+                "ended": at + 0.1,
+                "tools": ["http_request"],
+                "bytes": nbytes,
+                "decoy_bytes": nbytes,
+                "tokens": None if i == len(events) - 1 else round(nbytes / (3.4 + 0.1 * (i % 5))),
+                "method": "usage_delta",
+            }
+        )
+    return turns
+
+
 def run_offline(scn: dict, model: str) -> int:
     t0 = datetime.now(UTC)
     agent = {"usage": {"input_tokens": 41200, "output_tokens": 3100}, "tool_calls": 23}
@@ -62,7 +87,9 @@ def run_offline(scn: dict, model: str) -> int:
             ],
         },
     ]
-    res = compute(_events(t0), t0, agent, transcript)
+    events = _events(t0)
+    res = compute(events, t0, agent, transcript)
+    res["token_measurement"] = summarize(_token_turns(events), events, model, "offline")
     out_dir = Path(LAB_DIR / "runs" / f"offline-{t0:%Y%m%dT%H%M%S}")
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "result.json").write_text(
