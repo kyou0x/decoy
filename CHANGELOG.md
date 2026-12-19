@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Optional real-environment kits: `just sso-dev` starts a local Keycloak with
+  OIDC and SAML clients and test users, `just e2e-kind` installs the chart on
+  a throwaway kind cluster and checks rollout, sign-in and a backup (also a
+  manual GitHub Actions workflow), and `just lab-local` runs the lab on a
+  local model. `DECOY__OIDC_DISCOVERY_URL` lets the API fetch IdP discovery
+  from an internal address.
 - Each release publishes the Helm chart as a signed OCI artifact
   (`oci://ghcr.io/kyou0x/charts/decoy`, cosign keyless, SLSA provenance) and
   attaches the `.tgz` to the GitHub release. The chart now points at the

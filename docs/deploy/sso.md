@@ -6,6 +6,11 @@ Keycloak, Microsoft Entra ID, Okta, Google Workspace, ADFS, Authentik, Dex, and 
 Both can be enabled together, and password sign-in keeps working next to them. SSO is
 optional: with nothing configured, the sign-in page shows only email and password.
 
+To try both protocols end to end on your machine with a ready-made Keycloak realm, run
+`just sso-dev` (see `deployments/dev/keycloak/README.md`). If the API cannot reach the
+issuer URL that browsers use (containers, clusters), set `DECOY__OIDC_DISCOVERY_URL` to
+the IdP's internal discovery address; the advertised issuer must still match.
+
 ## Account matching and roles (both protocols)
 
 | Variable | Helm value | Purpose |

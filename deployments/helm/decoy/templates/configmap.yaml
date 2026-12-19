@@ -35,6 +35,9 @@ data:
   {{- with .Values.config.oidc.redirectUri }}
   DECOY__OIDC_REDIRECT_URI: {{ . | quote }}
   {{- end }}
+  {{- with .Values.config.oidc.discoveryUrl }}
+  DECOY__OIDC_DISCOVERY_URL: {{ . | quote }}
+  {{- end }}
   DECOY__OIDC_SCOPES: {{ .Values.config.oidc.scopes | quote }}
   DECOY__OIDC_GROUPS_CLAIM: {{ .Values.config.oidc.groupsClaim | quote }}
   DECOY__SSO_ALLOWED_DOMAINS: {{ .Values.config.sso.allowedDomains | quote }}

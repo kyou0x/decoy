@@ -99,7 +99,10 @@ class OidcClient:
     async def provider(self) -> Provider:
         if self._provider and time.monotonic() - self._provider[0] < DISCOVERY_TTL_S:
             return self._provider[1]
-        d = await self._get_json(f"{config.DECOY__OIDC_ISSUER}/.well-known/openid-configuration")
+        d = await self._get_json(
+            config.DECOY__OIDC_DISCOVERY_URL
+            or f"{config.DECOY__OIDC_ISSUER}/.well-known/openid-configuration"
+        )
         if d.get("issuer", "").rstrip("/") != config.DECOY__OIDC_ISSUER:
             raise OidcError("discovery issuer does not match DECOY__OIDC_ISSUER")
         try:

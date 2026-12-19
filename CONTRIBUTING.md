@@ -58,6 +58,14 @@ pull request):
 DECOY__TEST_DB_URI=postgresql+asyncpg://decoy:decoy@localhost:5432/decoy just test-db
 ```
 
+Optional checks against real components, for changes in those areas (none is
+required for a pull request):
+
+- `just sso-dev`: local Keycloak with OIDC and SAML clients
+  (`deployments/dev/keycloak/README.md`).
+- `just e2e-kind`: Helm chart on a kind cluster (also "E2E (manual)" in Actions).
+- `just lab-local`: a lab run with a local open-weights model (`lab/README.md`).
+
 `just gate` runs everything except the stack steps. Install the hooks with
 `pre-commit install` to catch secrets and formatting early.
 

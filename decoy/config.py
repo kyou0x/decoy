@@ -99,6 +99,10 @@ DECOY__OIDC_PROVIDER_NAME: str = os.environ.get("DECOY__OIDC_PROVIDER_NAME") or 
 DECOY__OIDC_REDIRECT_URI: str = (
     os.environ.get("DECOY__OIDC_REDIRECT_URI") or f"{DECOY__API_URL}/v1/auth/oidc/callback"
 )
+DECOY__OIDC_DISCOVERY_URL: str = os.environ.get("DECOY__OIDC_DISCOVERY_URL") or ""
+"""Where the API fetches the discovery document when the issuer URL is not reachable from
+the API (e.g. the IdP's in-cluster address). The document's `issuer` must still equal
+`DECOY__OIDC_ISSUER`. Empty: `<issuer>/.well-known/openid-configuration`."""
 DECOY__OIDC_SCOPES: str = os.environ.get("DECOY__OIDC_SCOPES") or "openid email profile"
 DECOY__OIDC_GROUPS_CLAIM: str = os.environ.get("DECOY__OIDC_GROUPS_CLAIM") or "groups"
 
