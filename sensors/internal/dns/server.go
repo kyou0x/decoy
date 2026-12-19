@@ -437,12 +437,11 @@ func (s *Server) serveConn(c net.Conn) {
 			return
 		}
 		out := s.Handle(msg, src, true)
-		if out == nil {
+		if out == nil || len(out) > 0xFFFF {
 			return
 		}
-		frame := make([]byte, 2+len(out))
-		binary.BigEndian.PutUint16(frame, uint16(len(out)))
-		copy(frame[2:], out)
+		frame := binary.BigEndian.AppendUint16(make([]byte, 0, 2+len(out)), uint16(len(out))) // #nosec G115 -- bounded to 0xFFFF above
+		frame = append(frame, out...)
 		if _, err := c.Write(frame); err != nil {
 			return
 		}
