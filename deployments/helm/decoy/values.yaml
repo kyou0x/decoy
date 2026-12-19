@@ -44,7 +44,15 @@ config:
   decoyInternalDomain: corp.example.internal
   lureExemptCidrs: ""
   lureExemptUserAgents: ""
-  # Single sign-on (OpenID Connect). Empty issuer disables it. The client secret goes in
+  # Single sign-on (docs/deploy/sso.md). OIDC and SAML can run side by side.
+  sso:
+    allowedDomains: ""
+    # Organization slug new SSO users join; empty: only existing users may sign in.
+    defaultOrg: ""
+    defaultRole: viewer
+    # Comma-separated group=role pairs, e.g. "decoy-admins=admin,soc=analyst".
+    roleMap: ""
+  # OpenID Connect. Empty issuer disables it. The client secret goes in
   # secrets.oidcClientSecret (or DECOY__OIDC_CLIENT_SECRET in existingSecret).
   oidc:
     issuer: ""
@@ -53,12 +61,20 @@ config:
     # Default: <apiUrl>/v1/auth/oidc/callback. Register this URI at the IdP.
     redirectUri: ""
     scopes: openid email profile
-    allowedDomains: ""
-    defaultOrg: ""
-    defaultRole: viewer
     groupsClaim: groups
-    # Comma-separated group=role pairs, e.g. "decoy-admins=admin,soc=analyst".
-    roleMap: ""
+  # SAML 2.0. Empty idpEntityId disables it. Register <apiUrl>/v1/auth/saml/metadata
+  # at the IdP.
+  saml:
+    idpEntityId: ""
+    idpSsoUrl: ""
+    # IdP signing certificate(s), PEM (public, not a secret).
+    idpCert: ""
+    providerName: SAML
+    spEntityId: ""
+    acsUrl: ""
+    emailAttribute: email
+    nameAttribute: name
+    groupsAttribute: groups
 
 # Secrets. Either set existingSecret (a Secret you manage, with the keys listed in
 # templates/secret.yaml) or leave it empty and fill these values (dev only: they end

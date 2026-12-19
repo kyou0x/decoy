@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import EmailStr, Field
 
@@ -32,10 +33,17 @@ class UserRead(ResourceRead):
     last_login_at: datetime | None
 
 
-class OidcConfigRead(Schema):
-    enabled: bool
-    provider_name: str | None
-    """Label of the SSO button; null when SSO is off."""
+class SsoProviderRead(Schema):
+    kind: Literal["oidc", "saml"]
+    name: str
+    """Label of the sign-in button."""
+    login_path: str
+    """Browser navigates here to start sign-in."""
+
+
+class SsoConfigRead(Schema):
+    providers: list[SsoProviderRead]
+    """Configured single sign-on providers; empty when SSO is off."""
 
 
 class AuthTokenResponse(Schema):

@@ -5,8 +5,8 @@ import {
   authLogin,
   authLogout,
   authMe,
-  authOidcConfig,
   authRegister,
+  authSsoConfig,
   workspacesGet,
 } from "@/client";
 import type { LoginRequest, RegisterRequest } from "@/client/types.gen";
@@ -20,14 +20,14 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], retry: false, queryFn: fetchMe });
 }
 
-/** Whether OpenID Connect single sign-on is configured (public endpoint). */
-export function useOidcConfig() {
+/** Configured single sign-on providers (OIDC, SAML); public endpoint. */
+export function useSsoConfig() {
   return useQuery({
-    queryKey: ["oidc-config"],
+    queryKey: ["sso-config"],
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
-      const { data } = await authOidcConfig({ throwOnError: true });
+      const { data } = await authSsoConfig({ throwOnError: true });
       return data;
     },
   });

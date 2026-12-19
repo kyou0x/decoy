@@ -119,13 +119,12 @@ class User(TimestampedBase):
         Boolean, nullable=False, server_default=text("false")
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    oidc_issuer: Mapped[str | None] = mapped_column(String(512))
-    oidc_subject: Mapped[str | None] = mapped_column(String(255))
-    """Stable IdP identity (`iss`, `sub`) linked on the first SSO sign-in."""
+    sso_issuer: Mapped[str | None] = mapped_column(String(512))
+    sso_subject: Mapped[str | None] = mapped_column(String(255))
+    """Stable IdP identity linked on the first SSO sign-in: OIDC `iss`/`sub`, or the SAML
+    IdP entity ID and NameID."""
 
-    __table_args__ = (
-        UniqueConstraint("oidc_issuer", "oidc_subject", name="uq_users_oidc_identity"),
-    )
+    __table_args__ = (UniqueConstraint("sso_issuer", "sso_subject", name="uq_users_sso_identity"),)
 
 
 class Membership(TimestampedBase):

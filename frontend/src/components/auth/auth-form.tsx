@@ -12,12 +12,7 @@ import { DecoyLogo } from "@/components/brand/decoy-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  fetchMe,
-  useLogin,
-  useOidcConfig,
-  useRegister,
-} from "@/hooks/use-auth";
+import { fetchMe, useLogin, useRegister, useSsoConfig } from "@/hooks/use-auth";
 import { apiErrorMessage } from "@/lib/api";
 
 const signInSchema = z.object({
@@ -80,17 +75,16 @@ function useRedirectToWorkspace() {
   };
 }
 
-const SSO_LOGIN_PATH = "/api/v1/auth/oidc/login";
-
 function SsoSignIn() {
-  const oidc = useOidcConfig();
+  const sso = useSsoConfig();
   useEffect(() => {
     // The SSO callback redirects here with ?error=sso; the reason stays in the server log.
     if (new URLSearchParams(window.location.search).get("error") === "sso") {
       toast.error("Single sign-on failed. Contact your administrator.");
     }
   }, []);
-  if (!oidc.data?.enabled) return null;
+  const providers = sso.data?.providers ?? [];
+  if (providers.length === 0) return null;
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -98,11 +92,11 @@ function SsoSignIn() {
         or
         <span className="h-px flex-1 bg-border" />
       </div>
-      <Button asChild variant="outline" className="w-full">
-        <a href={SSO_LOGIN_PATH}>
-          Sign in with {oidc.data.provider_name ?? "SSO"}
-        </a>
-      </Button>
+      {providers.map((p) => (
+        <Button key={p.kind} asChild variant="outline" className="w-full">
+          <a href={p.login_path}>Sign in with {p.name}</a>
+        </Button>
+      ))}
     </div>
   );
 }

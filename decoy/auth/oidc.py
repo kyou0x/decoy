@@ -3,9 +3,7 @@
 The browser goes `/auth/oidc/login` → IdP → `/auth/oidc/callback`. The flow state (state,
 nonce, PKCE verifier, return path) lives in a short-lived signed cookie, so the API stays
 stateless. The ID token is verified against the IdP's JWKS (asymmetric algorithms only),
-issuer, audience, expiry and nonce. Users are matched by the IdP identity (`iss`, `sub`),
-linked by verified email on their first SSO sign-in, or provisioned into
-`DECOY__OIDC_DEFAULT_ORG` when that is set.
+issuer, audience, expiry and nonce; `decoy.auth.sso.sign_in` then matches the account.
 """
 
 import base64
@@ -13,37 +11,26 @@ import hashlib
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
 
 import httpx
 import jwt
-from loguru import logger
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy import config
-from decoy.audit.service import record
-from decoy.auth.security import hash_password
-from decoy.auth.types import Role
-from decoy.db.enums import ActorType, MemberRole
-from decoy.db.models import Membership, Organization, User
+from decoy.auth.sso import SsoError, SsoIdentity, decode_flow, encode_flow, safe_next
 
 FLOW_COOKIE = "decoy_oidc"
-FLOW_TTL = timedelta(minutes=10)
 FLOW_AUDIENCE = "decoy-oidc-flow"
 DISCOVERY_TTL_S = 3600.0
 ALLOWED_ALGS = frozenset(
     {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 )
 """Asymmetric only: `none` and HMAC (`HS*`, keyed with the public client id) are rejected."""
-SSO_ROLES = (MemberRole.VIEWER, MemberRole.ANALYST, MemberRole.ADMIN)
-"""Roles SSO may grant, lowest first. `owner` is never granted by SSO."""
 
 
-class OidcError(Exception):
-    """Sign-in refused. The message is logged, never shown to the browser."""
+class OidcError(SsoError):
+    """OIDC sign-in refused."""
 
 
 def enabled() -> bool:
@@ -59,13 +46,6 @@ def pkce_challenge(verifier: str) -> str:
     return _b64url(hashlib.sha256(verifier.encode()).digest())
 
 
-def safe_next(path: str | None) -> str:
-    """Only same-origin absolute paths; anything else returns to the app root."""
-    if not path or not path.startswith("/") or path.startswith("//") or "\\" in path:
-        return "/"
-    return path
-
-
 @dataclass(frozen=True, slots=True)
 class FlowState:
     state: str
@@ -74,28 +54,18 @@ class FlowState:
     next: str
 
 
-def encode_flow(flow: FlowState) -> str:
-    return jwt.encode(
-        {
-            "aud": FLOW_AUDIENCE,
-            "exp": datetime.now(UTC) + FLOW_TTL,
-            "state": flow.state,
-            "nonce": flow.nonce,
-            "verifier": flow.verifier,
-            "next": flow.next,
-        },
-        config.jwt_secret(),
-        algorithm="HS256",
+def encode_flow_state(flow: FlowState) -> str:
+    return encode_flow(
+        FLOW_AUDIENCE,
+        {"state": flow.state, "nonce": flow.nonce, "verifier": flow.verifier, "next": flow.next},
     )
 
 
-def decode_flow(token: str | None) -> FlowState:
-    if not token:
-        raise OidcError("missing flow cookie")
+def decode_flow_state(token: str | None) -> FlowState:
+    c = decode_flow(FLOW_AUDIENCE, token)
     try:
-        c = jwt.decode(token, config.jwt_secret(), algorithms=["HS256"], audience=FLOW_AUDIENCE)
         return FlowState(c["state"], c["nonce"], c["verifier"], safe_next(c.get("next")))
-    except (jwt.PyJWTError, KeyError) as exc:
+    except KeyError as exc:
         raise OidcError(f"invalid flow cookie: {exc}") from exc
 
 
@@ -270,99 +240,17 @@ def new_flow(next_path: str | None) -> FlowState:
     )
 
 
-def _verified(value: Any) -> bool:
-    return value is True or (isinstance(value, str) and value.lower() == "true")
-
-
-def mapped_role(groups: Any) -> MemberRole:
-    """Highest role from `DECOY__OIDC_ROLE_MAP` for the user's groups, else the default role."""
-    try:
-        default = MemberRole(config.DECOY__OIDC_DEFAULT_ROLE)
-    except ValueError:
-        default = MemberRole.VIEWER
-    if default not in SSO_ROLES:
-        default = MemberRole.VIEWER
-    names = {str(g) for g in groups} if isinstance(groups, list) else set()
-    best = default
-    for pair in config.DECOY__OIDC_ROLE_MAP:
-        group, _, role = pair.partition("=")
-        try:
-            candidate = MemberRole(role.strip())
-        except ValueError:
-            continue
-        if (
-            group.strip() in names
-            and candidate in SSO_ROLES
-            and SSO_ROLES.index(candidate) > SSO_ROLES.index(best)
-        ):
-            best = candidate
-    return best
-
-
-async def sign_in(db: AsyncSession, claims: dict[str, Any]) -> User:
-    """Find, link or provision the user for verified ID token (and userinfo) claims."""
-    issuer, subject = str(claims["iss"]), str(claims["sub"])
-    email = str(claims.get("email") or "").strip().lower()
-    if not email or not _verified(claims.get("email_verified")):
-        raise OidcError("IdP did not assert a verified email")
-    domain = email.rpartition("@")[2]
-    if config.DECOY__OIDC_ALLOWED_DOMAINS and domain not in config.DECOY__OIDC_ALLOWED_DOMAINS:
-        raise OidcError(f"email domain {domain!r} is not allowed")
-
-    user = await db.scalar(
-        select(User).where(User.oidc_issuer == issuer, User.oidc_subject == subject)
+def identity(claims: dict[str, Any]) -> SsoIdentity:
+    """The verified ID token (plus same-subject userinfo) claims as an SSO identity."""
+    verified = claims.get("email_verified")
+    groups = claims.get(config.DECOY__OIDC_GROUPS_CLAIM)
+    return SsoIdentity(
+        method="oidc",
+        issuer=str(claims["iss"]),
+        subject=str(claims["sub"]),
+        email=str(claims.get("email") or ""),
+        email_verified=verified is True
+        or (isinstance(verified, str) and verified.lower() == "true"),
+        name=str(claims.get("name") or ""),
+        groups=[str(g) for g in groups] if isinstance(groups, list) else [],
     )
-    action = "user.sso_login"
-    if user is None:
-        user = await db.scalar(select(User).where(User.email == email))
-        if user is not None:
-            if user.oidc_subject is not None:
-                raise OidcError("email is linked to a different IdP identity")
-            user.oidc_issuer, user.oidc_subject = issuer, subject
-            action = "user.sso_link"
-    org = (
-        await db.scalar(
-            select(Organization).where(Organization.slug == config.DECOY__OIDC_DEFAULT_ORG)
-        )
-        if config.DECOY__OIDC_DEFAULT_ORG
-        else None
-    )
-    if user is None:
-        if org is None:
-            raise OidcError("no account for this identity and no DECOY__OIDC_DEFAULT_ORG")
-        user = User(
-            email=email,
-            # SSO-only account: a random password nobody knows.
-            hashed_password=hash_password(secrets.token_urlsafe(32)),
-            name=str(claims.get("name") or email.partition("@")[0])[:255],
-            oidc_issuer=issuer,
-            oidc_subject=subject,
-        )
-        db.add(user)
-        await db.flush()
-        action = "user.sso_provision"
-    if org is not None:
-        role = mapped_role(claims.get(config.DECOY__OIDC_GROUPS_CLAIM))
-        membership = await db.scalar(
-            select(Membership).where(
-                Membership.user_id == user.id, Membership.organization_id == org.id
-            )
-        )
-        if membership is None:
-            db.add(Membership(user_id=user.id, organization_id=org.id, role=role))
-        elif config.DECOY__OIDC_ROLE_MAP and membership.role != MemberRole.OWNER:
-            membership.role = role  # the IdP groups are the source of truth
-    user.last_login_at = func.now()  # type: ignore[assignment]
-    await record(
-        db,
-        Role(type=ActorType.USER, user_id=user.id, organization_id=org.id if org else None),
-        action,
-        "user",
-        user.id,
-        organization_id=org.id if org else None,
-        meta={"issuer": issuer},
-    )
-    await db.commit()
-    await db.refresh(user)
-    logger.info("SSO sign-in for user {} ({})", user.id, action)
-    return user

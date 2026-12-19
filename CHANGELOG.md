@@ -22,10 +22,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`highAvailability.*`), and scheduled `pg_dump` backups with retention
   (`backup.*`). Restore steps are in `docs/deploy/helm.md`.
 - Single sign-on with any OpenID Connect provider (authorization code + PKCE,
-  state, nonce, JWKS-verified ID tokens): accounts are matched by IdP
-  identity, linked by verified email, or provisioned into a default
+  state, nonce, JWKS-verified ID tokens) or SAML 2.0 IdP (SP-initiated,
+  signed assertions, defenses against signature wrapping and replay): accounts
+  are matched by IdP identity, linked by email, or provisioned into a default
   organization with roles mapped from IdP groups (`owner` is never granted by
-  SSO). Configure with `DECOY__OIDC_*` or the Helm `config.oidc` block; see
+  SSO). Configure with `DECOY__SSO_*`, `DECOY__OIDC_*` and `DECOY__SAML_*`, or
+  the Helm `config.sso`, `config.oidc` and `config.saml` blocks; see
   `docs/deploy/sso.md`.
 - The lab runs agents on local open-weights models through any
   OpenAI-compatible server, by default a bundled Ollama server that stays off

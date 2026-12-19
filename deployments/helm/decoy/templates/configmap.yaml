@@ -36,10 +36,23 @@ data:
   DECOY__OIDC_REDIRECT_URI: {{ . | quote }}
   {{- end }}
   DECOY__OIDC_SCOPES: {{ .Values.config.oidc.scopes | quote }}
-  DECOY__OIDC_ALLOWED_DOMAINS: {{ .Values.config.oidc.allowedDomains | quote }}
-  DECOY__OIDC_DEFAULT_ORG: {{ .Values.config.oidc.defaultOrg | quote }}
-  DECOY__OIDC_DEFAULT_ROLE: {{ .Values.config.oidc.defaultRole | quote }}
   DECOY__OIDC_GROUPS_CLAIM: {{ .Values.config.oidc.groupsClaim | quote }}
-  DECOY__OIDC_ROLE_MAP: {{ .Values.config.oidc.roleMap | quote }}
+  DECOY__SSO_ALLOWED_DOMAINS: {{ .Values.config.sso.allowedDomains | quote }}
+  DECOY__SSO_DEFAULT_ORG: {{ .Values.config.sso.defaultOrg | quote }}
+  DECOY__SSO_DEFAULT_ROLE: {{ .Values.config.sso.defaultRole | quote }}
+  DECOY__SSO_ROLE_MAP: {{ .Values.config.sso.roleMap | quote }}
+  DECOY__SAML_IDP_ENTITY_ID: {{ .Values.config.saml.idpEntityId | quote }}
+  DECOY__SAML_IDP_SSO_URL: {{ .Values.config.saml.idpSsoUrl | quote }}
+  DECOY__SAML_IDP_CERT: {{ .Values.config.saml.idpCert | quote }}
+  DECOY__SAML_PROVIDER_NAME: {{ .Values.config.saml.providerName | quote }}
+  {{- with .Values.config.saml.spEntityId }}
+  DECOY__SAML_SP_ENTITY_ID: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.saml.acsUrl }}
+  DECOY__SAML_ACS_URL: {{ . | quote }}
+  {{- end }}
+  DECOY__SAML_EMAIL_ATTRIBUTE: {{ .Values.config.saml.emailAttribute | quote }}
+  DECOY__SAML_NAME_ATTRIBUTE: {{ .Values.config.saml.nameAttribute | quote }}
+  DECOY__SAML_GROUPS_ATTRIBUTE: {{ .Values.config.saml.groupsAttribute | quote }}
   DECOY__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   DECOY__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}

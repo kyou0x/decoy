@@ -78,7 +78,19 @@ DECOY__SESSION_COOKIE_NAME: str = "decoy_session"
 DECOY__COOKIE_SECURE: bool = env_bool("DECOY__COOKIE_SECURE", False)
 DECOY__ALLOW_REGISTRATION: bool = env_bool("DECOY__ALLOW_REGISTRATION", True)
 
-# --- Single sign-on (OpenID Connect, authorization code + PKCE) --------------
+# --- Single sign-on: account matching and roles (OIDC and SAML) --------------
+DECOY__SSO_ALLOWED_DOMAINS: list[str] = [
+    d.lower() for d in env_list("DECOY__SSO_ALLOWED_DOMAINS", [])
+]
+"""Email domains allowed to sign in with SSO (empty: any domain the IdP vouches for)."""
+DECOY__SSO_DEFAULT_ORG: str = os.environ.get("DECOY__SSO_DEFAULT_ORG") or ""
+"""Organization slug SSO users join on first sign-in. Empty: only existing users may sign in."""
+DECOY__SSO_DEFAULT_ROLE: str = os.environ.get("DECOY__SSO_DEFAULT_ROLE") or "viewer"
+DECOY__SSO_ROLE_MAP: list[str] = env_list("DECOY__SSO_ROLE_MAP", [])
+"""`group=role` pairs (roles: viewer, analyst, admin) applied to the default organization on
+every SSO sign-in; the highest matching role wins. `owner` is never granted by SSO."""
+
+# --- Single sign-on: OpenID Connect (authorization code + PKCE) --------------
 DECOY__OIDC_ISSUER: str = (os.environ.get("DECOY__OIDC_ISSUER") or "").rstrip("/")
 """IdP issuer URL (`/.well-known/openid-configuration` is appended). Empty disables SSO."""
 DECOY__OIDC_CLIENT_ID: str = os.environ.get("DECOY__OIDC_CLIENT_ID") or ""
@@ -88,17 +100,25 @@ DECOY__OIDC_REDIRECT_URI: str = (
     os.environ.get("DECOY__OIDC_REDIRECT_URI") or f"{DECOY__API_URL}/v1/auth/oidc/callback"
 )
 DECOY__OIDC_SCOPES: str = os.environ.get("DECOY__OIDC_SCOPES") or "openid email profile"
-DECOY__OIDC_ALLOWED_DOMAINS: list[str] = [
-    d.lower() for d in env_list("DECOY__OIDC_ALLOWED_DOMAINS", [])
-]
-"""Email domains allowed to sign in with SSO (empty: any domain the IdP vouches for)."""
-DECOY__OIDC_DEFAULT_ORG: str = os.environ.get("DECOY__OIDC_DEFAULT_ORG") or ""
-"""Organization slug SSO users join on first sign-in. Empty: only existing users may sign in."""
-DECOY__OIDC_DEFAULT_ROLE: str = os.environ.get("DECOY__OIDC_DEFAULT_ROLE") or "viewer"
 DECOY__OIDC_GROUPS_CLAIM: str = os.environ.get("DECOY__OIDC_GROUPS_CLAIM") or "groups"
-DECOY__OIDC_ROLE_MAP: list[str] = env_list("DECOY__OIDC_ROLE_MAP", [])
-"""`group=role` pairs (roles: viewer, analyst, admin) applied to the default organization on
-every SSO sign-in; the highest matching role wins. `owner` is never granted by SSO."""
+
+# --- Single sign-on: SAML 2.0 (SP-initiated, HTTP-Redirect + HTTP-POST) ------
+DECOY__SAML_IDP_ENTITY_ID: str = os.environ.get("DECOY__SAML_IDP_ENTITY_ID") or ""
+"""IdP entity ID (`Issuer` of its assertions). Empty disables SAML."""
+DECOY__SAML_IDP_SSO_URL: str = os.environ.get("DECOY__SAML_IDP_SSO_URL") or ""
+"""IdP single sign-on URL for the HTTP-Redirect binding."""
+DECOY__SAML_IDP_CERT: str = os.environ.get("DECOY__SAML_IDP_CERT") or ""
+"""IdP signing certificate(s), PEM (several during rotation; `\\n` escapes accepted)."""
+DECOY__SAML_PROVIDER_NAME: str = os.environ.get("DECOY__SAML_PROVIDER_NAME") or "SAML"
+DECOY__SAML_SP_ENTITY_ID: str = (
+    os.environ.get("DECOY__SAML_SP_ENTITY_ID") or f"{DECOY__API_URL}/v1/auth/saml/metadata"
+)
+DECOY__SAML_ACS_URL: str = (
+    os.environ.get("DECOY__SAML_ACS_URL") or f"{DECOY__API_URL}/v1/auth/saml/acs"
+)
+DECOY__SAML_EMAIL_ATTRIBUTE: str = os.environ.get("DECOY__SAML_EMAIL_ATTRIBUTE") or "email"
+DECOY__SAML_NAME_ATTRIBUTE: str = os.environ.get("DECOY__SAML_NAME_ATTRIBUTE") or "name"
+DECOY__SAML_GROUPS_ATTRIBUTE: str = os.environ.get("DECOY__SAML_GROUPS_ATTRIBUTE") or "groups"
 
 # --- Engine ------------------------------------------------------------------
 DECOY__SESSION_GAP_SECONDS: int = env_int("DECOY__SESSION_GAP_SECONDS", 30 * 60)

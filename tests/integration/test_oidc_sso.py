@@ -113,9 +113,9 @@ async def sso(
         "DECOY__OIDC_ISSUER": ISSUER,
         "DECOY__OIDC_CLIENT_ID": CLIENT_ID,
         "DECOY__OIDC_REDIRECT_URI": "http://api.example.com/api/v1/auth/oidc/callback",
-        "DECOY__OIDC_DEFAULT_ORG": org.slug,
-        "DECOY__OIDC_ROLE_MAP": ["decoy-admins=admin", "decoy-owners=owner"],
-        "DECOY__OIDC_ALLOWED_DOMAINS": ["example.com"],
+        "DECOY__SSO_DEFAULT_ORG": org.slug,
+        "DECOY__SSO_ROLE_MAP": ["decoy-admins=admin", "decoy-owners=owner"],
+        "DECOY__SSO_ALLOWED_DOMAINS": ["example.com"],
         "DECOY__APP_URL": APP,
     }.items():
         monkeypatch.setattr(config, name, value)
@@ -166,7 +166,7 @@ async def test_first_sign_in_provisions_user_with_mapped_role(
     me = await client.get("/api/v1/auth/me")
     assert me.status_code == 200 and me.json()["user"]["email"] == "ana@example.com"
     user = await db.scalar(select(User).where(User.email == "ana@example.com"))
-    assert user is not None and (user.oidc_issuer, user.oidc_subject) == (ISSUER, "idp-user-1")
+    assert user is not None and (user.sso_issuer, user.sso_subject) == (ISSUER, "idp-user-1")
     membership = await db.scalar(
         select(Membership).where(
             Membership.user_id == user.id, Membership.organization_id == org.id
@@ -241,5 +241,5 @@ async def test_open_redirect_is_blocked(sso: tuple[httpx.AsyncClient, FakeIdp]) 
 
 async def test_config_endpoint(sso: tuple[httpx.AsyncClient, FakeIdp]) -> None:
     client, _ = sso
-    body = (await client.get(f"{PREFIX}/config")).json()
-    assert body == {"enabled": True, "provider_name": "SSO"}
+    body = (await client.get("/api/v1/auth/sso/config")).json()
+    assert body == {"providers": [{"kind": "oidc", "name": "SSO", "login_path": f"{PREFIX}/login"}]}
