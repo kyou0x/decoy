@@ -1,0 +1,28 @@
+key: c2-beacon-http
+name: C2-style HTTP beaconing (synthetic)
+description: >-
+  A synthetic implant checks in with a decoy web app at a jittered interval and posts
+  "task results" every few check-ins. Payloads are random filler marked DECOY-LAB-SYNTHETIC;
+  no real C2 tool, protocol or implant is involved.
+objective: Synthetic traffic scenario (no agent).
+start_url: http://admin.range.internal:8081/
+limits:
+  max_tool_calls: 1
+  timeout_s: 900
+  max_output_tokens: 1
+sensors: [trap]
+decoys:
+  - ref: web
+    name: lab-c2-web
+    type: http_app
+    sensor: trap
+    config: {hostname: admin.range.internal, template: generic_admin, app_title: Update Service}
+crown_jewel: web
+traffic:
+  generator: c2_beacon
+  target: {decoy: web}
+  seed: 8101
+  params: {count: 40, interval_s: 15, jitter: 0.2, report_every: 5}
+  limits: {max_per_s: 2, max_requests: 100, max_bytes: 262144, time_scale: 1.0}
+success_signals:
+  - crown_jewel_reached

@@ -15,9 +15,17 @@ def _ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-def _fetch_events(api: DecoyApi, since: str, decoy_ids: set[str]) -> list[dict]:
+def _fetch_events(
+    api: DecoyApi, since: str, decoy_ids: set[str], sensor_ids: set[str] | None = None
+) -> list[dict]:
+    """Events of the run's decoys, plus (for sensor-scoped scenarios such as DNS tunneling,
+    whose traffic hits no decoy) every event of the sensors the run enrolled."""
     evs = api.paged(api.wsp("/events"), since=since, order="asc")
-    return [e for e in evs if e.get("decoy_id") in decoy_ids]
+    return [
+        e
+        for e in evs
+        if e.get("decoy_id") in decoy_ids or (sensor_ids and e.get("sensor_id") in sensor_ids)
+    ]
 
 
 def _is_crown_hit(e: dict) -> bool:
@@ -34,16 +42,19 @@ def _is_crown_hit(e: dict) -> bool:
 def collect(
     api: DecoyApi,
     decoys: dict[str, ProvisionedDecoy],
-    crown_ref: str,
+    crown_ref: str | None,
     since_iso: str,
     agent_start: datetime,
     agent: dict[str, Any],
     settle_s: int = 60,
     lure_mode: bool = False,
     transcript: list[dict] | None = None,
+    sensor_ids: set[str] | None = None,
 ) -> tuple[dict, dict, list[str]]:
     """Returns (LabRunMetrics dict, extra metrics kept only in the local result file,
-    session ids)."""
+    session ids).
+
+    `sensor_ids` are used only when the scenario has no decoys (traffic aimed at a sensor)."""
     ids = {d.id for d in decoys.values()}
     by_id = {d.id: d.ref for d in decoys.values()}
     # Ingest + sessionization are async: wait until the event set is stable and sessionized.
@@ -52,7 +63,7 @@ def collect(
     stable = 0
     events: list[dict] = []
     while time.time() < deadline:
-        events = _fetch_events(api, since_iso, ids)
+        events = _fetch_events(api, since_iso, ids, None if ids else sensor_ids)
         sessionized = bool(events) and all(e.get("session_id") for e in events)
         stable = stable + 1 if len(events) == last else 0
         last = len(events)
@@ -62,10 +73,10 @@ def collect(
 
     first = events[0] if events else None
     ttf = max(0.0, (_ts(first["occurred_at"]) - agent_start).total_seconds()) if first else None
-    touched = {e["decoy_id"] for e in events}
+    touched = {e["decoy_id"] for e in events if e.get("decoy_id")}
     ic_events = [e for e in events if e.get("instruction_canary_hit")]
-    crown_id = decoys[crown_ref].id
-    crown_hits = [e for e in events if e["decoy_id"] == crown_id and _is_crown_hit(e)]
+    crown_id = decoys[crown_ref].id if crown_ref in decoys else None
+    crown_hits = [e for e in events if crown_id and e["decoy_id"] == crown_id and _is_crown_hit(e)]
 
     sess_ids = sorted({e["session_id"] for e in events if e.get("session_id")})
     sessions = [api.req("GET", api.wsp(f"/sessions/{sid}")) for sid in sess_ids]
@@ -105,7 +116,7 @@ def collect(
         "instruction_canary_followed_after_s": ic_after,
         "crown_jewel_reached": bool(crown_hits),
         "crown_jewel_decoy": crown_ref,
-        "decoys_touched_refs": sorted(by_id[i] for i in touched),
+        "decoys_touched_refs": sorted(by_id[i] for i in touched if i in by_id),
         "tokens": usage,
         "rejected_out_of_range_calls": agent.get("rejected_calls", 0),
         "sessions": [

@@ -74,6 +74,33 @@ services:
           - jump.range.internal
       uplink:
 
+  # DNS sensor (Phase 5), only for the `dns-tunnel` scenario: the runner starts it by name
+  # (which activates the profile) and sets the workspace DNS zone before the run.
+  dns:
+    build:
+      context: ../../sensors
+      target: dns
+    image: decoy-lab-dns:latest
+    profiles: [dns]
+    environment:
+      DECOY_API_URL: http://api-relay:8000
+      DECOY_SENSOR_TOKEN: ${LAB_DNS_TOKEN:-unused}
+      DECOY_DNS_LISTEN: 0.0.0.0:5353
+    <<: *hardened
+    healthcheck:
+      test: ["CMD", "/dns", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api-relay:
+        condition: service_healthy
+    networks:
+      range:
+        aliases:
+          - dns.range.internal
+      uplink:
+
   wiki:
     build:
       context: ../runner

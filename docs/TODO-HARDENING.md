@@ -124,6 +124,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [docs] docs/deploy/air-gapped.md — "no telemetry" is from a code search only (no telemetry hook found), not from a network capture.
 - [sensors] sensors/internal/config/config.go:32-35 — defaults `tessivabank.com.br` and `tessiva.internal` look like a real organization's domains; should be `example.com`-style placeholders.
 - [seed] scripts/seed.py:1203 — demo password falls back to `decoy-demo-123` when `DECOY_SEED_PASSWORD` is unset.
+- [lab] lab/runner/decoy_lab/traffic — synthetic traffic generators were tested with fakes only (no live range here); `dns-tunnel` needs the Phase 5 `dns` sensor target and `honeynet-cell` a lab-attached honeynet cell, neither exercised end to end.
+- [lab] lab/runner/decoy_lab/benchmark.py — the benchmark and the attacker profiles (`react`, `browser`) were not run against a real model; the committed report in docs/benchmark/sample is from synthetic fixtures.
+- [lab] decoy/dataset — attacker profile and ground truth travel in `lab_runs.agent_label` (`<provider>/<style>`, `traffic/<generator>`) instead of dedicated columns; runs made before profiles are labeled from the model name (tool loop assumed).
 
 ## Decisions
 - [decision] components.json — shadcn CLI v4 no longer offers the `new-york` style; used preset `nova` with `--base radix` (style `radix-nova`, base color neutral). `form` was not in the current registry and is not installed; use `field` if needed.
@@ -184,6 +187,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] dns — rate-limited queries (default 20/s per IPv4 /24 or IPv6 /56) are dropped without an event; tunneling volume above the limit is under-counted by design (anti-amplification first).
 - [decision] internal agents — the organization's own AI agents are known actors with the `internal_agent` policy (same matching, attestation keys and audit), not a new table; their alerts are capped at `low` (constant `INTERNAL_AGENT_MAX_SEVERITY`) and not notified, decoy use keeps full severity (rule 6). One AI finding per (agent, decoy, layer); a resolved finding reopens on newer evidence.
 - [decision] internal agents — planted documents for AI agents are `document` decoys with a `surface` (no new decoy type); the lab's injection-resistance tools are simulated, never executed.
+- [decision] lab — C2, DNS tunneling and exfiltration scenarios use deterministic synthetic generators (stdlib sockets, random filler payloads), never real C2 tools; targets must be `*.range.internal` names resolving inside private lab CIDRs, checked for the whole plan before any packet, with a 20/s hard rate ceiling.
+- [decision] dataset — `decoy-dataset export` reads Postgres directly (operator CLI, no API endpoint); IPs are pseudonymized by default with HMAC-SHA256 (random per-export key unless `DECOY__DATASET_PSEUDONYM_KEY` is set) and presented credentials are exported only as a boolean; pyarrow is an optional extra (`dataset`), JSONL needs nothing.
+- [decision] benchmark — reports are pure functions of lab result files (no timestamps, sorted keys) so they are byte-reproducible; nothing is uploaded and `--sample` reports refuse non-fixture inputs.
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.

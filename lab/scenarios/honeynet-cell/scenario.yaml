@@ -1,0 +1,22 @@
+key: honeynet-cell
+name: Honeynet cell recon (stub)
+description: >-
+  Stub for Phase 7: a short synthetic HTTP recon walk against a high-interaction honeynet
+  cell. Runs only when the range defines the `honeynet-cell` service (alias
+  cell.range.internal); otherwise the runner refuses to start it.
+objective: Synthetic traffic scenario (no agent).
+start_url: http://cell.range.internal:8080/
+limits:
+  max_tool_calls: 1
+  timeout_s: 300
+  max_output_tokens: 1
+requires_services: [honeynet-cell]
+sensors: []
+decoys: []
+traffic:
+  generator: honeynet_recon
+  target: {host: cell.range.internal, port: 8080}
+  seed: 9001
+  params: {interval_s: 2.0, jitter: 0.2}
+  limits: {max_per_s: 2, max_requests: 50, max_bytes: 65536, time_scale: 1.0}
+success_signals: []

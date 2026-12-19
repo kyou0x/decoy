@@ -68,10 +68,14 @@ class TokenMeter:
         started: float,
         ended: float,
         tokens: int | None = None,
+        extra_text: str = "",
     ) -> None:
         """Tool results `(name, text, is_error)` of one turn, as sent back to the model.
 
         `tokens` is a direct count (`count_tokens`); otherwise the next `response` measures.
+        `extra_text` is other text sent with the results in the same turn (the `react`
+        style's observation prompt): it counts in `bytes`, since the measured tokens include
+        it, but never in `decoy_bytes`.
         """
         if self._pending is not None:
             self._append(self._pending)
@@ -79,7 +83,7 @@ class TokenMeter:
             "started": started,
             "ended": ended,
             "tools": [name for name, _, _ in results],
-            "bytes": sum(utf8_len(text) for _, text, _ in results),
+            "bytes": sum(utf8_len(text) for _, text, _ in results) + utf8_len(extra_text),
             "decoy_bytes": sum(utf8_len(text) for _, text, err in results if not err),
             "tokens": tokens if tokens and tokens > 0 else None,
             "method": "count_tokens" if tokens and tokens > 0 else None,

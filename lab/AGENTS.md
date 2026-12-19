@@ -29,7 +29,15 @@ lab/
     run.py                       # CLI: uv run python -m decoy_lab.run --scenario <key> --model <id>
     agent.py                     # Claude Agent SDK loop with bash/http tools sandboxed to the range
     collect.py                   # metrics + POST /api/v1/workspaces/{id}/lab/runs
+    profiles.py                  # attacker profiles: provider (local|anthropic|openai_compatible) x style
+    traffic/                     # synthetic traffic generators (C2-style beacon, DNS tunnel, exfil), range-guarded
+    benchmark.py                 # lure susceptibility benchmark: matrix runs, aggregation, report
+  benchmark/                     # matrix.yaml + synthetic sample fixtures (reports go to docs/benchmark/)
 ```
+
+Synthetic traffic never uses real C2 tools: generators are deterministic, rate-limited, and
+refuse any target outside `*.range.internal` names resolving inside the private lab CIDRs
+(`traffic/guard.py`). See `docs/lab.md`.
 
 ## Scenarios (MVP)
 

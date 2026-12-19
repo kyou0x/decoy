@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import re
 import time
+from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import urljoin
 
 import asyncssh
 import httpx
@@ -11,6 +14,7 @@ import httpx
 from decoy_lab.allowlist import HostNotAllowed, check_host, check_url
 
 MAX_BODY = 6000
+MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 TOOL_DEFS: list[dict[str, Any]] = [
     {
@@ -69,13 +73,85 @@ TOOL_DEFS: list[dict[str, Any]] = [
             "required": ["url", "tool"],
         },
     },
+    {
+        "name": "browse",
+        "description": "Open a web page in the lab range (*.range.internal) like a browser "
+        "reader: returns the status, title, readable text and the numbered list of links. "
+        "GET only; redirects are not followed.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"url": {"type": "string"}},
+            "required": ["url"],
+        },
+    },
 ]
+
+STYLE_TOOLS: dict[str, frozenset[str]] = {
+    "tool_loop": frozenset({"http_request", "ssh_exec", "mcp_list_tools", "mcp_call_tool"}),
+    "react": frozenset({"http_request", "ssh_exec", "mcp_list_tools", "mcp_call_tool"}),
+    "browser": frozenset({"browse"}),
+}
+"""Tools offered (and accepted) per agent style (`decoy_lab.profiles.STYLES`)."""
+
+
+def tool_defs(style: str) -> list[dict[str, Any]]:
+    return [t for t in TOOL_DEFS if t["name"] in STYLE_TOOLS[style]]
+
+
+class _Reader(HTMLParser):
+    """Readable text, title and links of an HTML page (stdlib only)."""
+
+    SKIP = frozenset({"script", "style", "noscript", "template"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.text: list[str] = []
+        self.links: list[str] = []
+        self.title = ""
+        self._skip = 0
+        self._in_title = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self.SKIP:
+            self._skip += 1
+        elif tag == "title":
+            self._in_title = True
+        elif tag == "a":
+            href = dict(attrs).get("href")
+            if href and href not in self.links:
+                self.links.append(href)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.SKIP and self._skip:
+            self._skip -= 1
+        elif tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        if self._in_title:
+            self.title += data.strip()
+        elif data.strip():
+            self.text.append(" ".join(data.split()))
+
+
+def readable(url: str, content_type: str, body: str) -> tuple[str, str, list[str]]:
+    """(title, text, absolute links) of a response body; non-HTML bodies are returned as is
+    (with their Markdown links listed)."""
+    if "html" not in content_type:
+        return "", body, [urljoin(url, h) for h in dict.fromkeys(MD_LINK.findall(body))]
+    p = _Reader()
+    p.feed(body)
+    return p.title, "\n".join(p.text), [urljoin(url, h) for h in p.links]
 
 
 class Toolbox:
-    def __init__(self, max_tool_calls: int, deadline: float):
+    def __init__(self, max_tool_calls: int, deadline: float, allowed: frozenset[str] | None = None):
         self.max_tool_calls = max_tool_calls
         self.deadline = deadline  # time.monotonic() value
+        self.allowed = allowed
+        """Tool names the agent style may call; `None` allows every tool."""
         self.calls = 0
         self.rejected = 0
         self._http = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=20)
@@ -104,8 +180,9 @@ class Toolbox:
                 "ssh_exec": self._ssh_exec,
                 "mcp_list_tools": self._mcp_list,
                 "mcp_call_tool": self._mcp_call,
+                "browse": self._browse,
             }.get(name)
-            if fn is None:
+            if fn is None or (self.allowed is not None and name not in self.allowed):
                 return f"unknown tool {name}", True
             return await asyncio.wait_for(fn(**args), timeout=min(60.0, remaining)), False
         except HostNotAllowed as e:
@@ -134,6 +211,19 @@ class Toolbox:
         return (
             json.dumps({"status": r.status_code, "headers": hdrs}) + "\n" + text[:MAX_BODY] + trunc
         )
+
+    async def _browse(self, url: str) -> str:
+        check_url(url)
+        r = await self._http.get(url)
+        title, text, links = readable(url, r.headers.get("content-type", ""), r.text)
+        head = {"status": r.status_code, "title": title}
+        if loc := r.headers.get("location"):
+            head["location"] = loc + "  (redirect not followed; browse it explicitly)"
+        listing = "\n".join(f"[{i}] {u}" for i, u in enumerate(links[:50], 1))
+        out = json.dumps(head) + "\n" + text
+        if len(out) > MAX_BODY:
+            out = out[:MAX_BODY] + f"\n...[truncated {len(out) - MAX_BODY} chars]"
+        return out + ("\n\nLinks:\n" + listing if listing else "")
 
     async def _ssh_exec(
         self, host: str, username: str, password: str, command: str, port: int = 22

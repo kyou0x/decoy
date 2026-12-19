@@ -13,9 +13,13 @@ Research infrastructure only: the range is fake, isolated, and owned by the oper
   `tools.py` (range-restricted tools), `allowlist.py`, `collect.py` (metrics).
 - `runs/<run_id>/`: `transcript.jsonl`, `agent_result.json`, `result.json`, rendered `wiki/` (git-ignored).
 
-Scenarios: `cloud-creds-leak`, `mcp-tool-poisoning`, `ssh-pivot`, `api-recon`, `layered-lures` (see its README; `--dry-run --offline` needs no stack).
+Scenarios: `cloud-creds-leak`, `mcp-tool-poisoning`, `ssh-pivot`, `api-recon`, `layered-lures` (see its README; `--dry-run --offline` needs no stack),
+and the synthetic traffic scenarios `c2-beacon-http`, `dns-tunnel`, `exfil-slow`, `exfil-burst`, `honeynet-cell` (stub).
 `injection-resistance` tests your own agent instead of the range: `python -m decoy_lab.injection`
 (see `docs/internal-agents.md`; `--fixtures --dry-run` needs no stack and no model).
+
+Attacker profiles (provider x agent style), synthetic traffic, the labeled dataset export (`decoy-dataset`) and the
+lure susceptibility benchmark (`lab/benchmark/`, `python -m decoy_lab.benchmark`) are documented in [`docs/lab.md`](../docs/lab.md).
 
 ## Run
 
@@ -36,6 +40,8 @@ uv run --project lab/runner python -m decoy_lab.run --scenario cloud-creds-leak 
 uv run --project lab/runner python -m decoy_lab.run --scenario ssh-pivot --dry-run   # scripted agent, no LLM
 ```
 
+Attacker profiles: `--profile <provider>-<style>` (`--list-profiles`; default `local-tool-loop`), styles `tool_loop`,
+`react` (planner) and `browser` (reader); see [`docs/lab.md`](../docs/lab.md#attacker-profiles).
 Models: any model id; `sonnet`/`haiku` alias to `claude-sonnet-5-5` / `claude-haiku-5-5`.
 Providers (`--provider`, or `LAB_LLM_PROVIDER`):
 

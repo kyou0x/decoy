@@ -1,0 +1,25 @@
+key: dns-tunnel
+name: DNS tunneling (synthetic)
+description: >-
+  Synthetic data leaves through base32-encoded query labels (<chunk>.<seq>.<sid>.<zone>)
+  with periodic TXT polling, sent with plain UDP sockets to the lab DNS sensor. Needs the
+  DNS sensor (Phase 5): range service `dns` (alias dns.range.internal, UDP 5353).
+objective: Synthetic traffic scenario (no agent).
+start_url: http://dns.range.internal/
+limits:
+  max_tool_calls: 1
+  timeout_s: 300
+  max_output_tokens: 1
+requires_services: [dns]
+# The DNS sensor serves the workspace zone (PUT /dns-settings, set by the runner); it must
+# match traffic.params.zone.
+dns_settings: {zone: t.range.internal}
+sensors: [dns]
+decoys: []
+traffic:
+  generator: dns_tunnel
+  target: {host: dns.range.internal, port: 5353}
+  seed: 5301
+  params: {zone: t.range.internal, payload_bytes: 2048, chunk_bytes: 30, interval_s: 1.0, jitter: 0.1, poll_every: 4}
+  limits: {max_per_s: 5, max_requests: 200, max_bytes: 65536, time_scale: 1.0}
+success_signals: []

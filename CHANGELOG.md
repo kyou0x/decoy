@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Lab attacker profiles: pick the provider (local Ollama by default, Anthropic,
+  any OpenAI-compatible URL) and the agent style (tool loop, ReAct planner,
+  browsing reader) per run with `--profile`. Runs without `--profile` or
+  `--model` now default to the local model, and lab runs record
+  `<provider>/<style>` as their agent label. See `docs/lab.md`.
+- Synthetic lab traffic scenarios: C2-style HTTP beaconing, DNS tunneling
+  (against the DNS sensor), slow and burst exfiltration, and a honeynet cell
+  stub. They are deterministic and rate-limited, refuse targets outside the lab
+  range, and use no real C2 tools.
+- `decoy-dataset export`: a labeled dataset of events, sessions and lab runs
+  (scenario, attacker profile, ground truth, engine detection) to Parquet
+  (optional `dataset` extra) or JSONL, with IP addresses pseudonymized by
+  default.
+- Lure susceptibility benchmark (`python -m decoy_lab.benchmark`,
+  `just lab-bench`): runs lure scenarios across a matrix of attacker profiles
+  and renders a reproducible markdown/JSON report under `docs/benchmark/`
+  (obedience per layer, time to disclosure, bytes burned), with a synthetic
+  sample report. Nothing is uploaded.
 - Document decoys can be planted where your own AI agents read (RAG articles,
   wiki pages, Jira/GitHub tickets, repository files, MCP resources), each
   carrying a URL canary, an instruction canary, the L1 lure and an optional
