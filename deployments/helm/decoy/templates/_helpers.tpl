@@ -35,9 +35,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-%s" (include "decoy.fullname" .root) .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{/* dict "root" . "name" "decoy-api" -> ghcr.io/OWNER/decoy-api:TAG */}}
+{{/* dict "root" . "name" "api" -> ghcr.io/kyou0x/decoy/api:TAG */}}
 {{- define "decoy.image" -}}
-{{- printf "%s/%s/%s:%s" .root.Values.image.registry .root.Values.image.owner .name (default .root.Chart.AppVersion .root.Values.image.tag) -}}
+{{- printf "%s/%s/%s:%s" .root.Values.image.registry .root.Values.image.repository .name (default .root.Chart.AppVersion .root.Values.image.tag) -}}
 {{- end -}}
 
 {{- define "decoy.configName" -}}

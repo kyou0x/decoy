@@ -4,9 +4,9 @@ description: Decoy adaptive deception platform (control plane, engine, sensors, 
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
-home: https://github.com/OWNER/decoy
+home: https://github.com/kyou0x/decoy
 sources:
-  - https://github.com/OWNER/decoy
+  - https://github.com/kyou0x/decoy
 license: Apache-2.0
 annotations:
   licenses: Apache-2.0

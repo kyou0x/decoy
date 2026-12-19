@@ -1,13 +1,14 @@
 # Default values for the Decoy chart.
-# Replace OWNER in image.owner with the GitHub owner that publishes the images.
+# Images default to the signed release images (ghcr.io/kyou0x/decoy/<component>).
 
 nameOverride: ""
 fullnameOverride: ""
 
 image:
   registry: ghcr.io
-  # GitHub org/user that publishes ghcr.io/<owner>/decoy-*. Override for forks.
-  owner: kyou0x
+  # Path under the registry: images are <registry>/<repository>/<component>:<tag>, as
+  # published by .github/workflows/release.yml. Override for forks or a mirror.
+  repository: kyou0x/decoy
   # Empty means Chart.appVersion.
   tag: ""
   pullPolicy: IfNotPresent
@@ -118,7 +119,7 @@ redis:
 # Control plane API (FastAPI + uvicorn). Runs alembic in the migration Job, not here.
 api:
   enabled: true
-  imageName: decoy-api
+  imageName: api
   replicas: 1
   port: 8000
   service:
@@ -131,7 +132,7 @@ api:
 # Engine worker. Same image as the API, different command. No Service.
 worker:
   enabled: true
-  imageName: decoy-api
+  imageName: api
   replicas: 1
   resources:
     requests: {cpu: 100m, memory: 256Mi}
@@ -140,7 +141,7 @@ worker:
 # Decoy MCP server for SOC agents. Same image as the API.
 mcp:
   enabled: true
-  imageName: decoy-api
+  imageName: api
   replicas: 1
   port: 8001
   service:
@@ -152,7 +153,7 @@ mcp:
 
 ui:
   enabled: true
-  imageName: decoy-ui
+  imageName: ui
   replicas: 1
   port: 3000
   service:
@@ -165,7 +166,7 @@ ui:
 # HTTP trap sensor (distroless, static Go binary). Exposed to attackers on purpose.
 trap:
   enabled: true
-  imageName: decoy-trap
+  imageName: trap
   replicas: 1
   httpPort: 8081
   dbPort: 5433
@@ -186,7 +187,7 @@ trap:
 # SSH honeypot sensor (distroless, static Go binary). Exposed to attackers on purpose.
 ssh:
   enabled: true
-  imageName: decoy-ssh
+  imageName: ssh
   replicas: 1
   port: 2222
   service:

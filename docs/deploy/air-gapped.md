@@ -42,8 +42,10 @@ The Compose build also pulls base images (`python:3.12-slim`, `node:24-slim`,
 Mirror those into your registry first when the build machine cannot reach the
 internet, or build the images on a connected host and load them as above.
 
-For Helm, push the images to an internal registry and set `image.registry` and
-`image.owner` to point at it.
+For Helm, push the images to an internal registry as
+`<registry>/<repository>/{api,ui,trap,ssh}:<version>` and set `image.registry` and
+`image.repository` to point at it. Copy the chart `.tgz` from the GitHub release (or
+`helm pull oci://ghcr.io/kyou0x/charts/decoy`) on a connected machine.
 
 ## Python and Node dependencies
 
