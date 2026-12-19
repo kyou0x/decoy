@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { useAgents } from "@/hooks/use-agents";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
+import { tokenRatioText } from "@/lib/format";
 
 const ANY = "any";
 
@@ -140,7 +141,10 @@ export default function AgentsPage() {
               header: "Tokens burned (est.)",
               id: "tokens",
               cell: ({ row }) => (
-                <span className="font-mono text-xs">
+                <span
+                  className="font-mono text-xs"
+                  title={tokenRatioText(row.original.tokens_ratio)}
+                >
                   {row.original.tokens_burned_est.toLocaleString()} est.
                 </span>
               ),

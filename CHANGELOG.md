@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Lab runs measure token burn: bytes of decoy content returned vs the prompt
+  tokens the provider counted (median and p90 bytes per token, per lure layer
+  and channel), shown on the lab run page next to the default estimate.
+  `--count-tokens` gives exact Anthropic counts.
+- Lab run metrics now include the lure-ladder results, crown-jewel reached,
+  instruction-canary timing and provider token usage.
+- Workspace bytes-to-tokens calibration per model family from completed lab
+  runs (`GET /workspaces/{id}/lab/calibration`, Lab page). Token burn
+  estimates for agents claiming a calibrated family use the measured ratio
+  instead of 4, and sessions and agents show which ratio was used. Estimates
+  stay labeled "estimated".
 - Optional decoy settings to pin individual bait values: `bait_org`,
   `bait_domain`, `bait_internal_domain`, `bait_network`, `bait_buckets`,
   `bait_customers`, `bait_db_user`, and `account_id` for SSH decoys.

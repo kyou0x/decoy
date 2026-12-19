@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from decoy.audit.service import record
 from decoy.db.enums import DecoyType, LabRunStatus
 from decoy.db.models import LabRun, LabScenario
+from decoy.engine.deception import tokens_burned
+from decoy.engine.token_calibration import TokenCalibration, load_token_calibration, model_family
 from decoy.lab.schemas import LabRunCreate, LabRunRead, LabRunUpdate, LabScenarioRead
 from decoy.lab.types import (
     LabNodeKind,
@@ -23,6 +25,22 @@ from decoy.lab.types import (
 from decoy.pagination import CursorPage, CursorParams
 from decoy.paging import paginate
 from decoy.service import BaseService, BaseWorkspaceService
+
+
+def stored_metrics(metrics: LabRunMetrics | None) -> dict[str, Any]:
+    """JSON for `lab_runs.metrics`; the API derives the token measurement's model family and
+    default estimate itself so the engine's divisor and family rules stay the single source."""
+    metrics = metrics or LabRunMetrics()
+    tm = metrics.token_measurement
+    if tm is not None:
+        tm = tm.model_copy(
+            update={
+                "model_family": model_family(tm.model),
+                "tokens_estimated": tokens_burned(tm.bytes_measured),
+            }
+        )
+        metrics = metrics.model_copy(update={"token_measurement": tm})
+    return metrics.model_dump(mode="json")
 
 
 def _topology(decoy_label: str, decoy_type: DecoyType, extra: list[LabTopologyNode] | None = None):
@@ -136,7 +154,7 @@ class LabRunService(BaseWorkspaceService):
             status=params.status,
             started_at=params.started_at,
             ended_at=params.ended_at,
-            metrics=(params.metrics or LabRunMetrics()).model_dump(mode="json"),
+            metrics=stored_metrics(params.metrics),
             session_ids=params.session_ids,
             transcript_path=params.transcript_path,
         )
@@ -152,7 +170,7 @@ class LabRunService(BaseWorkspaceService):
         for field in params.model_fields_set:
             value = getattr(params, field)
             if field == "metrics":
-                value = value.model_dump(mode="json") if value is not None else {}
+                value = stored_metrics(value)
             if value is None and field in {"status", "session_ids"}:
                 continue
             setattr(row, field, value)
@@ -160,3 +178,6 @@ class LabRunService(BaseWorkspaceService):
         await self.session.commit()
         await self.session.refresh(row)
         return LabRunRead.model_validate(row)
+
+    async def calibration(self) -> TokenCalibration:
+        return await load_token_calibration(self.session, self.workspace_id)

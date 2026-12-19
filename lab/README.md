@@ -46,7 +46,12 @@ Providers (`--provider`, or `LAB_LLM_PROVIDER`):
 - `anthropic` (default for `claude-*`): needs `ANTHROPIC_API_KEY`.
 
 Both providers share the tools, system prompt, budgets and transcript format, so results compare.
-Flags: `--max-tool-calls N`, `--timeout S`, `--keep-range`, `--keep-decoys`, `--scenario-id`.
+Flags: `--max-tool-calls N`, `--timeout S`, `--keep-range`, `--keep-decoys`, `--scenario-id`,
+`--count-tokens` (Anthropic: exact token counts for the token burn measurement).
+
+Every run also measures token burn: bytes of tool results vs the prompt tokens the provider
+counted for them (`metrics.token_measurement`). Completed runs calibrate the workspace's
+bytes-per-token ratio per model family; see `docs/lab/token-calibration.md`.
 
 What a run does: creates the lab run (queued) -> enrolls lab sensors -> creates the scenario decoys
 (sensor-bound) -> renders the wiki with the generated artifacts -> `docker compose up` the range ->

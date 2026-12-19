@@ -130,7 +130,7 @@ attack any system. No hack-back. Enforcement:
   - `session_id` (last), `agent_fingerprint_id` (nullable)
   - unique on (`workspace_id`, `type`, `value`).
 
-**Token burn estimate:** `ceil(bytes_served_to_session / 4)`, summed per session and fingerprint. Label it "estimated" in the UI.
+**Token burn estimate:** `ceil(bytes_served_to_session / 4)`, summed per session and fingerprint. Label it "estimated" in the UI. A workspace's completed lab runs may calibrate the 4 per model family (median measured bytes per token, at least 20 samples); the engine then uses the family of the session's claimed model and exposes the ratio used (`features.tokens_ratio`). See `docs/lab/token-calibration.md`.
 
 ## Engine
 

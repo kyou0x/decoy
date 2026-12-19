@@ -9,6 +9,7 @@ from decoy.engine.context import DecoyMap, sort_events
 from decoy.engine.deception import HandoffRef, deception_features
 from decoy.engine.enrich import fingerprint_of
 from decoy.engine.features import adaptation, agentic, breadth, credential, memory, timing
+from decoy.engine.token_calibration import TokenCalibration
 from decoy.engine.types import EventFingerprint, SessionFeatures
 
 
@@ -44,11 +45,13 @@ def extract_features(
     decoys: DecoyMap | None = None,
     linked_session_count: int = 0,
     handoffs: Mapping[str, HandoffRef] | None = None,
+    token_calibration: TokenCalibration | None = None,
 ) -> SessionFeatures:
-    """All session features from an in-memory event list."""
+    """All session features from an in-memory event list. `token_calibration` (the
+    workspace's lab calibration) picks the bytes-per-token ratio of the token estimate."""
     ctx = build_context(events, decoys, linked_session_count, handoffs)
     values: dict[str, Any] = {"linked_session_count": linked_session_count}
     for module in (timing, breadth, adaptation, credential, agentic, memory):
         values.update(module.compute(ctx))
-    values.update(deception_features(ctx.events, ctx.handoffs))
+    values.update(deception_features(ctx.events, ctx.handoffs, token_calibration))
     return SessionFeatures(**values)
