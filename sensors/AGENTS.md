@@ -25,6 +25,9 @@ Rules for `sensors/` (Go module). Owned by `sensor-dev`.
     instruction canary. Record `initialize` client info, every list and call.
   - DB: TCP listener that accepts a PostgreSQL startup message, captures
     user/database, returns auth failure.
+  - Optional HTTPS listener (`DECOY_TLS_LISTEN`, `internal/http/tlsterm.go`)
+    for the same handler: records the ClientHello per connection for `ja4`
+    (`internal/lure/ja4.go`) and `tls_sni`; offers only `http/1.1`.
 - `cmd/ssh`: `golang.org/x/crypto/ssh` server. Accept configured decoy
   credentials (and optionally any password), capture auth attempts, provide
   a fake shell with canned outputs for common recon commands (`whoami`,

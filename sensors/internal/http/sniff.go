@@ -3,6 +3,7 @@ package http
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"net"
 	nethttp "net/http"
 	"sort"
@@ -82,12 +83,30 @@ func WrapListener(l net.Listener) net.Listener { return sniffListener{l} }
 
 type connKey struct{}
 
-// ConnContext stores the sniffing connection in the request context.
+type helloKey struct{}
+
+// ConnContext stores the sniffing connection, and for TLS connections terminated here
+// the connection that records the ClientHello, in the request context.
 func ConnContext(ctx context.Context, c net.Conn) context.Context {
-	if sc, ok := c.(*sniffConn); ok {
-		return context.WithValue(ctx, connKey{}, sc)
+	sc, ok := c.(*sniffConn)
+	if !ok {
+		return ctx
+	}
+	ctx = context.WithValue(ctx, connKey{}, sc)
+	if tc, ok := sc.Conn.(*tls.Conn); ok {
+		if hc, ok := tc.NetConn().(*helloConn); ok {
+			ctx = context.WithValue(ctx, helloKey{}, hc)
+		}
 	}
 	return ctx
+}
+
+// tlsHello is the ClientHello of the request's connection; nil without TLS termination.
+func tlsHello(r *nethttp.Request) *lure.TLSHello {
+	if hc, ok := r.Context().Value(helloKey{}).(*helloConn); ok {
+		return hc.get()
+	}
+	return nil
 }
 
 // wireHeaders returns headers in wire order, falling back to Host followed by

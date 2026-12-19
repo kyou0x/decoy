@@ -134,8 +134,9 @@ curl -H "X-Decoy-Attestation: v1;kid=$KID;ts=$ts;sig=$sig" "https://$HOST$URLPAT
 ```
 
 The header is bound to one method, host and path for 5 minutes, so a copy seen
-in an event cannot be reused elsewhere. mTLS identity follows once sensors
-terminate TLS themselves (roadmap Phase 3).
+in an event cannot be reused elsewhere. Sensors can terminate TLS
+(`DECOY_TLS_LISTEN`), but matching known actors by mTLS client certificate is
+not implemented yet.
 
 ### Preview before saving
 

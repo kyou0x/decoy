@@ -93,9 +93,41 @@ func main() {
 		os.Exit(1)
 	}
 	ln = trapHTTP.WrapListener(ln) // records header wire order for JA4H / header_order
+	if tlsListen := os.Getenv("DECOY_TLS_LISTEN"); tlsListen != "" {
+		serveTLS(srv, tlsListen, log)
+	}
 	log.Info("trap listening", "http", listen, "db", dbAddr, "version", version)
 	if err := srv.Serve(ln); err != nil && err != nethttp.ErrServerClosed {
 		log.Error("serve", "err", err)
 		os.Exit(1)
 	}
+}
+
+// serveTLS terminates TLS on addr with the same handler so events carry JA4 and SNI.
+// DECOY_TLS_CERT_FILE/DECOY_TLS_KEY_FILE give the certificate; without them a
+// self-signed one is generated for DECOY_TLS_HOSTS (default: the decoy domains).
+func serveTLS(srv *nethttp.Server, addr string, log *slog.Logger) {
+	hosts := trapHTTP.SplitHosts(os.Getenv("DECOY_TLS_HOSTS"))
+	if len(hosts) == 0 {
+		hosts = []string{config.Domain(), "*." + config.Domain(), "*." + config.InternalDomain()}
+	}
+	cert, generated, err := trapHTTP.LoadOrGenerateCert(os.Getenv("DECOY_TLS_CERT_FILE"), os.Getenv("DECOY_TLS_KEY_FILE"), hosts)
+	if err != nil {
+		log.Error("tls certificate", "err", err)
+		os.Exit(1)
+	}
+	if generated {
+		log.Warn("serving a self-signed certificate; clients that verify TLS will refuse it", "hosts", hosts)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Error("tls listen", "err", err)
+		os.Exit(1)
+	}
+	go func() {
+		if err := srv.Serve(trapHTTP.WrapTLS(ln, trapHTTP.TLSConfig(cert))); err != nil && err != nethttp.ErrServerClosed {
+			log.Error("tls serve", "err", err)
+		}
+	}()
+	log.Info("trap terminating TLS", "https", addr)
 }

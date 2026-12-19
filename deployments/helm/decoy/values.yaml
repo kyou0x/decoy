@@ -178,6 +178,17 @@ trap:
   trustedProxyCIDRs: ""
   # Record requests that match no decoy (recon, scanners) as events without a canary id.
   emitUnmatched: true
+  # Optional TLS termination in the trap: an HTTPS port for the same decoys whose events
+  # carry the client's JA4 TLS fingerprint and SNI. A TLS-terminating load balancer or
+  # ingress in front hides both, so expose this port with TCP passthrough.
+  tls:
+    enabled: false
+    port: 8443
+    # kubernetes.io/tls Secret (tls.crt, tls.key). Empty: a self-signed certificate is
+    # generated at each start for `hosts`.
+    secretName: ""
+    # Comma-separated names for the generated certificate; empty uses the decoy domains.
+    hosts: ""
   service:
     # LoadBalancer or NodePort is typical; trap traffic must reach the sensor directly.
     type: ClusterIP
