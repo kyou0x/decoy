@@ -3,9 +3,13 @@ package lure
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/decoy/sensors/internal/contract"
 )
@@ -174,8 +178,23 @@ func TestTarpitContentIsInert(t *testing.T) {
 }
 
 func TestLimiterCaps(t *testing.T) {
+	t.Run("memory", func(t *testing.T) { testLimiterCaps(t, NewLimiterWith) })
+	t.Run("redis", func(t *testing.T) {
+		mr := miniredis.RunT(t)
+		testLimiterCaps(t, func(c Caps) *Limiter {
+			// A fresh prefix per limiter, like separate sensors sharing one Redis.
+			rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+			t.Cleanup(func() { _ = rdb.Close() })
+			return NewRedisLimiter(c, rdb, fmt.Sprintf("{t%d}:", time.Now().UnixNano()), nil)
+		})
+	})
+}
+
+func testLimiterCaps(t *testing.T, newLimiter func(Caps) *Limiter) {
+	t.Helper()
 	now := time.Unix(1_700_000_000, 0)
-	l := NewLimiterWith(Caps{Enabled: true, MaxBytes: 1000, MaxSeconds: 60, MaxConcurrent: 2})
+	start := now
+	l := newLimiter(Caps{Enabled: true, MaxBytes: 1000, MaxSeconds: 60, MaxConcurrent: 2})
 	l.Now = func() time.Time { return now }
 	cfg := contract.SensorTarpitConfig{Enabled: true, MaxBytes: 5000, MaxSeconds: 600}
 
@@ -207,7 +226,7 @@ func TestLimiterCaps(t *testing.T) {
 		t.Fatal("idle sessions should free slots")
 	}
 	// max seconds
-	l2 := NewLimiterWith(Caps{Enabled: true, MaxBytes: 1 << 30, MaxSeconds: 30, MaxConcurrent: 5})
+	l2 := newLimiter(Caps{Enabled: true, MaxBytes: 1 << 30, MaxSeconds: 30, MaxConcurrent: 5})
 	l2.Now = func() time.Time { return now }
 	if _, ok := l2.Admit("s", cfg, 0); !ok {
 		t.Fatal()
@@ -217,11 +236,76 @@ func TestLimiterCaps(t *testing.T) {
 		t.Fatal("max seconds not enforced")
 	}
 	// sensor-level concurrency from config lowers the env cap
-	l3 := NewLimiterWith(Caps{Enabled: true, MaxBytes: 1 << 30, MaxSeconds: 600, MaxConcurrent: 20})
+	l3 := newLimiter(Caps{Enabled: true, MaxBytes: 1 << 30, MaxSeconds: 600, MaxConcurrent: 20})
 	l3.Now = func() time.Time { return now }
 	l3.Admit("x", cfg, 1)
 	if _, ok := l3.Admit("y", cfg, 1); ok {
 		t.Fatal("config concurrency")
+	}
+	// stats follow recorded bytes and elapsed time
+	if b, ms := l.Stats("a"); b != 1000 || ms != now.Sub(start).Milliseconds() {
+		t.Fatalf("stats %d %d", b, ms)
+	}
+}
+
+func TestRedisLimiterSharesCapsAcrossReplicas(t *testing.T) {
+	mr := miniredis.RunT(t)
+	caps := Caps{Enabled: true, MaxBytes: 1000, MaxSeconds: 600, MaxConcurrent: 1}
+	cfg := contract.SensorTarpitConfig{Enabled: true}
+	now := time.Unix(1_700_000_000, 0)
+	replica := func() *Limiter {
+		rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+		t.Cleanup(func() { _ = rdb.Close() })
+		l := NewRedisLimiter(caps, rdb, "", nil)
+		l.Now = func() time.Time { return now }
+		return l
+	}
+	a, b := replica(), replica()
+
+	if _, ok := a.Admit("s1", cfg, 0); !ok {
+		t.Fatal("first session")
+	}
+	a.Record("s1", 600, 2)
+	// The same session on another replica sees the bytes already served.
+	g, ok := b.Admit("s1", cfg, 0)
+	if !ok || g.Remaining != 400 {
+		t.Fatalf("shared quota: %+v %v", g, ok)
+	}
+	// One concurrent session in total, not one per replica.
+	if _, ok := b.Admit("s2", cfg, 0); ok {
+		t.Fatal("concurrency cap must be shared")
+	}
+	b.Record("s1", 400, 3)
+	if _, ok := a.Admit("s1", cfg, 0); ok {
+		t.Fatal("byte cap must be shared")
+	}
+}
+
+func TestRedisLimiterFailsClosed(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { _ = rdb.Close() })
+	l := NewRedisLimiter(Caps{Enabled: true, MaxBytes: 1000, MaxSeconds: 60, MaxConcurrent: 5}, rdb, "", nil)
+	mr.Close()
+	if _, ok := l.Admit("s", contract.SensorTarpitConfig{Enabled: true}, 0); ok {
+		t.Fatal("tarpit must be refused when Redis is unavailable")
+	}
+}
+
+func TestConfigureSharedLimiter(t *testing.T) {
+	saved := DefaultLimiter
+	t.Cleanup(func() { DefaultLimiter = saved })
+	if err := ConfigureSharedLimiter(func(string) string { return "" }, nil); err != nil || DefaultLimiter != saved {
+		t.Fatal("no URL keeps the per-process limiter")
+	}
+	env := map[string]string{contract.EnvTarpitRedisURL: "not a url:/"}
+	if err := ConfigureSharedLimiter(func(k string) string { return env[k] }, nil); err == nil {
+		t.Fatal("invalid URL must be reported")
+	}
+	if strings.Contains(fmt.Sprint(ConfigureSharedLimiter(func(k string) string {
+		return map[string]string{contract.EnvTarpitRedisURL: "redis://u:s3cret@[bad"}[k]
+	}, nil)), "s3cret") {
+		t.Fatal("error must not leak the password")
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/decoy/sensors/internal/db"
 	"github.com/decoy/sensors/internal/emit"
 	trapHTTP "github.com/decoy/sensors/internal/http"
+	"github.com/decoy/sensors/internal/lure"
 	"github.com/decoy/sensors/internal/registry"
 )
 
@@ -40,6 +41,9 @@ func main() {
 		log.Error("ignoring invalid DECOY_TRUSTED_PROXY_CIDRS entries", "entries", invalid)
 	}
 	emit.SetTrustedProxies(proxies)
+	if err := lure.ConfigureSharedLimiter(os.Getenv, log); err != nil {
+		log.Error("tarpit state stays per process", "err", err)
+	}
 	if len(proxies) == 0 {
 		log.Info("no trusted proxies; X-Forwarded-For is ignored and the TCP peer is the source")
 	}

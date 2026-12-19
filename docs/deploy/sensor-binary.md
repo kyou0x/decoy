@@ -40,8 +40,17 @@ All sensor settings are environment variables (read in
 | `DECOY_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain used in bait URLs. Set it explicitly. |
 | `DECOY_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `DECOY_TARPIT_MAX_BYTES`, `DECOY_TARPIT_MAX_SECONDS`, `DECOY_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
+| `DECOY_TARPIT_REDIS_URL` | yes | yes | empty | `redis://` or `rediss://` URL. Set it when several replicas serve the same decoys so tarpit quotas and the concurrent-session cap are shared. Empty keeps them per process. If Redis is unreachable, tarpits are refused (fail closed) and decoys answer normally |
+| `DECOY_TARPIT_REDIS_PREFIX` | yes | yes | `{decoy:tarpit}:` | Key prefix. Replicas with the same Redis and prefix share one set of caps |
 | `DECOY_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |
 | `DECOY_EMIT_UNMATCHED` | yes | no | `true` | Record HTTP requests that match no decoy (scanners, recon) as events without a canary id. `false` silences them on very noisy sensors |
+
+Sensors face attackers, so treat the tarpit Redis as reachable by them: use a
+dedicated Redis (never the control plane's, which holds the event streams), or
+at least an ACL user limited to the prefix, for example
+`ACL SETUSER sensor on >PASSWORD resetkeys ~{decoy:tarpit}:* -@all +@read +@write +eval +evalsha +ping -@dangerous`
+(the scripts' own commands are checked against the same rules).
+Prefer `rediss://` across networks.
 
 The domain defaults in code are placeholders from the original build. Always
 set `DECOY_DECOY_DOMAIN` and `DECOY_DECOY_INTERNAL_DOMAIN` yourself. Log entry:
