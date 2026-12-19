@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Benchmark of model susceptibility to lures: run a matrix, aggregate, render a report.
 
     # run every (scenario x attacker x repeat) cell of a matrix against the lab range

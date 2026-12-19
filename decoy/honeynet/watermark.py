@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Watermarked synthetic data for one cell (Postgres rows, AD users, web app, host files).
 
 Every value is derived with HMAC from the install key and the cell id: the same cell always

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Per-session engagement strategy: deterministic rules over the engine's analysis.
 
 `observe` serves the plain decoy (no lures, no tarpit) to sessions that look human, like a

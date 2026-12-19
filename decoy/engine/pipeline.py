@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """DB pipeline per event: enrich -> sessionize -> analyze -> persist -> alerts.
 
 The pure work lives in `decoy.engine.analysis`; this module loads inputs,

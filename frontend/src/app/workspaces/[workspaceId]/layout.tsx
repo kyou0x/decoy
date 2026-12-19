@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import { ControlsHeader } from "@/components/nav/controls-header";
 import { WorkspaceGuard } from "@/components/nav/workspace-guard";
 import { AppSidebar } from "@/components/sidebar/app-sidebar";

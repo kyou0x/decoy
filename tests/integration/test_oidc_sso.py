@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """OpenID Connect sign-in against a fake IdP (in-process) and a real Postgres."""
 
 import base64

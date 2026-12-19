@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """AbuseIPDB: IP reputation (check) and abuse reports (report).
 
 Reporting follows AbuseIPDB's policy: only addresses seen attacking (here: touching a

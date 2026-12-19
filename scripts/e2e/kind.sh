@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 # Optional end-to-end check of the Helm chart on a throwaway kind cluster.
 # Needs docker, kind, kubectl and helm. Nothing else in the project depends on it.
 #

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Synthetic demo sessions (human operator, scripted scanner, AI agent).
 
 Used by `tests/smoke/test_engine_scoring.py` and by the seed script, which

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """IOC routes: list, export, and the read-only TAXII 2.1 server.
 
 `router` mounts under `/api/v1`; `taxii_router` mounts at the app root (`/taxii2`).

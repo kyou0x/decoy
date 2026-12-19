@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Monthly range partitions of `events` (by `occurred_at`) and retention.
 
 Layout: `events` is partitioned by `RANGE (occurred_at)` into `events_pYYYYMM` tables

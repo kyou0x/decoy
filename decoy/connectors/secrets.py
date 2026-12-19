@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Connector configs at rest: `SecretStr` fields encrypted (Fernet), masked in responses."""
 
 import types

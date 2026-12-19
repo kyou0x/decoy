@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """ClickHouse HTTP client for the analytics plane (no driver dependency: httpx only).
 
 Every value reaches ClickHouse as a query parameter (`{name:Type}` placeholders bound from

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Block feeds: plain-text lists (EDL) of active IOCs for firewalls, proxies and DNS filters.
 
 Pure: settings, the allowlist and the entry builder. No DB access.

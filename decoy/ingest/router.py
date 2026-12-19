@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Sensor-facing ingest routes (mounted under `/ingest/v1`)."""
 
 from fastapi import APIRouter, status

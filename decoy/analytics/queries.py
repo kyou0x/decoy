@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """ClickHouse SQL of the analytics plane (schema: deployments/analytics/clickhouse/).
 
 Every value is a `{name:Type}` query parameter. Retro-hunt queries share one output shape:

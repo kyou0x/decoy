@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import type { Classification, Severity } from "@/client/types.gen";
 
 // three.js cannot read CSS variables, so the globe uses literal colors that

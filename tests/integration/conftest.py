@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Database integration tests: run against a real Postgres.
 
 Set `DECOY__TEST_DB_URI` to a database the user may connect to (and run `CREATE DATABASE`

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import type { IocRead, IocState } from "@/client/types.gen";
 import { RelativeTime } from "@/components/common/relative-time";
 import { DataTable } from "@/components/data-table/data-table";

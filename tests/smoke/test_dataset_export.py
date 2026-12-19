@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Dataset export without a database: pseudonymization, labels, row building, writers."""
 
 import json

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """SAML 2.0 single sign-on (service provider, SP-initiated, HTTP-Redirect + HTTP-POST).
 
 `/auth/saml/login` sends an AuthnRequest to the IdP; the IdP posts a Response to

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Synthetic sensor events for the load benchmark (ingest contract, `contracts/event.schema.json`).
 
 Sources are RFC 5737 documentation addresses spread over a fixed pool of actors, so the

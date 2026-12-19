@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Redis Stream names and message shapes (frozen contract).
 
 Stream entries are flat string maps; use `to_fields()` / `from_fields()`.

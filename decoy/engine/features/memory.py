@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Memory feature: revisiting an earlier discovered resource after a gap."""
 
 from typing import TYPE_CHECKING, Any

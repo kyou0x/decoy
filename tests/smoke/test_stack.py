@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """End-to-end happy path against the running Docker stack.
 
 Runs in order: health, register + login, decoy, sensor enroll + signed ingest,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Decoy MCP server: read operations plus `create_decoy`, authenticated by API key.
 
 Run: `python -m decoy.mcp.server` (streamable HTTP on 0.0.0.0:8001, path `/mcp`).

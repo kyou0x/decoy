@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 # Install a pinned trivy release binary after verifying its sha256 against the
 # release checksums. Avoids third-party setup actions in the security pipeline.
 set -euo pipefail

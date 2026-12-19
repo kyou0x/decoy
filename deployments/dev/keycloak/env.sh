@@ -1,4 +1,6 @@
 #!/usr/bin/env sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 # Print Decoy SSO settings for the local Keycloak from deployments/dev/keycloak.
 # Waits for the realm, then reads its SAML signing certificate. Usage:
 #   deployments/dev/keycloak/env.sh [org-slug] > deployments/dev/keycloak/sso.env

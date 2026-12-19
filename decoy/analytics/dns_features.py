@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """DNS tunneling features of one host window, with the same math and names as the session
 features of the DNS sensor (`decoy.engine.features.dns`, whose `shannon_entropy` this
 reuses): label entropy over the subdomain part without dots, longest label, unique

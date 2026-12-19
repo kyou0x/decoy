@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Operation clustering: sessions of one operator across addresses and time.
 
 Deterministic (roadmap rule 4): fixed weights, ordered inputs, and every link carries the

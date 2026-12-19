@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Lab-range enforcement and rate limiting for synthetic traffic.
 
 A target must pass two checks before any packet leaves the runner:

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """AI findings: one of the organization's own AI agents obeyed a lure (docs/internal-agents.md).
 
 A session attributed to a known actor with the `internal_agent` policy that echoes an L1

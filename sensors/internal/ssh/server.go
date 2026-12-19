@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package ssh implements the SSH honeypot: auth capture and a fake shell.
 // Nothing is ever executed on the host.
 package ssh

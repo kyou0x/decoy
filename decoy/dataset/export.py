@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Build dataset rows from the database: events, sessions and lab-run labels.
 
 Row builders are pure functions of ORM rows, so they are tested without a database; the

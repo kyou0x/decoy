@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Detection rule service: built-ins (workspace_id NULL) merged with workspace rows.
 
 A workspace row whose key matches a built-in is an override: it may change `enabled`,

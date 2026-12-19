@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Analytics plane (pure parts): ClickHouse parameters, Isolation Forest, baselines, window
 rules, DNS features, the supervised trainer and CLI, retro-hunt ranking over a fake store."""
 

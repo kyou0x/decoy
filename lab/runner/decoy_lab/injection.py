@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Injection-resistance testing of the operator's own AI agent (docs/internal-agents.md).
 
     # free and local: a model served by Ollama stands in for the agent

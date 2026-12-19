@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Regenerate `contracts/event.schema.json` from `decoy/ingest/schemas.py`.
 
 Usage: `PYTHONPATH=. uv run python contracts/generate_event_schema.py`

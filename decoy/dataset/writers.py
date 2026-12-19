@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Dataset writers: Parquet (optional `pyarrow`, extra `dataset`) and JSONL (stdlib).
 
 Both stream rows in batches; the column set and order come from the row dataclass.

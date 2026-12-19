@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Cell runtime: the controller's only way to touch containers.
 
 `CellRuntime` is the interface; `DockerRuntime` talks to the Docker Engine API of the

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """IOC push to integrations on Postgres: cursor, confidence, revocations, lag, failures."""
 
 import uuid

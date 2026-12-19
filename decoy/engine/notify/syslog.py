@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Syslog RFC 5424 over TCP (octet counting) or UDP; message is an OCSF Detection Finding."""
 
 import asyncio

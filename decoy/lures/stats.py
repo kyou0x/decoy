@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Variant statistics sweep: recompute `lure_variant_stats` from recent events.
 
 Run periodically by the engine worker. Each run recomputes every row from the events of the

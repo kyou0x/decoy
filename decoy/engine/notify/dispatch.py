@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Notifier dispatch: decrypt config, route by integration type, retry with backoff."""
 
 import asyncio

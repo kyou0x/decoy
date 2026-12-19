@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Every finite value set used by the DB models and the API.
 
 Values are the wire format (DB enum labels, JSON, query params). Never rename

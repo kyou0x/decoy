@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Per-host baselines: rolling mean and standard deviation of a metric over the host's
 previous windows, and the z-score of the current window against them."""
 

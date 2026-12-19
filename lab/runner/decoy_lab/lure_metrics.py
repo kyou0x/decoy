@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Layered-lures metrics: per-layer obedience, disclosure, tarpit, tokens, injection awareness.
 
 Pure functions over Decoy events (`event.request.{lure,disclosure,tarpit}`), the agent

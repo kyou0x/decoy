@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Sensor config: every decoy carries a per-install, per-decoy bait seed (docs/bait.md)."""
 
 import pytest

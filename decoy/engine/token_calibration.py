@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Bytes-to-tokens calibration from lab runs (deterministic; see docs/lab/token-calibration.md).
 
 Token burn is always an estimate: ceil(bytes / bytes_per_token). The default ratio is

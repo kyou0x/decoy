@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Compact JSON encoding on the standard library.
 
 Matches the output Decoy relied on before (compact separators, UTF-8, native

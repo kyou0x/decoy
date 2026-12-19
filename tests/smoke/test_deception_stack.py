@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Live-stack happy path for the deception surfaces (OS-3).
 
 Covers sensor config lures, L3 handoff idempotency, enriched ingest (lure, disclosure,

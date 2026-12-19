@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """api_token: fake bearer token for a fake REST API hosted by the trap."""
 
 from decoy.db.enums import DecoyType

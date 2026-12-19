@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Supervised detector: L2-regularized logistic regression, trained offline in pure Python.
 
 Deterministic: weights start at zero and full-batch gradient descent runs a fixed number of

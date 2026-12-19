@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """db_credentials: fake connection string pointing at the trap's DB listener."""
 
 from decoy.db.enums import DecoyType

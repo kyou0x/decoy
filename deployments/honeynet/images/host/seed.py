@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Seed the cell host from DECOY_CELL_DATA (users, honeytoken files), then run sshd."""
 
 import base64

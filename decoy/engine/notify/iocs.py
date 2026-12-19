@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """IOC push: send indicator state changes to integrations that opted in (`send_iocs`).
 
 What is sent: first sighting (`ioc.upserted`), a sighting after expiry (`ioc.upserted`),

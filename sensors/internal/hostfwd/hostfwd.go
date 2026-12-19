@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Package hostfwd maps host telemetry of honeynet cells (Falco or Tetragon JSON lines) to
 // Decoy events: protocol "host", actions process.exec, file.read and net.flow. Each
 // observation is attributed to the cell's attacker through the cell routes of the sensor

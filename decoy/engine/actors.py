@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Known actors and workspace policies: who gets their alerts suppressed, downgraded or tagged.
 
 A session matches a known actor when every one of its events meets every criterion the

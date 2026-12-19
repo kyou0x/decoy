@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """SQLAlchemy tables (frozen contract). Tables only; enums live in `decoy.db.enums`.
 
 JSONB columns hold serialized Pydantic models; the model that validates each

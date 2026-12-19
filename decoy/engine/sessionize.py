@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Sessionization: actor key, credential lineage, and session assignment.
 
 actor_key = sha256(workspace, src_ip, client class). The client class folds

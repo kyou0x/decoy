@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """MISP: share attacker indicators with your own MISP instance and look them up there.
 
 Share appends an attribute to a configured event (or, when it already exists, records a

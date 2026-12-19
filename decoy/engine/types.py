@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Behavioral engine contract types (frozen).
 
 Pydantic models because they are stored in JSONB columns and returned by the

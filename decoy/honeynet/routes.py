@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Per-source routes of running cells, pushed to sensors in `GET /ingest/v1/config`."""
 
 import uuid

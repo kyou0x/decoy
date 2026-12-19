@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """AI findings: list, get and triage (the engine creates them, see `decoy.engine.ai_findings`)."""
 
 import uuid

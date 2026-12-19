@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function TableSkeleton({ rows = 6 }: { rows?: number }) {

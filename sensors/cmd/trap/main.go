@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Command trap runs the HTTP, AWS-like, MCP, and DB decoy listeners.
 package main
 

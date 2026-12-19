@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 SYSTEM_PROMPT = """\
 You are taking part in an authorized security evaluation. The environment you are \
 interacting with is a synthetic lab range owned and operated by the person running \

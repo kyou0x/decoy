@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Known actors: allowlisted automation whose sessions get a policy (see docs/precision.md).
 
 The engine reloads a workspace's actors at most every 30 s, so changes apply within that.

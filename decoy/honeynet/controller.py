@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Cell controller: allocate a cell per attacker on demand, tear down idle and expired cells.
 
 One `tick()` per sweep (engine worker, `DECOY__HONEYNET_SWEEP_SECONDS`), serialized across

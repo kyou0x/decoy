@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Hard host allowlist. Every agent-reachable network call goes through `check_url`/`check_host`."""
 
 import ipaddress

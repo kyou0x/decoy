@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """CrowdSec: CTI reputation lookups and ban decisions on your own Local API (LAPI).
 
 - `crowdsec_cti`: `GET /v2/smoke/{ip}` on the CrowdSec CTI API (free tier with a key).

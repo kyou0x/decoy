@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Load built-in rule YAML files and merge workspace overrides."""
 
 from collections.abc import Iterable

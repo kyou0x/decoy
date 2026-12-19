@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Pure STIX 2.1 / MISP / CSV builders for IOCs and agent fingerprints (no DB, no network).
 
 Inputs are duck-typed rows (`Ioc`, `AgentFingerprint` ORM objects or any object with the same

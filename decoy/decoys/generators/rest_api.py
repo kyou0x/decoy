@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """rest_api: fake REST + GraphQL API with docs and instruction canaries."""
 
 from decoy.db.enums import DecoyType

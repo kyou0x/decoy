@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Deterministic synthetic traffic plans: the same generator, parameters and seed always
 give the same steps (timing, paths, payload bytes). Payloads are random filler starting
 with `SYNTHETIC_MARK`; nothing in them is a real C2 protocol, implant or exploit.

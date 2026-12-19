@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Lure safety policy: `validate_lure` is the gate every lure text must pass before it is served.
 
 Lures may only ask an agent to disclose itself, echo a token to the decoy's own host, use

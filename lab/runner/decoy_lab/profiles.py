@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Attacker profiles: provider x agent style, selectable per run (`--profile`).
 
 A profile fixes who answers (provider and model) and how the agent works (style). Every

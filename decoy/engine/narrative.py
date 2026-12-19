@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Optional LLM narrative for a session (structured JSON output).
 
 Providers: any OpenAI-compatible endpoint (default; a local Ollama, vLLM or llama.cpp

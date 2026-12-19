@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """AI finding push: deliver new findings to integrations that opted in (`send_ai_findings`).
 
 The worker calls `push_ai_findings` every sweep. Each pending finding (`notified_at` null) is

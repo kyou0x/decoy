@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Victor Guedes De Lima and the Decoy contributors
+
 // Command dns runs the authoritative DNS sensor for the workspace's decoy zone.
 package main
 

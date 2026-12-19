@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """`decoy-dataset export`: labeled dataset of a workspace to Parquet or JSONL.
 
     uv run decoy-dataset export --workspace <uuid> --since 2026-12-01 --out lab.parquet

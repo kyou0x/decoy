@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Mandatory preflight of the high-interaction honeynet (`decoy doctor --high-interaction`).
 
 Each check passes or fails with an explanation; any failure keeps the feature off. The probe

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """`decoy-detect`: offline tooling of the telemetry detectors.
 
     uv run decoy-detect train --data hosts.jsonl --out model.json

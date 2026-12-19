@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Provision the cell's AD domain from DECOY_CELL_DATA, then add the watermarked users.
 
 Writes the admin password secret the stock entrypoint expects, starts that entrypoint

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Known actors: matching (all events, all criteria), attestation and policy (rule 6)."""
 
 import hashlib

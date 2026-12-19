@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Per-workspace retention sweep: standard and employee telemetry classes (docs/privacy.md).
 
 Runs hourly in the engine worker next to event partition maintenance. Each workspace is

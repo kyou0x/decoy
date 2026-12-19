@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Window rules: the rules DSL (`decoy.engine.rules.dsl`) over per-host telemetry
 aggregates of one detector window instead of decoy events.
 

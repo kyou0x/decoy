@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Victor Guedes De Lima and the Decoy contributors
 """Range-restricted tools exposed to the agent. Every call is host-checked and budgeted."""
 
 import asyncio
