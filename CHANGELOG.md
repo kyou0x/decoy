@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Optional decoy settings to pin individual bait values: `bait_org`,
+  `bait_domain`, `bait_internal_domain`, `bait_network`, `bait_buckets`,
+  `bait_customers`, `bait_db_user`, and `account_id` for SSH decoys.
 - `DECOY_JA4H_ENABLED` on the trap sensor (default `true`) to turn the JA4H
   fingerprint off. `NOTICE` now names the copyright holder and records the
   third-party method and data notices (JA4 BSD-3, JA4H FoxIO License 1.1,
@@ -157,6 +160,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- SSH, AWS and MCP decoys render their bait per install and per decoy:
+  hostnames, private network, AWS account, bucket names, users, passwords, the
+  fake AWS key pair and customer rows. Values follow `DECOY_DECOY_DOMAIN` /
+  `DECOY_DECOY_INTERNAL_DOMAIN` and `DECOY__LURE_SEED`, so two installs never
+  serve the same bait text. See `docs/bait.md`.
 - README rewritten for the open-source project.
 - Events are no longer lost when Redis is unavailable at ingest or the stream
   is trimmed: the engine worker redelivers stored events that are still
