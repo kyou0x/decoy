@@ -7,11 +7,21 @@ from importlib.metadata import entry_points
 from loguru import logger
 
 from decoy.connectors.builtin.abuseipdb import AbuseIpdbConnector
+from decoy.connectors.builtin.crowdsec import CrowdSecCtiConnector, CrowdSecLapiConnector
+from decoy.connectors.builtin.geoip import GeoIpConnector
 from decoy.connectors.builtin.greynoise import GreyNoiseConnector
+from decoy.connectors.builtin.misp import MispConnector
 from decoy.connectors.sdk import API_VERSION, Connector
 
 ENTRY_POINT_GROUP = "decoy.connectors"
-BUILTIN: tuple[type[Connector], ...] = (AbuseIpdbConnector, GreyNoiseConnector)
+BUILTIN: tuple[type[Connector], ...] = (
+    AbuseIpdbConnector,
+    GreyNoiseConnector,
+    CrowdSecCtiConnector,
+    CrowdSecLapiConnector,
+    MispConnector,
+    GeoIpConnector,
+)
 
 
 def _valid(cls: object) -> bool:

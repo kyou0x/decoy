@@ -16,6 +16,13 @@ Built-in connectors:
 |---|---|---|
 | AbuseIPDB | enrich (check), share (report) | Reports are public. Follows the AbuseIPDB reporting policy: categories from the observed techniques, a comment with protocols and technique ids only (no hostnames, paths, credentials or payloads). |
 | GreyNoise Community | enrich | Tells internet background noise and known business services apart from targeted activity. A key is optional. |
+| CrowdSec CTI | enrich | Reputation, behaviors and background-noise score (`/v2/smoke`). Free tier with a key. |
+| CrowdSec Local API | respond (ban) | Pushes a 24 h `ban` decision to **your** LAPI as a machine (`cscli machines add decoy --password ...`); your bouncers enforce it. |
+| MISP | enrich, share (add attribute) | Appends `ip-src`/`url` attributes to one event you create for Decoy (or adds a sighting when it is already there); lookups list the events that already hold the value. The event's distribution decides who sees it. |
+| GeoIP (DB-IP / MaxMind) | enrich | Country, city and ASN from local `.mmdb` files on the worker; offline. [DB-IP Lite](https://db-ip.com/db/lite.php) is free under CC-BY-4.0 (credit "IP Geolocation by DB-IP" where you show it); MaxMind GeoLite2/GeoIP2 follow your MaxMind licence. Decoy ships no database. |
+
+Self-hosted MISP or LAPI behind an internal CA can set `verify_tls: false` on that
+connector only.
 
 ## Modes for share and respond
 

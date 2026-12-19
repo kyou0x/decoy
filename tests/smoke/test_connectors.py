@@ -111,3 +111,140 @@ def test_secrets_round_trip_and_mask(fernet: None) -> None:
 
 def test_registry_lists_builtins() -> None:
     assert {"abuseipdb", "greynoise"} <= set(registry.connectors())
+
+
+async def test_crowdsec_cti() -> None:
+    from decoy.connectors.builtin.crowdsec import CrowdSecCtiConfig, CrowdSecCtiConnector
+
+    body = {
+        "reputation": "malicious",
+        "behaviors": [{"name": "ssh:bruteforce", "label": "SSH Bruteforce"}],
+        "background_noise_score": 2,
+        "location": {"country": "NL"},
+    }
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json=body)
+
+    conn = CrowdSecCtiConnector(CrowdSecCtiConfig(api_key=SecretStr("k")), _client(handler))
+    result = await conn.enrich(IP)
+    assert (result.verdict, result.tags, result.data["country"]) == (
+        "malicious",
+        ["SSH Bruteforce"],
+        "NL",
+    )
+    assert seen[0].headers["x-api-key"] == "k" and seen[0].url.path.endswith(IP.value)
+    unknown = CrowdSecCtiConnector(
+        CrowdSecCtiConfig(api_key=SecretStr("k")), _client(lambda _r: httpx.Response(404))
+    )
+    assert (await unknown.enrich(IP)).verdict == "unknown"
+
+
+async def test_crowdsec_lapi_ban() -> None:
+    import json
+    from datetime import timedelta
+
+    from decoy.connectors.builtin.crowdsec import CrowdSecLapiConfig, CrowdSecLapiConnector
+
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.url.path == "/v1/watchers/login":
+            return httpx.Response(200, json={"token": "jwt", "expire": "x"})
+        return httpx.Response(201, json=["42"])
+
+    cfg = CrowdSecLapiConfig(
+        lapi_url="http://crowdsec.example.com:8080/", machine_id="decoy", password=SecretStr("p")
+    )
+    req = ActionRequest(indicator=IP, action="ban", duration=timedelta(hours=24))
+    result = await CrowdSecLapiConnector(cfg, _client(handler)).respond(req)
+    assert result.ok and result.external_id == "42"
+    assert json.loads(seen[0].content) == {"machine_id": "decoy", "password": "p"}
+    assert seen[1].headers["Authorization"] == "Bearer jwt"
+    (alert,) = json.loads(seen[1].content)
+    (decision,) = alert["decisions"]
+    assert decision == {
+        "duration": "24h",
+        "origin": "decoy",
+        "scenario": "decoy/deception",
+        "scope": "Ip",
+        "type": "ban",
+        "value": IP.value,
+    }
+
+
+async def test_misp_share_adds_then_sights_and_enriches() -> None:
+    import json
+
+    from decoy.connectors.builtin.misp import MispConfig, MispConnector
+
+    seen: list[httpx.Request] = []
+    exists = {"value": False}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.url.path == "/attributes/add/7":
+            if exists["value"]:
+                return httpx.Response(403, json={"errors": "A similar attribute already exists"})
+            exists["value"] = True
+            return httpx.Response(200, json={"Attribute": {"uuid": "u-1"}})
+        if req.url.path == "/sightings/add":
+            return httpx.Response(200, json={"Sighting": {}})
+        return httpx.Response(
+            200, json={"response": {"Attribute": [{"event_id": "7"}, {"event_id": "9"}]}}
+        )
+
+    cfg = MispConfig(url="https://misp.example.com/", api_key=SecretStr("k"), event_id=7)
+    conn = MispConnector(cfg, _client(handler))
+    req = ActionRequest(indicator=IP, action="add_attribute", techniques=("T1110",))
+    first = await conn.share(req)
+    assert first.ok and first.external_id == "u-1"
+    body = json.loads(seen[0].content)
+    assert (body["type"], body["value"], seen[0].headers["Authorization"]) == (
+        "ip-src",
+        IP.value,
+        "k",
+    )
+    again = await conn.share(req)
+    assert again.ok and seen[-1].url.path == "/sightings/add"
+    found = await conn.enrich(IP)
+    assert found.verdict == "suspicious" and found.data["events"] == ["7", "9"]
+
+
+async def test_geoip(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from decoy.connectors.builtin import geoip
+
+    city, asn = tmp_path / "city.mmdb", tmp_path / "asn.mmdb"
+    city.write_bytes(b"")
+    asn.write_bytes(b"")
+    records = {
+        str(city): {
+            "country": {"iso_code": "NL", "names": {"en": "Netherlands"}},
+            "city": {"names": {"en": "Amsterdam"}},
+        },
+        str(asn): {"autonomous_system_number": 64500, "autonomous_system_organization": "Example"},
+    }
+
+    class Fake:
+        def __init__(self, path: str) -> None:
+            self.path = path
+
+        def get(self, _ip: str) -> object:
+            return records[self.path]
+
+    monkeypatch.setattr(geoip, "_reader", lambda path, _m: Fake(path))
+    cfg = geoip.GeoIpConfig(city_db=str(city), asn_db=str(asn))
+    result = await geoip.GeoIpConnector(cfg, _client(lambda _r: httpx.Response(500))).enrich(IP)
+    assert result.summary == "Amsterdam, Netherlands, Example, AS64500"
+    assert result.data == {
+        "country": "NL",
+        "country_name": "Netherlands",
+        "city": "Amsterdam",
+        "asn": 64500,
+        "as_org": "Example",
+    }
+    with pytest.raises(ValueError, match="mmdb"):
+        geoip.GeoIpConfig(city_db="/etc/passwd")

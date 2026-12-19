@@ -114,7 +114,10 @@ export function IocTable({
                   className={`rounded-sm px-1.5 py-px text-[11px] ${VERDICT_CLASS[e.verdict] ?? "bg-muted"}`}
                   title={e.summary}
                 >
-                  {e.connector_name}: {e.verdict}
+                  {e.connector_name}:{" "}
+                  {e.verdict === "unknown" && e.summary
+                    ? e.summary.slice(0, 40)
+                    : e.verdict}
                 </span>
               ))}
             </div>

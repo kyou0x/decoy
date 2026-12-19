@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Connectors: CrowdSec CTI (reputation lookups), CrowdSec Local API (24 h
+  ban decisions through your bouncers), MISP (lookups, and attributes or
+  sightings on your event) and GeoIP from local DB-IP Lite or MaxMind
+  `.mmdb` files (offline country, city and ASN). `verify_tls` per
+  connector for self-hosted services.
 - Connector framework (Configure > Connectors): enrich, share and respond
   with your own keys, encrypted at rest, with a daily quota, cached lookups
   and `dry_run` (default), `approve` or `auto` modes for actions (`auto`
