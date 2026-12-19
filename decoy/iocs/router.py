@@ -13,12 +13,13 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from decoy.auth.dependencies import WorkspaceRole
+from decoy.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
-from decoy.db.enums import IocExportFormat, IocType
+from decoy.db.enums import IocExportFormat, IocState, IocType
 from decoy.iocs import service as svc
 from decoy.iocs.schemas import (
     IocRead,
+    IocRevoke,
     TaxiiApiRoot,
     TaxiiCollection,
     TaxiiCollections,
@@ -34,6 +35,10 @@ router = APIRouter(prefix="/workspaces/{workspace_id}/iocs", tags=["iocs"])
 _TypeFilter = Annotated[list[IocType] | None, Query(alias="type")]
 _MinConfidence = Annotated[int | None, Query(ge=0, le=100)]
 _Since = Annotated[datetime | None, Query(description="Only IOCs with `last_seen_at >= since`.")]
+_State = Annotated[
+    list[IocState] | None,
+    Query(description="`active`, `expired` (validity passed) or `revoked`."),
+]
 
 
 @router.get("")
@@ -45,10 +50,11 @@ async def iocs_list(
     min_confidence: _MinConfidence = None,
     since: _Since = None,
     agent_fingerprint_id: Annotated[uuid.UUID | None, Query()] = None,
+    state: _State = None,
 ) -> CursorPage[IocRead]:
-    """IOCs, `last_seen_at` desc (cursor on `last_seen_at`)."""
+    """IOCs, `last_seen_at` desc (cursor on `last_seen_at`). All states unless filtered."""
     return await IocService(db, role).list_iocs(
-        page, IocFilter(type, min_confidence, since, agent_fingerprint_id)
+        page, IocFilter(type, min_confidence, since, agent_fingerprint_id, state)
     )
 
 
@@ -69,10 +75,28 @@ async def iocs_export(
     type: _TypeFilter = None,
     min_confidence: _MinConfidence = None,
     since: _Since = None,
+    state: Annotated[list[IocState] | None, Query(description="Default: `active` only.")] = None,
 ) -> Response:
     """Export matching IOCs (no pagination; capped at 10 000) with
     `Content-Disposition: attachment; filename=decoy-iocs-<workspace>.<json|csv>`."""
-    return await IocService(db, role).export(format, IocFilter(type, min_confidence, since))
+    return await IocService(db, role).export(
+        format, IocFilter(type, min_confidence, since, None, state or [IocState.ACTIVE])
+    )
+
+
+@router.post("/{ioc_id}/revoke")
+async def iocs_revoke(
+    role: WorkspaceEditor, db: AsyncDBSession, ioc_id: uuid.UUID, params: IocRevoke
+) -> IocRead:
+    """Withdraw an IOC (false positive, own infrastructure): it leaves feeds and exports
+    and TAXII serves the indicator with `revoked: true`. New sightings keep it revoked."""
+    return await IocService(db, role).revoke(ioc_id, params)
+
+
+@router.post("/{ioc_id}/restore")
+async def iocs_restore(role: WorkspaceEditor, db: AsyncDBSession, ioc_id: uuid.UUID) -> IocRead:
+    """Undo a revocation."""
+    return await IocService(db, role).restore(ioc_id)
 
 
 # --- TAXII 2.1 ---------------------------------------------------------------

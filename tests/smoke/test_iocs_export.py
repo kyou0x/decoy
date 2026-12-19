@@ -7,9 +7,17 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from decoy.db.enums import IocType
+from decoy.db.enums import IocState, IocType
 from decoy.iocs.service import paginate_items
-from decoy.iocs.stix import build_bundle, build_csv, build_items, build_misp, stix_pattern
+from decoy.iocs.stix import (
+    build_bundle,
+    build_csv,
+    build_items,
+    build_misp,
+    stix_pattern,
+    stix_ts,
+)
+from decoy.iocs.types import ioc_state
 
 NOW = datetime(2026, 12, 1, 12, 0, 0, 123000, tzinfo=UTC)
 STIX_ID = re.compile(
@@ -23,6 +31,7 @@ AGENT = SimpleNamespace(
     first_seen_at=NOW - timedelta(hours=2),
     last_seen_at=NOW,
     created_at=NOW - timedelta(hours=2),
+    updated_at=NOW,
     claimed_model="example-model",
     claimed_provider=None,
     claimed_framework="example-fw",
@@ -33,18 +42,27 @@ AGENT = SimpleNamespace(
 )
 
 
-def _ioc(t: IocType, value: str, agent: uuid.UUID | None = AGENT.id) -> SimpleNamespace:
+def _ioc(
+    t: IocType, value: str, agent: uuid.UUID | None = AGENT.id, **kw: object
+) -> SimpleNamespace:
     return SimpleNamespace(
-        id=uuid.uuid4(),
-        type=t,
-        value=value,
-        first_seen_at=NOW - timedelta(hours=1),
-        last_seen_at=NOW,
-        created_at=NOW - timedelta(hours=1),
-        sighting_count=3,
-        confidence=100 if t is IocType.LURE_TOKEN else 40,
-        session_id=None,
-        agent_fingerprint_id=agent,
+        **{
+            "id": uuid.uuid4(),
+            "type": t,
+            "value": value,
+            "first_seen_at": NOW - timedelta(hours=1),
+            "last_seen_at": NOW,
+            "created_at": NOW - timedelta(hours=1),
+            "updated_at": NOW,
+            "sighting_count": 3,
+            "confidence": 100 if t is IocType.LURE_TOKEN else 40,
+            "session_id": None,
+            "agent_fingerprint_id": agent,
+            "valid_until": NOW + timedelta(days=30),
+            "revoked_at": None,
+            "stix_generation": 0,
+            **kw,
+        }
     )
 
 
@@ -99,6 +117,33 @@ def test_misp_and_csv() -> None:
     assert rows[0][:3] == ["type", "value", "confidence"]
     assert len(rows) == len(IOCS) + 1
     assert rows[-1][1].startswith("'=")  # formula injection neutralized
+
+
+def test_revocation_and_validity_in_stix() -> None:
+    revoked = _ioc(IocType.IPV4, "192.0.2.10", revoked_at=NOW + timedelta(minutes=5))
+    items = build_items([revoked], [])
+    ind = next(i.obj for i in items if i.obj["type"] == "indicator")
+    rel = next(i.obj for i in items if i.obj["type"] == "relationship")
+    assert ind["revoked"] is True and rel["revoked"] is True
+    assert ind["valid_until"] == stix_ts(revoked.valid_until)
+    assert ind["modified"] == stix_ts(revoked.revoked_at), "revocation is a new version"
+    assert STIX_ID.match(rel["target_ref"]), "relationship points at the agent without loading it"
+
+    restored = _ioc(IocType.IPV4, "192.0.2.10", stix_generation=1)
+    again = next(i.obj for i in build_items([restored], []) if i.obj["type"] == "indicator")
+    assert again["id"] != ind["id"] and "revoked" not in again, "STIX cannot un-revoke"
+
+
+def test_ioc_state() -> None:
+    assert ioc_state(None, NOW + timedelta(seconds=1), NOW) is IocState.ACTIVE
+    assert ioc_state(None, NOW, NOW) is IocState.EXPIRED
+    assert ioc_state(NOW, NOW + timedelta(days=1), NOW) is IocState.REVOKED
+
+
+def test_identity_is_immutable_and_dated_at_epoch() -> None:
+    a = next(i for i in build_items(IOCS, [AGENT]) if i.obj["type"] == "identity")
+    b = next(i for i in build_items(IOCS[:1], []) if i.obj["type"] == "identity")
+    assert a.obj == b.obj and a.date_added == b.date_added
 
 
 def test_taxii_pagination() -> None:

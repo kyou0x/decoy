@@ -1,7 +1,20 @@
-import type { IocRead } from "@/client/types.gen";
+import type { IocRead, IocState } from "@/client/types.gen";
 import { RelativeTime } from "@/components/common/relative-time";
 import { DataTable } from "@/components/data-table/data-table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { absolute } from "@/lib/format";
+
+const STATE_VARIANT: Record<IocState, "default" | "secondary" | "outline"> = {
+  active: "default",
+  expired: "secondary",
+  revoked: "outline",
+};
+
+function stateTitle(i: IocRead): string {
+  if (i.state === "revoked") return `Revoked: ${i.revoked_reason ?? ""}`;
+  return `${i.state === "active" ? "Valid until" : "Expired"} ${absolute(i.valid_until)}`;
+}
 
 const UNTRUSTED_TYPES = new Set([
   "model_claim",
@@ -15,10 +28,15 @@ export function IocTable({
   data,
   empty,
   footer,
+  onRevoke,
+  onRestore,
 }: {
   data: IocRead[];
   empty?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Shows revoke/restore actions when set. */
+  onRevoke?: (ioc: IocRead) => void;
+  onRestore?: (ioc: IocRead) => void;
 }) {
   return (
     <DataTable
@@ -78,6 +96,44 @@ export function IocTable({
           id: "seen",
           cell: ({ row }) => <RelativeTime value={row.original.last_seen_at} />,
         },
+        {
+          header: "State",
+          id: "state",
+          cell: ({ row }) => (
+            <Badge
+              variant={STATE_VARIANT[row.original.state]}
+              title={stateTitle(row.original)}
+            >
+              {row.original.state}
+            </Badge>
+          ),
+        },
+        ...(onRevoke && onRestore
+          ? [
+              {
+                header: "",
+                id: "actions",
+                cell: ({ row }: { row: { original: IocRead } }) =>
+                  row.original.state === "revoked" ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onRestore(row.original)}
+                    >
+                      Restore
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onRevoke(row.original)}
+                    >
+                      Revoke
+                    </Button>
+                  ),
+              },
+            ]
+          : []),
       ]}
     />
   );

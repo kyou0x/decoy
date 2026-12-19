@@ -4,9 +4,10 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, computed_field
 
-from decoy.db.enums import IocType
+from decoy.db.enums import IocState, IocType
+from decoy.iocs.types import ioc_state
 from decoy.schemas import Schema, WorkspaceResourceRead
 
 __all__ = [
@@ -33,6 +34,20 @@ class IocRead(WorkspaceResourceRead):
     session_id: uuid.UUID | None
     """Last session that sighted it."""
     agent_fingerprint_id: uuid.UUID | None
+    valid_until: datetime
+    """Last sighting plus the type's validity; a new sighting extends it."""
+    revoked_at: datetime | None
+    revoked_reason: str | None
+
+    @computed_field
+    @property
+    def state(self) -> IocState:
+        return ioc_state(self.revoked_at, self.valid_until)
+
+
+class IocRevoke(Schema):
+    reason: str = Field(min_length=1, max_length=500)
+    """Why the IOC is withdrawn (false positive, own infrastructure, ...). Audited."""
 
 
 # --- STIX 2.1 ----------------------------------------------------------------

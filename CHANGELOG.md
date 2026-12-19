@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IOC lifecycle: every indicator has a `valid_until` (last sighting plus
+  30 days for addresses and URLs up to 365 for tokens), a state (`active`,
+  `expired`, `revoked`) and can be revoked or restored with a reason
+  (audited). Exports default to active indicators; STIX carries
+  `valid_until` and `revoked`. TAXII polls are incremental: `added_after`
+  returns only indicators that changed, including revocations (migration
+  `0012`). See `docs/iocs.md`.
 - Workspace policies for sessions no known actor matches: background noise
   (default `downgrade`) and lure-exempt clients (default `tag`); sensors now
   mark events from lure-exempt clients with `exempt` (contract field,

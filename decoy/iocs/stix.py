@@ -20,6 +20,9 @@ from decoy.iocs.types import CSV_COLUMNS
 STIX_NAMESPACE = uuid.UUID("5d1d6a8e-2d34-5c42-8d7e-0b6c1a9f3e10")
 IDENTITY_ID = f"identity--{uuid.uuid5(STIX_NAMESPACE, 'decoy-identity')}"
 NAME_MAX = 256
+IDENTITY_EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
+"""`created` and `date_added` of the Decoy identity: fixed, since STIX objects are immutable
+per (`id`, `modified`)."""
 
 
 class IocLike(Protocol):
@@ -29,10 +32,14 @@ class IocLike(Protocol):
     first_seen_at: datetime
     last_seen_at: datetime
     created_at: datetime
+    updated_at: datetime
     sighting_count: int
     confidence: int
     session_id: uuid.UUID | None
     agent_fingerprint_id: uuid.UUID | None
+    valid_until: datetime
+    revoked_at: datetime | None
+    stix_generation: int
 
 
 class AgentLike(Protocol):
@@ -41,6 +48,7 @@ class AgentLike(Protocol):
     first_seen_at: datetime
     last_seen_at: datetime
     created_at: datetime
+    updated_at: datetime
     claimed_model: str | None
     claimed_provider: str | None
     claimed_framework: str | None
@@ -110,45 +118,45 @@ def _agent_name(a: AgentLike) -> str:
     return name[:NAME_MAX]
 
 
-def agent_id(agent: AgentLike) -> str:
-    return _sid("threat-actor", str(agent.id))
+def agent_id(agent_fingerprint_id: uuid.UUID) -> str:
+    return _sid("threat-actor", str(agent_fingerprint_id))
+
+
+def _modified(i: IocLike) -> datetime:
+    return max(i.last_seen_at, i.revoked_at) if i.revoked_at else i.last_seen_at
 
 
 def build_items(iocs: Iterable[IocLike], agents: Iterable[AgentLike]) -> list[StixItem]:
-    """identity, threat-actor per agent, indicator + observed-data per IOC, relationships."""
-    iocs = list(iocs)
-    agents = list(agents)
-    items: list[StixItem] = []
-    epoch = min(
-        [i.created_at for i in iocs] + [a.created_at for a in agents],
-        default=datetime(2026, 1, 1, tzinfo=UTC),
-    )
-    items.append(
+    """identity, threat-actor per agent, indicator + observed-data per IOC, relationships.
+
+    `date_added` is the row's `updated_at`, so a TAXII `added_after` poll returns every IOC
+    that changed since (new sighting, longer validity, revocation). Relationships point at
+    the agent's threat-actor id even when that agent is not in `agents` (incremental polls).
+    """
+    items: list[StixItem] = [
         StixItem(
-            epoch,
+            IDENTITY_EPOCH,
             {
                 "type": "identity",
                 "spec_version": "2.1",
                 "id": IDENTITY_ID,
-                "created": stix_ts(epoch),
-                "modified": stix_ts(epoch),
+                "created": stix_ts(IDENTITY_EPOCH),
+                "modified": stix_ts(IDENTITY_EPOCH),
                 "name": "Decoy",
                 "identity_class": "system",
                 "description": "Decoy deception platform (honeytoken and honeypot sensors).",
             },
         )
-    )
-    actor_ids: dict[uuid.UUID, str] = {}
+    ]
     for a in agents:
-        aid = agent_id(a)
-        actor_ids[a.id] = aid
+        aid = agent_id(a.id)
         desc = (
             "Attacking agent observed on decoys (self-reported claims are unverified). "
             f"Sessions: {a.session_count}. Estimated tokens burned: {a.tokens_burned_est}."
         )
         items.append(
             StixItem(
-                a.created_at,
+                a.updated_at,
                 {
                     "type": "threat-actor",
                     "spec_version": "2.1",
@@ -168,13 +176,16 @@ def build_items(iocs: Iterable[IocLike], agents: Iterable[AgentLike]) -> list[St
             )
         )
     for i in iocs:
-        ind_id = _sid("indicator", f"{i.type.value}|{i.value}")
+        key = f"{i.type.value}|{i.value}" + (f"|{i.stix_generation}" if i.stix_generation else "")
+        ind_id = _sid("indicator", key)
+        modified = stix_ts(_modified(i))
+        revoked = {"revoked": True} if i.revoked_at else {}
         indicator = {
             "type": "indicator",
             "spec_version": "2.1",
             "id": ind_id,
             "created": stix_ts(i.first_seen_at),
-            "modified": stix_ts(i.last_seen_at),
+            "modified": modified,
             "created_by_ref": IDENTITY_ID,
             "name": f"{i.type.value}: {i.value}"[:NAME_MAX],
             "description": f"Decoy IOC of type {i.type.value} seen {i.sighting_count} time(s).",
@@ -182,17 +193,19 @@ def build_items(iocs: Iterable[IocLike], agents: Iterable[AgentLike]) -> list[St
             "pattern": stix_pattern(i.type, i.value),
             "pattern_type": "stix",
             "valid_from": stix_ts(i.first_seen_at),
+            "valid_until": stix_ts(i.valid_until),
             "confidence": int(i.confidence),
             "labels": ["decoy", i.type.value],
+            **revoked,
         }
-        items.append(StixItem(i.created_at, indicator))
+        items.append(StixItem(i.updated_at, indicator))
         items.append(
             StixItem(
-                i.created_at,
+                i.updated_at,
                 {
                     "type": "observed-data",
                     "spec_version": "2.1",
-                    "id": _sid("observed-data", f"{i.type.value}|{i.value}"),
+                    "id": _sid("observed-data", key),
                     "created": stix_ts(i.first_seen_at),
                     "modified": stix_ts(i.last_seen_at),
                     "created_by_ref": IDENTITY_ID,
@@ -203,21 +216,22 @@ def build_items(iocs: Iterable[IocLike], agents: Iterable[AgentLike]) -> list[St
                 },
             )
         )
-        target = actor_ids.get(i.agent_fingerprint_id) if i.agent_fingerprint_id else None
-        if target:
+        if i.agent_fingerprint_id:
+            target = agent_id(i.agent_fingerprint_id)
             items.append(
                 StixItem(
-                    i.created_at,
+                    i.updated_at,
                     {
                         "type": "relationship",
                         "spec_version": "2.1",
                         "id": _sid("relationship", f"{ind_id}|{target}"),
                         "created": stix_ts(i.first_seen_at),
-                        "modified": stix_ts(i.last_seen_at),
+                        "modified": modified,
                         "created_by_ref": IDENTITY_ID,
                         "relationship_type": "indicates",
                         "source_ref": ind_id,
                         "target_ref": target,
+                        **revoked,
                     },
                 )
             )
@@ -311,6 +325,8 @@ def build_csv(iocs: Iterable[IocLike]) -> str:
                     i.sighting_count,
                     i.session_id,
                     i.agent_fingerprint_id,
+                    stix_ts(i.valid_until),
+                    stix_ts(i.revoked_at) if i.revoked_at else "",
                 )
             ]
         )

@@ -1,11 +1,16 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { iocsExport, iocsList } from "@/client";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { iocsExport, iocsList, iocsRestore, iocsRevoke } from "@/client";
 import type {
   CursorPageIocRead,
   IocExportFormat,
   IocRead,
+  IocState,
   IocType,
 } from "@/client/types.gen";
 
@@ -14,7 +19,29 @@ export type IocFilters = {
   minConfidence?: number;
   since?: string;
   agentId?: string;
+  state?: IocState;
 };
+
+/** Revoke (`reason` set) or restore an IOC. */
+export function useSetIocRevoked(workspaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { iocId: string; reason: string | null }) => {
+      const path = { workspace_id: workspaceId, ioc_id: v.iocId };
+      const { data } =
+        v.reason === null
+          ? await iocsRestore({ path, throwOnError: true })
+          : await iocsRevoke({
+              path,
+              body: { reason: v.reason },
+              throwOnError: true,
+            });
+      return data;
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["workspace", workspaceId, "iocs"] }),
+  });
+}
 
 export function useIocs(workspaceId: string, filters: IocFilters = {}) {
   const q = useInfiniteQuery({
@@ -30,6 +57,7 @@ export function useIocs(workspaceId: string, filters: IocFilters = {}) {
           min_confidence: filters.minConfidence,
           since: filters.since,
           agent_fingerprint_id: filters.agentId,
+          state: filters.state ? [filters.state] : undefined,
           limit: 100,
           cursor: pageParam,
         },
@@ -54,6 +82,7 @@ export async function fetchIocExport(
       type: filters.type ? [filters.type] : undefined,
       min_confidence: filters.minConfidence,
       since: filters.since,
+      state: filters.state ? [filters.state] : undefined,
     },
     throwOnError: true,
   });
