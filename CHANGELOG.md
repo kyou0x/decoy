@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Operations (Monitor > Operations): the worker groups sessions of one
+  operator every five minutes, from a shared handoff or decoy credential,
+  address or network plus matching agent fingerprint, JA4H, User-Agent and
+  timing. Every link shows the signals behind it; known actors and
+  background noise are left out. Sessions gain `operation_id`, plus their
+  dominant `ja4h` and `user_agent` (migration `0016`). See
+  `docs/operations.md`.
 - Connectors: CrowdSec CTI (reputation lookups), CrowdSec Local API (24 h
   ban decisions through your bouncers), MISP (lookups, and attributes or
   sightings on your event) and GeoIP from local DB-IP Lite or MaxMind

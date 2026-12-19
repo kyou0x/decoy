@@ -45,6 +45,8 @@ class SessionRead(WorkspaceResourceRead):
     """Attributed agent fingerprint (see `/agents/{id}`)."""
     known_actor_id: uuid.UUID | None = None
     """Known actor every event of the session matched (see `/known-actors/{id}`)."""
+    operation_id: uuid.UUID | None = None
+    """Operation the session was attributed to (see `/operations/{id}`)."""
 
 
 class IntentDetail(Schema):

@@ -33,6 +33,7 @@ class SessionService(BaseWorkspaceService):
         min_score: int | None,
         score: ScoreName,
         decoy_id: uuid.UUID | None,
+        operation_id: uuid.UUID | None = None,
         since: datetime | None,
     ) -> CursorPage[SessionRead]:
         stmt = select(Session).where(Session.workspace_id == self.workspace_id)
@@ -46,6 +47,8 @@ class SessionService(BaseWorkspaceService):
             stmt = stmt.where(Session.scores[score.value].astext.cast(Integer) >= min_score)
         if decoy_id:
             stmt = stmt.where(Session.decoy_ids.any_() == decoy_id)
+        if operation_id:
+            stmt = stmt.where(Session.operation_id == operation_id)
         if since:
             stmt = stmt.where(Session.last_seen_at >= since)
         rows, nxt = await paginate(

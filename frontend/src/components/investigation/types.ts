@@ -54,5 +54,6 @@ export type InvestigationData = {
   demo?: boolean;
   backHref: string;
   agentHref?: string;
+  operation?: { href: string; label: string };
   rawEvents?: unknown;
 };

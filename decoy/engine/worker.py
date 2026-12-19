@@ -5,6 +5,7 @@
 - every 60 s: close idle sessions (+ narrative when the LLM is enabled), redeliver
   unprocessed events, push IOC changes to integrations with `send_iocs`, and run
   connectors (lookups, planned share/respond actions, approved actions)
+- every 5 min: cluster recent sessions into operations
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -37,6 +38,7 @@ from decoy.db.partitions import maintain_event_partitions
 from decoy.engine.notify.dispatch import dispatch_alert_targets
 from decoy.engine.notify.iocs import push_iocs
 from decoy.engine.notify.payload import load_alert_context
+from decoy.engine.operations import cluster_operations
 from decoy.engine.pipeline import (
     EngineCaches,
     close_idle_sessions,
@@ -55,6 +57,7 @@ from decoy.streams import (
 
 IDLE_SWEEP_S = 60
 PARTITION_MAINTENANCE_S = 3600
+CLUSTER_SWEEP_S = 300
 READ_COUNT = 50
 BLOCK_MS = 2000
 RECLAIM_IDLE_MS = 60_000
@@ -264,7 +267,7 @@ async def maintain_partitions() -> None:
 
 
 async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
-    last_maintenance = float("-inf")
+    last_maintenance = last_cluster = float("-inf")
     loop = asyncio.get_running_loop()
     while not stop.is_set():
         if loop.time() - last_maintenance >= PARTITION_MAINTENANCE_S:
@@ -301,6 +304,15 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 )  # fmt: skip
         except Exception:
             logger.exception("connector sweep failed")
+        if loop.time() - last_cluster >= CLUSTER_SWEEP_S:
+            last_cluster = loop.time()
+            try:
+                async with get_async_session_context_manager() as db:
+                    linked = await cluster_operations(db)
+                if linked:
+                    logger.info("operations: {} session membership change(s)", linked)
+            except Exception:
+                logger.exception("operation clustering failed")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 
