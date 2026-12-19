@@ -47,6 +47,7 @@ from decoy.privacy.retention import held_workspace_ids, purge_expired
 from decoy.privacy.schemas import ErasureRequest
 from decoy.privacy.service import PrivacyService, pseudonymizer, redact
 from decoy.privacy.types import (
+    EMPLOYEE_RECOMMENDED,
     ErasureSubjectKind,
     PrivacySettings,
     PseudonymizeMode,
@@ -114,7 +115,7 @@ async def test_retention_purges_each_class_and_keeps_investigations(
     db: AsyncSession, sensor: Sensor
 ) -> None:
     ws = sensor.workspace_id
-    await _settings(db, ws, standard=RetentionPolicy(events_days=60))
+    await _settings(db, ws, standard=RetentionPolicy(events_days=60), employee=EMPLOYEE_RECOMMENDED)
     old, mid, fresh = NOW - timedelta(days=100), NOW - timedelta(days=40), NOW - timedelta(days=5)
     actor = KnownActor(
         workspace_id=ws, name="scanner", policy=ActorPolicy.TAG, match={"cidrs": [ATTACKER_IP]}

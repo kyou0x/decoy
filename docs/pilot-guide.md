@@ -70,8 +70,8 @@ power) and is impossible for attackers.
       decoy in personal spaces (personal mailboxes, HR files).
 - [ ] Data inventory: the table in [privacy](privacy.md#what-personal-data-decoy-processes).
 - [ ] `internal_cidrs` lists every internal network, VPN pool and CI runner range.
-- [ ] Employee retention class set (default 30 days events, 90 days sessions and
-      alerts) and documented in the retention table below.
+- [ ] Employee retention class enabled (it is off by default; recommended 30 days
+      events, 90 days sessions and alerts) and documented in the retention table below.
 - [ ] Pseudonymization mode chosen (`read` or `ingest`) and who may see real values
       (admins and owners) documented.
 - [ ] Access: roles assigned on least privilege; SSO enabled; audit log reviewed monthly.
@@ -88,7 +88,8 @@ power) and is impossible for attackers.
 
 ### Retention table
 
-Fill in with your settings; defaults shown.
+Fill in with your settings. Values shown are the recommended ones; out of the box Decoy
+keeps everything until you set them (Settings > Privacy).
 
 | Data | Class | Retention | Setting |
 | --- | --- | --- | --- |

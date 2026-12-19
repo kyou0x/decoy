@@ -34,7 +34,7 @@ owners, audited as `privacy_settings.update`).
 | --- | --- | --- |
 | `internal_cidrs` | `[]` | Networks of your own people and systems (offices, VPN pools, CI runners). Sources inside them are employee telemetry. They are also never listed in block feeds. |
 | `known_actors_are_internal` | `true` | Sessions matched by a [known actor](precision.md) are employee telemetry. |
-| `employee` | events 30, sessions 90, alerts 90 days | Retention of employee telemetry. |
+| `employee` | 0 / 0 / 0 (keep) | Retention of employee telemetry. Opt-in; recommended: events 30, sessions 90, alerts 90 days. |
 | `standard` | 0 / 0 / 0 (keep) | Retention of everything else. |
 | `pseudonymize` | `off` | `off`, `read` or `ingest` (below). |
 | `legal_hold`, `legal_hold_reason` | off | Suspends every deletion of the workspace's data. A reason (case or ticket reference, no personal data) is required. |
@@ -46,12 +46,26 @@ Two layers apply:
 1. `DECOY__EVENT_RETENTION_DAYS` (install-wide, default 0 = keep) drops raw events older
    than N days one monthly partition at a time. It is cheap (no row deletes, no vacuum).
 2. The hourly retention sweep in the engine worker applies each workspace's classes to
-   events, sessions and alerts (`DECOY__RETENTION_SWEEP_ENABLED`, default `true`).
+   events, sessions and alerts (`DECOY__RETENTION_SWEEP_ENABLED`, default `true`). It
+   deletes nothing until a class has a number of days set: retention is opt-in, so
+   upgrading never removes data.
 
-| Class | Events | Sessions | Alerts |
-| --- | --- | --- | --- |
-| Employee telemetry (default) | 30 days | 90 days | 90 days |
-| Standard (default) | kept | kept | kept |
+| Class | Default | Recommended |
+| --- | --- | --- |
+| Employee telemetry | kept | events 30 days, sessions 90 days, alerts 90 days |
+| Standard | kept | your incident evidence policy (for example events 180 days) |
+
+Enable the recommended employee class in Settings > Privacy, or with the API:
+
+```bash
+curl -X PUT "$API/api/v1/workspaces/$WS/privacy/settings" \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"internal_cidrs": ["10.20.0.0/16"],
+       "employee": {"events_days": 30, "sessions_days": 90, "alerts_days": 90}}'
+```
+
+`PUT` replaces the whole document: send every field you want to keep (fields left out
+go back to their defaults).
 
 0 keeps a record type forever. With `sessions_days` set, `events_days` and `alerts_days`
 must be between 1 and `sessions_days`, because deleting a session deletes its events and

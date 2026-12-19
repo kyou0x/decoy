@@ -191,8 +191,8 @@ class Workspace(TimestampedBase):
     privacy_settings: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
-    """`decoy.privacy.types.PrivacySettings` (`{}` = defaults: employee telemetry kept
-    30/90 days, no pseudonymization, no legal hold)."""
+    """`decoy.privacy.types.PrivacySettings` (`{}` = defaults: everything kept, no
+    pseudonymization, no legal hold)."""
 
 
 class ApiKey(TimestampedBase):
