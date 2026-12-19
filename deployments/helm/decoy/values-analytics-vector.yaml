@@ -1,0 +1,66 @@
+# Example values for the upstream Vector chart (https://helm.vector.dev, chart `vector`,
+# MPL-2.0 software running as its own process) collecting telemetry for the Decoy
+# analytics plane. Decoy's chart does not install Vector or ClickHouse; see
+# docs/analytics.md.
+#
+#   kubectl -n analytics create configmap decoy-vector \
+#     --from-file=vector.yaml=deployments/analytics/vector/vector.yaml \
+#     --from-file=sinks.yaml=deployments/analytics/vector/sinks.yaml
+#   kubectl -n analytics create secret generic decoy-vector-clickhouse \
+#     --from-literal=clickhouse_vector_password='<vector user password>'
+#   helm repo add vector https://helm.vector.dev
+#   helm -n analytics install decoy-vector vector/vector \
+#     -f deployments/helm/decoy/values-analytics-vector.yaml
+#
+# Edit the endpoint in sinks.yaml when ClickHouse is not reachable as
+# http://clickhouse:8123 from the Vector pods (for example the Service the ClickHouse
+# Operator creates).
+
+# Agent = DaemonSet: one collector per node reading the node's Zeek/Suricata/resolver
+# logs. Use `Aggregator` (StatefulSet) for a central collector fed by files on a volume.
+role: Agent
+
+image:
+  repository: timberio/vector
+  tag: 0.64.0-alpine
+
+# Our pipeline instead of the chart's demo config.
+customConfig: null
+existingConfigMaps: [decoy-vector]
+dataDir: /var/lib/vector
+args: ["--config-dir", "/etc/vector/"]
+
+env:
+  # Workspace id stamped on rows (empty = shared telemetry, see analytics.sharedTelemetry).
+  - name: DECOY_TENANT
+    value: ""
+  - name: UNBOUND_REPLIES
+    value: "0"
+
+extraVolumes:
+  - name: telemetry
+    hostPath:
+      # Node directory laid out as /telemetry/{zeek,suricata,sysmon,resolver/...}.
+      path: /var/log/decoy-telemetry
+      type: Directory
+  - name: clickhouse-password
+    secret:
+      secretName: decoy-vector-clickhouse
+
+extraVolumeMounts:
+  - name: telemetry
+    mountPath: /telemetry
+    readOnly: true
+  - name: clickhouse-password
+    mountPath: /run/secrets
+    readOnly: true
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: "1", memory: 512Mi}

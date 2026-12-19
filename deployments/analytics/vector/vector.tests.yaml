@@ -1,0 +1,274 @@
+# Unit tests of the normalization transforms:
+#   vector test deployments/analytics/vector/vector.yaml deployments/analytics/vector/vector.tests.yaml
+# Fixture lines use RFC 1918 internal hosts, RFC 5737 external hosts and example.com.
+
+tests:
+  - name: zeek dns.log
+    inputs:
+      - insert_at: zeek_parsed
+        type: log
+        log_fields:
+          file: /telemetry/zeek/dns.log
+          message: '{"ts":1765000000.25,"uid":"C1","id.orig_h":"10.0.0.21","id.orig_p":53211,"id.resp_h":"10.0.0.2","id.resp_p":53,"query":"K3X9Q2M4P7.Canary.Example.com","qtype_name":"A","rcode_name":"NXDOMAIN","answers":["192.0.2.10"]}'
+    outputs:
+      - extract_from: zeek_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "10.0.0.21")
+              assert_eq!(.resolver_ip, "10.0.0.2")
+              assert_eq!(.qname, "k3x9q2m4p7.canary.example.com")
+              assert_eq!(.rcode, "NXDOMAIN")
+              assert_eq!(.answers, ["192.0.2.10"])
+              assert_eq!(.source, "zeek")
+              assert_eq!(to_unix_timestamp(timestamp!(.ts), unit: "milliseconds"), 1765000000250)
+              assert!(!exists(.raw))
+              assert!(!exists(.uid))
+
+  - name: zeek conn.log
+    inputs:
+      - insert_at: zeek_parsed
+        type: log
+        log_fields:
+          file: /telemetry/zeek/conn.log
+          message: '{"ts":1765000000.0,"uid":"C2","id.orig_h":"10.0.0.20","id.orig_p":50000,"id.resp_h":"203.0.113.10","id.resp_p":443,"proto":"tcp","service":"ssl","duration":1.5,"orig_bytes":1200,"resp_bytes":5400,"conn_state":"SF","orig_pkts":10,"resp_pkts":12}'
+    outputs:
+      - extract_from: zeek_conn
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.src_ip, "10.0.0.20")
+              assert_eq!(.dst_ip, "203.0.113.10")
+              assert_eq!(.dst_port, 443)
+              assert_eq!(.bytes_out, 1200)
+              assert_eq!(.bytes_in, 5400)
+              assert_eq!(.conn_state, "SF")
+              assert_eq!(.uid, "C2")
+
+  - name: zeek http.log with ja4h
+    inputs:
+      - insert_at: zeek_parsed
+        type: log
+        log_fields:
+          file: /telemetry/zeek/http.log
+          message: '{"ts":1765000000.0,"uid":"C3","id.orig_h":"10.0.0.40","id.orig_p":50001,"id.resp_h":"10.0.5.5","id.resp_p":80,"method":"GET","host":"Admin.Example.com","uri":"/login?c=k3x9q2m4p7","user_agent":"agent/1","status_code":200,"ja4h":"ge11nn050000_aaaa"}'
+    outputs:
+      - extract_from: zeek_http
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.http_host, "admin.example.com")
+              assert_eq!(.uri, "/login?c=k3x9q2m4p7")
+              assert_eq!(.ja4h, "ge11nn050000_aaaa")
+              assert_eq!(.status, 200)
+
+  - name: zeek ssl.log with ja4
+    inputs:
+      - insert_at: zeek_parsed
+        type: log
+        log_fields:
+          file: /telemetry/zeek/ssl.log
+          message: '{"ts":1765000000.0,"uid":"C4","id.orig_h":"10.0.0.40","id.orig_p":50002,"id.resp_h":"198.51.100.7","id.resp_p":443,"server_name":"api.example.com","version":"TLSv13","ja4":"t13d1516h2_8daaf6152771_b186095e22b6"}'
+    outputs:
+      - extract_from: zeek_ssl
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kind, "tls")
+              assert_eq!(.ja4, "t13d1516h2_8daaf6152771_b186095e22b6")
+              assert_eq!(.fields.server_name, "api.example.com")
+              assert_eq!(.dst_port, 443)
+
+  - name: suricata alert
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:46:40.123456+0000","event_type":"alert","src_ip":"10.0.0.20","src_port":50000,"dest_ip":"203.0.113.10","dest_port":443,"proto":"TCP","alert":{"action":"allowed","signature_id":2027865,"signature":"ET POLICY example","category":"Potential Corporate Privacy Violation","severity":2}}'
+    outputs:
+      - extract_from: suricata_alert
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.signature_id, 2027865)
+              assert_eq!(.severity, 2)
+              assert_eq!(.proto, "tcp")
+              assert_eq!(to_unix_timestamp(timestamp!(.ts), unit: "milliseconds"), 1765000000123)
+
+  - name: suricata dns answer (client is the destination)
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:46:40.000000+0000","event_type":"dns","src_ip":"10.0.0.2","src_port":53,"dest_ip":"10.0.0.21","dest_port":53211,"proto":"UDP","dns":{"version":2,"type":"answer","rrname":"x1.example.com","rrtype":"TXT","rcode":"NOERROR","answers":[{"rrname":"x1.example.com","rrtype":"TXT","rdata":"abc"}]}}'
+    outputs:
+      - extract_from: suricata_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "10.0.0.21")
+              assert_eq!(.resolver_ip, "10.0.0.2")
+              assert_eq!(.qname, "x1.example.com")
+              assert_eq!(.qtype, "TXT")
+              assert_eq!(.answers, ["abc"])
+
+  - name: suricata dns query is skipped
+    no_outputs_from: [suricata_dns]
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:46:40.000000+0000","event_type":"dns","src_ip":"10.0.0.21","dest_ip":"10.0.0.2","proto":"UDP","dns":{"type":"query","rrname":"x1.example.com","rrtype":"A"}}'
+
+  - name: suricata flow
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:47:40.000000+0000","flow_id":123456,"event_type":"flow","src_ip":"10.0.0.20","src_port":50000,"dest_ip":"203.0.113.10","dest_port":22,"proto":"TCP","app_proto":"ssh","flow":{"pkts_toserver":3,"pkts_toclient":0,"bytes_toserver":180,"bytes_toclient":0,"start":"2025-12-06T05:46:40.000000+0000","state":"new"}}'
+    outputs:
+      - extract_from: suricata_flow
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "ssh")
+              assert_eq!(.bytes_out, 180)
+              assert_eq!(.uid, "123456")
+              assert_eq!(.conn_state, "new")
+              assert_eq!(to_unix_timestamp(timestamp!(.ts)), 1765000000)
+
+  - name: suricata tls with ja4
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:46:40.000000+0000","event_type":"tls","src_ip":"10.0.0.40","src_port":50002,"dest_ip":"198.51.100.7","dest_port":443,"proto":"TCP","tls":{"sni":"api.example.com","version":"TLS 1.3","ja4":"t13d1516h2_8daaf6152771_b186095e22b6"}}'
+    outputs:
+      - extract_from: suricata_tls
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kind, "tls")
+              assert_eq!(.ja4, "t13d1516h2_8daaf6152771_b186095e22b6")
+              assert_eq!(.src_ip, "10.0.0.40")
+              assert_eq!(.fields.server_name, "api.example.com")
+
+  - name: suricata http
+    inputs:
+      - insert_at: suricata_parsed
+        type: log
+        log_fields:
+          message: '{"timestamp":"2025-12-06T05:46:40.000000+0000","flow_id":42,"event_type":"http","src_ip":"10.0.0.40","src_port":50001,"dest_ip":"10.0.5.5","dest_port":80,"proto":"TCP","http":{"hostname":"Admin.Example.com","url":"/login","http_user_agent":"agent/1","http_method":"GET","status":200}}'
+    outputs:
+      - extract_from: suricata_http
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.http_host, "admin.example.com")
+              assert_eq!(.user_agent, "agent/1")
+              assert_eq!(.status, 200)
+              assert_eq!(.uid, "42")
+
+  - name: sysmon event 22 (winlogbeat layout)
+    inputs:
+      - insert_at: sysmon_dns
+        type: log
+        log_fields:
+          message: '{"@timestamp":"2025-12-06T05:46:40.000Z","winlog":{"event_id":22,"computer_name":"WS-21.corp.example.com","event_data":{"UtcTime":"2025-12-06 05:46:40.500","QueryName":"K3X9Q2M4P7.canary.example.com","QueryStatus":"9003","QueryResults":"","Image":"C:\\Windows\\System32\\curl.exe"}}}'
+    outputs:
+      - extract_from: sysmon_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "ws-21.corp.example.com")
+              assert_eq!(.client_ip, "")
+              assert_eq!(.qname, "k3x9q2m4p7.canary.example.com")
+              assert_eq!(.rcode, "NXDOMAIN")
+              assert_eq!(.process, "C:\\Windows\\System32\\curl.exe")
+              assert_eq!(.answers, [])
+              assert_eq!(to_unix_timestamp(timestamp!(.ts), unit: "milliseconds"), 1765000000500)
+
+  - name: sysmon event 22 (flat layout with results)
+    inputs:
+      - insert_at: sysmon_dns
+        type: log
+        log_fields:
+          message: '{"EventID":22,"Computer":"ws-22","UtcTime":"2025-12-06 05:46:40.000","QueryName":"api.example.com","QueryStatus":"0","QueryResults":"::ffff:192.0.2.10;192.0.2.11;","Image":"C:\\agent.exe"}'
+    outputs:
+      - extract_from: sysmon_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "ws-22")
+              assert_eq!(.rcode, "NOERROR")
+              assert_eq!(.answers, ["192.0.2.10", "192.0.2.11"])
+
+  - name: sysmon other events are dropped
+    no_outputs_from: [sysmon_dns]
+    inputs:
+      - insert_at: sysmon_dns
+        type: log
+        log_fields:
+          message: '{"EventID":1,"Computer":"ws-22","Image":"C:\\agent.exe"}'
+
+  - name: bind query log
+    inputs:
+      - insert_at: bind_dns
+        type: log
+        log_fields:
+          message: '06-Dec-2025 05:46:40.123 queries: info: client @0x7f00aa 10.0.0.21#53211 (Www.Example.com): query: Www.Example.com IN AAAA +E(0)K (10.0.0.2)'
+    outputs:
+      - extract_from: bind_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "10.0.0.21")
+              assert_eq!(.qname, "www.example.com")
+              assert_eq!(.qtype, "AAAA")
+              assert_eq!(.resolver_ip, "10.0.0.2")
+              assert_eq!(to_unix_timestamp(timestamp!(.ts), unit: "milliseconds"), 1765000000123)
+
+  - name: unbound reply log
+    inputs:
+      - insert_at: unbound_dns
+        type: log
+        log_fields:
+          message: '[1765000000] unbound[1234:0] reply: 10.0.0.21 nx1.example.com. A IN NXDOMAIN 0.000123 0 40'
+    outputs:
+      - extract_from: unbound_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "10.0.0.21")
+              assert_eq!(.qname, "nx1.example.com")
+              assert_eq!(.rcode, "NXDOMAIN")
+
+  - name: dnsmasq query log
+    inputs:
+      - insert_at: dnsmasq_dns
+        type: log
+        log_fields:
+          message: 'Dec  6 05:46:40 dnsmasq[123]: query[TXT] t1.example.com from 10.0.0.30'
+    outputs:
+      - extract_from: dnsmasq_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "10.0.0.30")
+              assert_eq!(.qname, "t1.example.com")
+              assert_eq!(.qtype, "TXT")
+
+  - name: coredns log plugin
+    inputs:
+      - insert_at: coredns_dns
+        type: log
+        log_fields:
+          message: '[INFO] [fd00::21]:53211 - 4242 "A IN gone.example.com. udp 40 false 512" NXDOMAIN qr,rd,ra 40 0.000123s'
+    outputs:
+      - extract_from: coredns_dns
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.client_ip, "fd00::21")
+              assert_eq!(.qname, "gone.example.com")
+              assert_eq!(.rcode, "NXDOMAIN")

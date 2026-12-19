@@ -1,0 +1,11 @@
+key: dns-tunneling
+name: DNS tunneling pattern
+description: >-
+  Many distinct high-entropy names under one apex domain in one window: data encoded in
+  subdomains (iodine, dnscat2, DNSExfiltrator) or a DNS C2 channel.
+severity: high
+techniques: [T1071.004, T1048.003]
+when:
+  all:
+    - {field: metrics.dns_unique_subdomains, op: gte, value: 100}
+    - {field: metrics.dns_label_entropy_mean, op: gte, value: 3.5}

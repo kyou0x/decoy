@@ -133,6 +133,11 @@ Format: `- [area] file:line — what was skipped and why`.
 - [honeynet] sensors/internal/hostfwd — Tetragon (eBPF) cannot see inside gVisor; its mapping is only useful with Kata guests or unsandboxed lab cells. Zeek and TTY capture are documented, not wired.
 - [honeynet] decoy/honeynet/controller.py — routing reaches sensors at their next config pull (30 s); manual stop expires the route at once but containers go at the next sweep. Orphan reaping removes any container labelled `decoy.honeynet.cell` without a live row.
 - [honeynet] sensors/internal/ssh/honeynet.go — the SSH relay is a raw TCP pipe, so the SSH sensor records only `ssh.connect`; credentials and commands inside the cell come from host telemetry.
+- [analytics] decoy/analytics/queries.py — the ClickHouse SQL (hunts, detector windows and histories) was never run against a real server in development (no Docker); tests use a fake client. Verify on the `analytics` Compose profile before release.
+- [analytics] docker-compose.yml — the `analytics` profile (ClickHouse users from env, Vector secret from the `environment:` source, which needs Compose 2.23+) was not started here; `vector validate` and `vector test` pass on the pipeline.
+- [analytics] decoy/analytics/detectors.py — the last analyzed window is kept per worker process: a restart or a second replica re-queries the same window (findings stay deduplicated), and windows missed while no worker ran are not backfilled.
+- [analytics] decoy/analytics/detectors.py — with `DECOY__ANALYTICS_SHARED_TELEMETRY` on, every workspace analyzes the shared rows, so one host can raise the same finding once per workspace.
+- [analytics] decoy/analytics/queries.py — canary ids are matched as substrings of DNS names and URLs (`multiSearchAny`); a 10-char base32 id makes collisions unlikely but not impossible.
 
 ## Decisions
 - [decision] components.json — shadcn CLI v4 no longer offers the `new-york` style; used preset `nova` with `--base radix` (style `radix-nova`, base color neutral). `form` was not in the current registry and is not installed; use `field` if needed.
@@ -200,6 +205,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] honeynet — the preflight probe runs on a non-internal bridge so egress/IMDS/production checks prove the infrastructure layer; probe targets must be `ip:port` literals and every production CIDR needs a target. A TCP reset counts as reachable.
 - [decision] honeynet — host telemetry uses a new sensor kind `honeynet` (Go `cmd/hostfwd`) rather than reusing trap/ssh: it has its own token, heartbeat and config (cell routes only), and the ingest path stays the signed sensor path. Cell events join the attacker's actor through `cell_id` instead of the address-based actor key.
 - [decision] honeynet — the fake IMDS key is registered as a handoff credential on the workspace's oldest active AWS decoy (when one exists) so its use at the trap alerts with a `handoff:` lineage.
+- [decision] analytics — retro-hunts and telemetry detectors run in the engine worker's 60 s sweep (no extra service); the hunt queue is the `hunts` table (`FOR UPDATE SKIP LOCKED`). Detector findings get their own table (`analytics_findings`) next to a plain alert with source `analytics`, so the `alerts` table keeps its shape and decoy alerts are never touched.
+- [decision] analytics — Isolation Forest (pure Python, seed 0) is fit on the hosts' past windows plus the current ones: a point the forest never saw only follows the extreme branch and scores around 0.6 even when far out. The supervised detector is an in-repo logistic regression (deterministic full-batch gradient descent); no scikit-learn/NumPy dependency.
+- [decision] analytics — Vector 0.64 does not interpolate environment variables in config files by default, so the pipeline reads `DECOY_TENANT` at runtime (`get_env_var`) and the ClickHouse password from a secret file (`/run/secrets`).
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.

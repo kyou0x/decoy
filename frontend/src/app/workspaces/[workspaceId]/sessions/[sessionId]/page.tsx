@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useMemo } from "react";
+import { PatientZeroPanel } from "@/components/analytics/patient-zero";
 import { ErrorState } from "@/components/common/error-state";
 import { PageBody } from "@/components/common/page-header";
 import { InvestigationView } from "@/components/investigation/investigation-view";
@@ -80,6 +81,9 @@ export default function SessionDetailPage() {
             label: operationLabel(s.operation_id),
           }
         : undefined,
+      patientZero: s.decoy_ids.length ? (
+        <PatientZeroPanel workspaceId={workspaceId} sessionId={s.id} />
+      ) : undefined,
       rawEvents: events.items,
     };
   }, [

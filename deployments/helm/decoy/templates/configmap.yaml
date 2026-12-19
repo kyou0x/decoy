@@ -60,3 +60,24 @@ data:
   DECOY__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   DECOY__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}
   DECOY__HANDOFF_CHAIN_MAX_DEPTH: {{ .Values.config.handoffChainMaxDepth | toString | quote }}
+  {{- if .Values.analytics.enabled }}
+  {{- $a := .Values.analytics }}
+  DECOY__CLICKHOUSE_URL: {{ required "analytics.clickhouse.url is required when analytics.enabled" $a.clickhouse.url | quote }}
+  DECOY__CLICKHOUSE_USER: {{ $a.clickhouse.user | quote }}
+  DECOY__CLICKHOUSE_DATABASE: {{ $a.clickhouse.database | quote }}
+  DECOY__CLICKHOUSE_MAINTENANCE_USER: {{ $a.clickhouse.maintenanceUser | quote }}
+  DECOY__CLICKHOUSE_QUERY_TIMEOUT_SECONDS: {{ $a.clickhouse.queryTimeoutSeconds | toString | quote }}
+  DECOY__CLICKHOUSE_MAX_ROWS: {{ $a.clickhouse.maxRows | toString | quote }}
+  DECOY__HUNT_LOOKBACK_DAYS: {{ $a.huntLookbackDays | toString | quote }}
+  DECOY__ANALYTICS_SHARED_TELEMETRY: {{ $a.sharedTelemetry | toString | quote }}
+  {{- with $a.internalCidrs }}
+  DECOY__ANALYTICS_INTERNAL_CIDRS: {{ . | quote }}
+  {{- end }}
+  DECOY__ANALYTICS_EXCLUDE_CIDRS: {{ $a.excludeCidrs | quote }}
+  DECOY__DETECTORS_ENABLED: {{ $a.detectors.enabled | toString | quote }}
+  DECOY__DETECTOR_WINDOW_SECONDS: {{ $a.detectors.windowSeconds | toString | quote }}
+  DECOY__DETECTOR_BASELINE_DAYS: {{ $a.detectors.baselineDays | toString | quote }}
+  DECOY__DETECTOR_ZSCORE: {{ $a.detectors.zscore | toString | quote }}
+  DECOY__DETECTOR_FOREST_THRESHOLD: {{ $a.detectors.forestThreshold | toString | quote }}
+  DECOY__DETECTOR_MODEL_PATH: {{ $a.detectors.modelPath | quote }}
+  {{- end }}

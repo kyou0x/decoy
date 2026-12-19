@@ -1,0 +1,10 @@
+key: dns-query-flood
+name: DNS query flood
+description: >-
+  Unusually many DNS queries from one host in one window (tunneling, DGA, or a runaway
+  process). Tune the threshold to the window size and to your resolvers.
+severity: low
+techniques: [T1071.004]
+when:
+  all:
+    - {field: metrics.dns_query_count, op: gte, value: 10000}

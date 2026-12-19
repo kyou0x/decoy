@@ -1,0 +1,8 @@
+key: port-scan
+name: Port scan
+description: Connections to many distinct destination ports in one window.
+severity: medium
+techniques: [T1046]
+when:
+  all:
+    - {field: metrics.unique_dst_ports, op: gte, value: 200}

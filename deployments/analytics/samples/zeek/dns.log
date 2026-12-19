@@ -1,0 +1,2 @@
+{"ts":1765000000.25,"uid":"C1","id.orig_h":"10.0.0.21","id.orig_p":53211,"id.resp_h":"10.0.0.2","id.resp_p":53,"query":"k3x9q2m4p7.canary.example.com","qtype_name":"A","rcode_name":"NXDOMAIN","answers":[]}
+{"ts":1765000060.0,"uid":"C5","id.orig_h":"10.0.0.22","id.orig_p":53212,"id.resp_h":"10.0.0.2","id.resp_p":53,"query":"www.example.com","qtype_name":"A","rcode_name":"NOERROR","answers":["192.0.2.10"]}

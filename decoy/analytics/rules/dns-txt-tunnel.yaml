@@ -1,0 +1,11 @@
+key: dns-txt-tunnel
+name: TXT/NULL query volume
+description: >-
+  A large share of TXT or NULL queries, the record types tunneling tools use to carry bulk
+  data back to the client.
+severity: medium
+techniques: [T1071.004]
+when:
+  all:
+    - {field: metrics.dns_query_count, op: gte, value: 100}
+    - {field: metrics.dns_txt_null_ratio, op: gte, value: 0.3}
