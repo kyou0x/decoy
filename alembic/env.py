@@ -1,7 +1,10 @@
 """Alembic environment (async, asyncpg). URL from `DECOY__DB_URI`."""
 
 import asyncio
+import re
+from collections.abc import MutableMapping
 from logging.config import fileConfig
+from typing import Any
 
 import alembic_postgresql_enum  # noqa: F401  (registers enum autogenerate support)
 from sqlalchemy.engine import Connection
@@ -17,6 +20,15 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# Partitions of `events` are managed at runtime (`decoy.db.partitions`), not by models.
+_EVENT_PARTITION = re.compile(r"^events_(default|p\d{6})$")
+
+
+def include_name(name: str | None, type_: str, parent_names: MutableMapping[Any, Any]) -> bool:
+    if type_ == "table":
+        return not (name and _EVENT_PARTITION.match(name))
+    return True
+
 
 def run_migrations_offline() -> None:
     context.configure(
@@ -25,13 +37,19 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_name=include_name,
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        include_name=include_name,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

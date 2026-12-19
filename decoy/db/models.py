@@ -29,7 +29,7 @@ from sqlalchemy import (
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from decoy.db.enums import (
     ActorType,
@@ -319,7 +319,12 @@ class Session(TimestampedBase):
 
 
 class Event(TimestampedBase):
-    """One sensor event. `id` is the sensor-generated `event_id` (idempotent ingest)."""
+    """One sensor event. `id` is the sensor-generated `event_id` (idempotent ingest).
+
+    Range-partitioned by month on `occurred_at` (`decoy.db.partitions`). Postgres requires
+    the partition key in the primary key, so the table key is `(id, occurred_at)`; the ORM
+    still identifies an event by `id` alone, which the sensor makes unique.
+    """
 
     __tablename__ = "events"
     __table_args__ = (
@@ -336,7 +341,12 @@ class Event(TimestampedBase):
             "decoy_id",
             text("occurred_at DESC"),
         ),
+        {"postgresql_partition_by": "RANGE (occurred_at)"},
     )
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict[str, Any]:
+        return {"primary_key": [cls.__table__.c.id]}  # pyright: ignore[reportAttributeAccessIssue]
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     workspace_id: Mapped[uuid.UUID] = workspace_fk()
@@ -349,7 +359,9 @@ class Event(TimestampedBase):
     session_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
     )
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True, nullable=False
+    )
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

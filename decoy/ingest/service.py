@@ -234,7 +234,9 @@ async def ingest_events(session: AsyncSession, sensor: Sensor, batch: EventBatch
                 "instruction_canary_hit": ic_hit,
             }
         )
-    stmt = pg_insert(Event).values(rows).on_conflict_do_nothing(index_elements=["id"])
+    stmt = (
+        pg_insert(Event).values(rows).on_conflict_do_nothing(index_elements=["id", "occurred_at"])
+    )
     inserted = set((await session.scalars(stmt.returning(Event.id))).all())
 
     bumps: dict[uuid.UUID, tuple[int, datetime]] = {}
