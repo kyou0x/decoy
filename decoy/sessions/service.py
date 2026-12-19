@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import HTTPException, status
 from sqlalchemy import Integer, select
 
-from decoy.db.enums import Classification, ScoreName, SessionStatus
+from decoy.db.enums import Classification, IntentStage, ScoreName, SessionStatus
 from decoy.db.models import Decoy, Event, Session
 from decoy.engine.context import DecoyInfo
 from decoy.engine.types import GraphPayload, SessionNarrative
@@ -29,6 +29,7 @@ class SessionService(BaseWorkspaceService):
         *,
         classification: Classification | None,
         st: SessionStatus | None,
+        intent: IntentStage | None = None,
         min_score: int | None,
         score: ScoreName,
         decoy_id: uuid.UUID | None,
@@ -39,6 +40,8 @@ class SessionService(BaseWorkspaceService):
             stmt = stmt.where(Session.classification == classification)
         if st:
             stmt = stmt.where(Session.status == st)
+        if intent:
+            stmt = stmt.where(Session.intent == intent)
         if min_score is not None:
             stmt = stmt.where(Session.scores[score.value].astext.cast(Integer) >= min_score)
         if decoy_id:

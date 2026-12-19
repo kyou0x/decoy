@@ -7,6 +7,7 @@ export const CLS_HEX: Record<Classification, string> = {
   script: "#fbbf24",
   human: "#22d3ee",
   unknown: "#8b93a5",
+  background_noise: "#5b6475",
 };
 
 export const SEV_HEX: Record<Severity, string> = {

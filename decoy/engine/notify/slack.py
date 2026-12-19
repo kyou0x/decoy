@@ -29,6 +29,8 @@ def blocks(payload: AlertPayload) -> dict[str, Any]:
     sev = str(payload["severity"])
     techniques = ", ".join(payload["techniques"][:8]) or "none"
     actor = payload.get("classification") or "unknown"
+    if payload.get("intent"):
+        actor += f" ({payload['intent']})"
     return {
         "text": f"[{sev.upper()}] {payload['title']}",
         "blocks": [

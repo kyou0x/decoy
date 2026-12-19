@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 
 from decoy.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
-from decoy.db.enums import Classification, ScoreName, SessionStatus
+from decoy.db.enums import Classification, IntentStage, ScoreName, SessionStatus
 from decoy.engine.types import GraphPayload, SessionNarrative
 from decoy.pagination import CursorPage, Pagination
 from decoy.sessions.schemas import NarrativeRegenerate, SessionDetail, SessionRead
@@ -24,6 +24,7 @@ async def sessions_list(
     page: Pagination,
     classification: Annotated[Classification | None, Query()] = None,
     status: Annotated[SessionStatus | None, Query()] = None,
+    intent: Annotated[IntentStage | None, Query(description="recon, access or abuse")] = None,
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     score: Annotated[
         ScoreName, Query(description="Score that `min_score` applies to.")
@@ -36,6 +37,7 @@ async def sessions_list(
         page,
         classification=classification,
         st=status,
+        intent=intent,
         min_score=min_score,
         score=score,
         decoy_id=decoy_id,

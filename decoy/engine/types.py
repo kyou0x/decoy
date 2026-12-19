@@ -16,12 +16,14 @@ from decoy.db.enums import (
     Classification,
     GraphEdgeKind,
     GraphNodeKind,
+    IntentStage,
     IocType,
     LureLayer,
     RuleScope,
     ScoreName,
     Severity,
     TechniqueFramework,
+    UseSignal,
 )
 
 
@@ -49,6 +51,8 @@ class UserAgentFamily(StrEnum):
     MCP_CLIENT = "mcp_client"
     SSH_CLIENT = "ssh_client"
     DB_CLIENT = "db_client"
+    RESEARCH_SCANNER = "research_scanner"
+    """Internet-wide research scanner that identifies itself (Censys, Shodan, ...)."""
     OTHER = "other"
     NONE = "none"
 
@@ -254,6 +258,16 @@ class SessionScoring(_Frozen):
     explanations: dict[ScoreName, ScoreResult]
     classification: Classification
     version: str
+
+
+class IntentAssessment(_Frozen):
+    """Stored in `sessions.intent` (stage) and `sessions.intent_detail` (the rest)."""
+
+    stage: IntentStage
+    reasons: list[str] = Field(default_factory=list)
+    """Techniques and signals that set the stage, most severe first."""
+    use_signals: list[UseSignal] = Field(default_factory=list)
+    """Uses of a decoy. Any of them makes the session's alerts unsuppressible."""
 
 
 # --- Techniques --------------------------------------------------------------

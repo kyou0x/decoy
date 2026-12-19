@@ -29,6 +29,7 @@ from decoy.db.enums import (
     Classification,
     DecoyStatus,
     DecoyType,
+    IntentStage,
     IocType,
     LureLayer,
     ScoreName,
@@ -91,17 +92,20 @@ def _dump(obj: Any) -> Any:
 @mcp.tool
 async def list_sessions(
     classification: Classification | None = None,
+    intent: IntentStage | None = None,
     min_score: int | None = None,
     score: ScoreName = ScoreName.MALICIOUS,
     limit: int = 25,
     cursor: str | None = None,
 ) -> dict[str, Any]:
-    """List attacker sessions (newest first), optionally by classification or minimum score."""
+    """List attacker sessions (newest first), by classification, intent stage
+    (recon, access, abuse) or minimum score."""
     async with _scoped() as (db, role):
         page = await SessionService(db, role).list(
             _params(limit, cursor),
             classification=classification,
             st=None,
+            intent=intent,
             min_score=min_score,
             score=score,
             decoy_id=None,

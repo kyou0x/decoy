@@ -50,6 +50,7 @@ const CLS_LABEL: Record<Classification, string> = {
   script: "Script",
   human: "Human",
   unknown: "Unknown",
+  background_noise: "Background noise",
 };
 
 // Mock live activity, phrased per actor class.
@@ -75,6 +76,7 @@ const ACTIONS: Record<Classification, string[]> = {
     "typed sudo -l",
   ],
   unknown: ["canary URL fetched", "single probe on decoy"],
+  background_noise: ["internet-wide banner scan", "research crawler fetched /"],
 };
 
 const FLAG: Record<string, string> = {

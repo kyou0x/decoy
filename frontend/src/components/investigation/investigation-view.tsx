@@ -15,6 +15,7 @@ import type {
 import { ScoreBar } from "@/components/scores/score-bar";
 import { ClassificationBadge } from "@/components/sessions/classification-badge";
 import { ExplanationTab } from "@/components/sessions/explanation-tab";
+import { IntentBadge } from "@/components/sessions/intent-badge";
 import { PredictionTab } from "@/components/sessions/prediction-tab";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -170,6 +171,7 @@ function LeftPane({
         <h2 className="text-[13px] leading-snug font-semibold">{data.title}</h2>
         <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
           <ClassificationBadge value={data.classification} showIcon />
+          <IntentBadge value={data.intent} reasons={data.intentReasons} />
           <span>{data.status}</span>
         </div>
       </div>

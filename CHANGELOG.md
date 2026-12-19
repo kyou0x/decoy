@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sessions get an intent stage: `recon` (looking around), `access` (taking
+  material from decoys) or `abuse` (using it), with the techniques and use
+  signals (decoy credential, bait tool, exploit payload) behind it. Shown on
+  the Sessions and investigation pages, filterable in the API and MCP, and
+  sent with every alert. A new `background_noise` classification marks
+  internet research scanners (Censys, Shodan, Expanse, ...) that stayed at
+  recon. See `docs/precision.md` (migration `0009`).
 - Optional real-environment kits: `just sso-dev` starts a local Keycloak with
   OIDC and SAML clients and test users, `just e2e-kind` installs the chart on
   a throwaway kind cluster and checks rollout, sign-in and a backup (also a

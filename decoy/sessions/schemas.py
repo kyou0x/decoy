@@ -3,7 +3,9 @@
 import uuid
 from datetime import datetime
 
-from decoy.db.enums import Classification, ScoreName, SessionStatus
+from pydantic import Field
+
+from decoy.db.enums import Classification, IntentStage, ScoreName, SessionStatus, UseSignal
 from decoy.engine.types import (
     GraphPayload,
     Prediction,
@@ -33,6 +35,8 @@ class SessionRead(WorkspaceResourceRead):
     event_count: int
     status: SessionStatus
     classification: Classification
+    intent: IntentStage | None = None
+    """recon, access or abuse; `None` before the engine analyzed the session."""
     src_ips: list[str]
     decoy_ids: list[uuid.UUID]
     scores: SessionScores
@@ -41,7 +45,15 @@ class SessionRead(WorkspaceResourceRead):
     """Attributed agent fingerprint (see `/agents/{id}`)."""
 
 
+class IntentDetail(Schema):
+    reasons: list[str] = Field(default_factory=list)
+    """Techniques and signals that set the stage, most severe first."""
+    use_signals: list[UseSignal] = Field(default_factory=list)
+    """Decoy uses; alerts with any of them are never suppressed."""
+
+
 class SessionDetail(SessionRead):
+    intent_detail: IntentDetail | None = None
     features: SessionFeatures
     score_explanations: dict[ScoreName, ScoreResult]
     techniques: list[TechniqueHit]

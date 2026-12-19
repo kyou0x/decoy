@@ -43,6 +43,7 @@ from decoy.db.enums import (
     EventAction,
     HandoffCredentialKind,
     IntegrationType,
+    IntentStage,
     IocType,
     LabRunStatus,
     MemberRole,
@@ -279,6 +280,10 @@ class Session(TimestampedBase):
         nullable=False,
         server_default=Classification.UNKNOWN.value,
     )
+    intent: Mapped[IntentStage | None] = mapped_column(pg_enum(IntentStage, "intent_stage"))
+    """`None` until the engine analyzes the session."""
+    intent_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """`decoy.engine.types.IntentAssessment` without `stage`."""
     src_ips: Mapped[list[str]] = mapped_column(
         ARRAY(String(64)), nullable=False, server_default=text("'{}'")
     )

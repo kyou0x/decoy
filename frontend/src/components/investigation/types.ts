@@ -1,6 +1,7 @@
 import type {
   Classification,
   GraphPayload,
+  IntentStage,
   Prediction,
   ScoreName,
   ScoreResult,
@@ -28,6 +29,8 @@ export type InvestigationData = {
   title: string;
   crumbs: string[];
   classification: Classification;
+  intent?: IntentStage | null;
+  intentReasons?: string[];
   status: string;
   timeline: TimelineItem[];
   timelineLoading?: boolean;

@@ -66,6 +66,8 @@ export default function SessionDetailPage() {
         s.id.slice(0, 8),
       ],
       classification: s.classification,
+      intent: s.intent,
+      intentReasons: s.intent_detail?.reasons,
       status: s.status,
       timeline: toTimeline(events.items),
       timelineLoading: events.isLoading,

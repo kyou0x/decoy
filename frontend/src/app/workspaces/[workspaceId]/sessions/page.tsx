@@ -4,7 +4,7 @@ import { ActivityIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { Classification } from "@/client/types.gen";
+import type { Classification, IntentStage } from "@/client/types.gen";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState, LoadMore } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
@@ -13,6 +13,7 @@ import { TableSkeleton } from "@/components/common/table-skeleton";
 import { DataTable } from "@/components/data-table/data-table";
 import { ScoreBar } from "@/components/scores/score-bar";
 import { ClassificationBadge } from "@/components/sessions/classification-badge";
+import { IntentBadge } from "@/components/sessions/intent-badge";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,11 +32,13 @@ export default function SessionsPage() {
   const workspaceId = useWorkspaceId();
   const router = useRouter();
   const [classification, setClassification] = useState<string>(ALL);
+  const [intent, setIntent] = useState<string>(ALL);
   const [minScore, setMinScore] = useState<string>(ALL);
   const [search, setSearch] = useState("");
   const sessions = useSessions(workspaceId, {
     classification:
       classification === ALL ? undefined : (classification as Classification),
+    intent: intent === ALL ? undefined : (intent as IntentStage),
     minScore: minScore === ALL ? undefined : Number(minScore),
   });
 
@@ -77,6 +80,18 @@ export default function SessionsPage() {
             <SelectItem value="script">Script</SelectItem>
             <SelectItem value="human">Human</SelectItem>
             <SelectItem value="unknown">Unknown</SelectItem>
+            <SelectItem value="background_noise">Background noise</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={intent} onValueChange={setIntent}>
+          <SelectTrigger className="w-32">
+            <SelectValue placeholder="Intent" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any intent</SelectItem>
+            <SelectItem value="recon">Recon</SelectItem>
+            <SelectItem value="access">Access</SelectItem>
+            <SelectItem value="abuse">Abuse</SelectItem>
           </SelectContent>
         </Select>
         <Select value={minScore} onValueChange={setMinScore}>
@@ -140,10 +155,13 @@ export default function SessionsPage() {
               id: "actor",
               cell: ({ row }) => (
                 <div className="space-y-0.5">
-                  <ClassificationBadge
-                    value={row.original.classification}
-                    showIcon
-                  />
+                  <div className="flex items-center gap-2">
+                    <ClassificationBadge
+                      value={row.original.classification}
+                      showIcon
+                    />
+                    <IntentBadge value={row.original.intent} />
+                  </div>
                   <p className="font-mono text-xs text-muted-foreground">
                     {row.original.src_ips.join(", ")}
                   </p>

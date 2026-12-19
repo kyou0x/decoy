@@ -225,6 +225,8 @@ def _apply_analysis(session: Session, analysis: SessionAnalysis) -> None:
     }
     session.scoring_version = analysis.scoring.version
     session.classification = analysis.scoring.classification
+    session.intent = analysis.intent.stage
+    session.intent_detail = analysis.intent.model_dump(mode="json", exclude={"stage"})
     session.techniques = [t.model_dump(mode="json") for t in analysis.techniques]
     session.predicted_next = analysis.prediction.model_dump(mode="json")
 
