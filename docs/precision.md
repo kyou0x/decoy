@@ -64,6 +64,7 @@ and pick what happens to their sessions' alerts:
 | `suppress` | Alerts are stored with status `suppressed` and never notified. They stay visible under Alerts > Suppressed. |
 | `downgrade` | Alerts are lowered to `low` (the original severity is kept in `original_severity`) and notified as usual. |
 | `tag` | Alerts are unchanged and name the actor. |
+| `internal_agent` | The actor is one of your own AI agents: alerts are capped at `low` and not notified, and lure obedience becomes an AI finding for the owning team (see [internal-agents.md](internal-agents.md)). |
 
 ### Matching
 
@@ -75,12 +76,15 @@ A session matches a known actor only when **every event** of the session meets
 - `user_agents`: case-insensitive substrings of the User-Agent (HTTP), client
   name (MCP) or client version (SSH).
 - `ja4h`: exact JA4H HTTP client fingerprints.
+- `mcp_clients`: case-insensitive substrings of the MCP client name, checked on
+  MCP events only. Other events must meet the remaining criteria; with
+  `mcp_clients` alone, a session with any non-MCP event does not match.
 - `attestation`: every HTTP and MCP request carries a valid HMAC header (below).
   SSH has no headers, so an SSH event never matches an attested actor.
 - `time_window`: weekdays and a `HH:MM`-`HH:MM` range in UTC; a range whose end
   is not after its start spans midnight. Weekdays refer to the event's own day.
 
-Set at least one of the first four; a time window alone would match anyone.
+Set at least one of the first five; a time window alone would match anyone.
 Expired or disabled actors never match. When several actors match, the oldest
 applies. The engine reloads actors every 30 seconds.
 

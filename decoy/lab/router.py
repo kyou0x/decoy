@@ -37,8 +37,9 @@ async def lab_runs_list(
     page: Pagination,
     scenario_id: Annotated[uuid.UUID | None, Query()] = None,
     status: Annotated[LabRunStatus | None, Query()] = None,
+    internal_agent_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> CursorPage[LabRunRead]:
-    return await LabRunService(db, role).list(page, scenario_id, status)
+    return await LabRunService(db, role).list(page, scenario_id, status, internal_agent_id)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

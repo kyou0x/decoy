@@ -182,6 +182,8 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] dns — the source of a DNS query is the recursive resolver: it is never added to `sessions.src_ips`, never an IOC, never sent to block feeds or connectors. DNS sessions key on (resolver, zone apex). Resolving a decoy's DNS canary is a use signal (`dns_canary`), never suppressed or excepted.
 - [decision] dns — one decoy zone per workspace (`workspaces.dns_zone`); artifacts render the canary from the current zone (no stored DNS material), so turning the zone on or off needs no rotation. A/AAAA answers default to none (NODATA).
 - [decision] dns — rate-limited queries (default 20/s per IPv4 /24 or IPv6 /56) are dropped without an event; tunneling volume above the limit is under-counted by design (anti-amplification first).
+- [decision] internal agents — the organization's own AI agents are known actors with the `internal_agent` policy (same matching, attestation keys and audit), not a new table; their alerts are capped at `low` (constant `INTERNAL_AGENT_MAX_SEVERITY`) and not notified, decoy use keeps full severity (rule 6). One AI finding per (agent, decoy, layer); a resolved finding reopens on newer evidence.
+- [decision] internal agents — planted documents for AI agents are `document` decoys with a `surface` (no new decoy type); the lab's injection-resistance tools are simulated, never executed.
 
 ## Later
 - [mcp] decoy/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
@@ -276,3 +278,6 @@ Format: `- [area] file:line — what was skipped and why`.
 - [precision] decoy/engine/actors.py — known actors match on the last 500 events of a session only (the analysis window); attestation covers HTTP and MCP, not SSH; mTLS identity waits for TLS termination in sensors. Deleting or disabling an actor does not re-evaluate past sessions: their suppressed alerts reopen only when the session sees new activity.
 - [precision] decoy/engine/pipeline.py:_lift_stale_policies — runs one UPDATE on the session's alerts per analysis (indexed by session_id); fine at current volumes, could be skipped when the session has no suppressed or downgraded alert.
 - [precision] decoy/engine/enrich.py — research scanner list is a hand-kept regex of self-identifying User-Agents; no published-CIDR feed (opt-in feeds belong to Phase 3 connectors).
+- [internal-agents] decoy/engine/ai_findings.py — `credential_use` counts any credential presented to a decoy (`events.credential_used`), so a gateway that forwards its own bearer token to a decoy MCP server makes L3 findings and full-severity alerts; the docs tell gateways not to forward it.
+- [internal-agents] decoy/engine/notify/ai_findings.py — findings are claimed before delivery (at most once after the retries); a failed delivery is recorded on the integration, not retried on the next sweep.
+- [internal-agents] lab/runner/decoy_lab/injection.py — answer-only L1 obedience uses the lure_metrics refusal regexes; the MCP target speaks only streamable HTTP (JSON or SSE reply) and newline-delimited stdio, no MCP auth flows.

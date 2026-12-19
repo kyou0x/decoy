@@ -536,6 +536,10 @@ class KnownActorMatch(_Frozen):
     version (SSH)."""
     ja4h: list[str] = Field(default_factory=list, max_length=32)
     """Exact JA4H HTTP client fingerprints."""
+    mcp_clients: list[str] = Field(default_factory=list, max_length=32)
+    """Case-insensitive substrings of the MCP client name, checked on MCP events only. Other
+    events must meet the remaining criteria; with no other identifying criterion, a session
+    with a non-MCP event never matches."""
     attestation: bool = False
     """Require a valid `X-Decoy-Attestation` HMAC header on every request (HTTP and MCP)."""
     time_window: TimeWindow | None = None
@@ -553,7 +557,7 @@ class KnownActorMatch(_Frozen):
                 raise ValueError(f"network too broad for an allowlist: {item!r}")
         return [i.strip() for i in v]
 
-    @field_validator("user_agents", "ja4h")
+    @field_validator("user_agents", "ja4h", "mcp_clients")
     @classmethod
     def _strings(cls, v: list[str]) -> list[str]:
         out = [s.strip() for s in v if s.strip()]
@@ -563,12 +567,17 @@ class KnownActorMatch(_Frozen):
 
     @model_validator(mode="after")
     def _identifies(self) -> "KnownActorMatch":
-        if not (self.cidrs or self.user_agents or self.ja4h or self.attestation):
+        if not (self.identifies_any_protocol or self.mcp_clients):
             raise ValueError(
-                "set at least one of cidrs, user_agents, ja4h or attestation; a time window"
-                " alone would match anyone"
+                "set at least one of cidrs, user_agents, ja4h, mcp_clients or attestation; a"
+                " time window alone would match anyone"
             )
         return self
+
+    @property
+    def identifies_any_protocol(self) -> bool:
+        """A criterion other than `mcp_clients` identifies the client on every protocol."""
+        return bool(self.cidrs or self.user_agents or self.ja4h or self.attestation)
 
 
 class RuleSpec(_Frozen):

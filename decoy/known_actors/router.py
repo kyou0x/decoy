@@ -1,11 +1,13 @@
 """Known actor routes."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from decoy.auth.dependencies import WorkspaceAdmin, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
+from decoy.db.enums import ActorPolicy
 from decoy.engine.types import PrecisionSettings
 from decoy.known_actors.schemas import (
     KnownActorCreate,
@@ -39,9 +41,14 @@ async def precision_settings_update(
 
 
 @router.get("")
-async def known_actors_list(role: WorkspaceRole, db: AsyncDBSession) -> list[KnownActorRead]:
-    """Known actors in creation order (the first matching one applies to a session)."""
-    return await KnownActorService(db, role).list()
+async def known_actors_list(
+    role: WorkspaceRole,
+    db: AsyncDBSession,
+    policy: Annotated[ActorPolicy | None, Query()] = None,
+) -> list[KnownActorRead]:
+    """Known actors in creation order (the first matching one applies to a session).
+    `policy=internal_agent` lists the organization's own AI agents."""
+    return await KnownActorService(db, role).list(policy)
 
 
 @router.post("/simulate")

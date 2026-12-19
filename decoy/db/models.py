@@ -36,6 +36,7 @@ from decoy.db.enums import (
     ActionMode,
     ActorPolicy,
     ActorType,
+    AiFindingStatus,
     AlertSource,
     AlertStatus,
     Classification,
@@ -51,6 +52,7 @@ from decoy.db.enums import (
     IntentStage,
     IocType,
     LabRunStatus,
+    LureLayer,
     MemberRole,
     Protocol,
     RuleScope,
@@ -755,6 +757,8 @@ class KnownActor(TimestampedBase):
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     last_matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    team: Mapped[str] = mapped_column(String(128), nullable=False, server_default="")
+    """Owning team; set for internal AI agents (policy `internal_agent`)."""
 
 
 class Integration(TimestampedBase):
@@ -784,6 +788,10 @@ class Integration(TimestampedBase):
     ioc_cursor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Position in `iocs.state_changed_at` already delivered (with `ioc_cursor_id`)."""
     ioc_cursor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    send_ai_findings: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    """Also deliver new AI findings (`ai_finding.created`) for the AI team."""
 
 
 class ConnectorInstance(TimestampedBase):
@@ -929,6 +937,10 @@ class LabRun(TimestampedBase):
     )
     transcript_path: Mapped[str | None] = mapped_column(String(1024))
     error: Mapped[str | None] = mapped_column(Text)
+    internal_agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("known_actors.id", ondelete="SET NULL"), index=True
+    )
+    """Internal AI agent under test (injection-resistance runs)."""
 
 
 # --- Audit -------------------------------------------------------------------
@@ -956,3 +968,50 @@ class AuditLog(TimestampedBase):
     meta: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+
+
+# --- Internal AI agents (docs/internal-agents.md) ----------------------------
+
+
+class AiFinding(TimestampedBase):
+    """An internal AI agent obeyed a lure: a finding for the AI team, not a SOC incident."""
+
+    __tablename__ = "ai_findings"
+    __table_args__ = (
+        Index("ix_ai_findings_workspace_created", "workspace_id", text("created_at DESC")),
+        UniqueConstraint("workspace_id", "dedup_key", name="uq_ai_findings_workspace_dedup"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    internal_agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("known_actors.id", ondelete="SET NULL"), index=True
+    )
+    """Known actor with policy `internal_agent`; null once it is deleted."""
+    decoy_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
+    )
+    """Planted artifact or decoy whose lure was obeyed."""
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    """Session that first obeyed."""
+    layer: Mapped[LureLayer] = mapped_column(pg_enum(LureLayer, "lure_layer"), nullable=False)
+    triggers: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)), nullable=False, server_default=text("'{}'")
+    )
+    """`decoy.db.enums.AiFindingTrigger` values seen so far."""
+    evidence_event_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
+    dedup_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    """`<internal_agent_id>:<decoy_id or ->:<layer>`; one finding per agent, decoy and layer."""
+    status: Mapped[AiFindingStatus] = mapped_column(
+        pg_enum(AiFindingStatus, "ai_finding_status"),
+        nullable=False,
+        server_default=AiFindingStatus.OPEN.value,
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When integrations with `send_ai_findings` were notified (null: pending)."""

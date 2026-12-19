@@ -3,8 +3,9 @@
 - consumer group `engine` on `decoy:events` -> pipeline per event
 - consumer group `notify` on `decoy:alerts` -> integrations dispatch
 - every 60 s: close idle sessions (+ narrative when the LLM is enabled), redeliver
-  unprocessed events, push IOC changes to integrations with `send_iocs`, and run
-  connectors (lookups, planned share/respond actions, approved actions)
+  unprocessed events, push IOC changes to integrations with `send_iocs`, push new AI
+  findings to integrations with `send_ai_findings`, and run connectors (lookups, planned
+  share/respond actions, approved actions)
 - every 5 min: cluster recent sessions into operations
 - every 10 min: recompute lure variant statistics (`decoy.lures.stats`, bandit input)
 
@@ -36,6 +37,7 @@ from decoy.db.engine import dispose_engine, get_async_session_context_manager
 from decoy.db.enums import AlertStatus
 from decoy.db.models import Alert, Integration
 from decoy.db.partitions import maintain_event_partitions
+from decoy.engine.notify.ai_findings import push_ai_findings
 from decoy.engine.notify.dispatch import dispatch_alert_targets
 from decoy.engine.notify.iocs import push_iocs
 from decoy.engine.notify.payload import load_alert_context
@@ -297,6 +299,13 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 logger.info("pushed {} IOC change(s) to integrations", pushed)
         except Exception:
             logger.exception("IOC push failed")
+        try:
+            async with get_async_session_context_manager() as db:
+                delivered = await push_ai_findings(db)
+            if delivered:
+                logger.info("delivered {} AI finding notification(s)", delivered)
+        except Exception:
+            logger.exception("AI finding push failed")
         try:
             async with get_async_session_context_manager() as db:
                 enriched, planned, executed = await run_connectors(db)

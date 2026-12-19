@@ -84,6 +84,7 @@ def to_read(row: Integration) -> IntegrationRead:
         min_severity=row.min_severity,
         send_iocs=row.send_iocs,
         ioc_min_confidence=row.ioc_min_confidence,
+        send_ai_findings=row.send_ai_findings,
         last_status=row.last_status,
         last_status_at=row.last_status_at,
         last_error=row.last_error,
@@ -123,6 +124,7 @@ class IntegrationService(BaseWorkspaceService):
             enabled=params.enabled,
             min_severity=params.min_severity,
             ioc_min_confidence=params.ioc_min_confidence,
+            send_ai_findings=params.send_ai_findings,
         )
         _set_send_iocs(row, params.send_iocs)
         self.session.add(row)
@@ -147,6 +149,8 @@ class IntegrationService(BaseWorkspaceService):
             row.ioc_min_confidence = params.ioc_min_confidence
         if params.send_iocs is not None:
             _set_send_iocs(row, params.send_iocs)
+        if params.send_ai_findings is not None:
+            row.send_ai_findings = params.send_ai_findings
         if params.config is not None:
             if params.config.type != row.type:
                 raise HTTPException(

@@ -77,12 +77,11 @@ class PrecisionSettingsService(BaseWorkspaceService):
 class KnownActorService(BaseWorkspaceService):
     service_name = "known_actors"
 
-    async def list(self) -> list[KnownActorRead]:
-        rows = await self.session.scalars(
-            select(KnownActor)
-            .where(KnownActor.workspace_id == self.workspace_id)
-            .order_by(KnownActor.created_at, KnownActor.id)
-        )
+    async def list(self, policy: ActorPolicy | None = None) -> list[KnownActorRead]:
+        stmt = select(KnownActor).where(KnownActor.workspace_id == self.workspace_id)
+        if policy is not None:
+            stmt = stmt.where(KnownActor.policy == policy)
+        rows = await self.session.scalars(stmt.order_by(KnownActor.created_at, KnownActor.id))
         return [KnownActorRead.model_validate(r) for r in rows]
 
     async def _row(self, actor_id: uuid.UUID) -> KnownActor:
@@ -123,6 +122,7 @@ class KnownActorService(BaseWorkspaceService):
             workspace_id=self.workspace_id,
             name=params.name,
             description=params.description,
+            team=params.team,
             enabled=params.enabled,
             policy=params.policy,
             match=params.match.model_dump(mode="json"),
@@ -147,6 +147,8 @@ class KnownActorService(BaseWorkspaceService):
             row.name = params.name
         if params.description is not None:
             row.description = params.description
+        if params.team is not None:
+            row.team = params.team
         if params.enabled is not None:
             row.enabled = params.enabled
         if params.policy is not None:
@@ -260,7 +262,7 @@ class KnownActorService(BaseWorkspaceService):
                 out.alerts_protected += n
             elif effect is ActorPolicy.SUPPRESS:
                 out.alerts_suppressed += n
-            elif effect is ActorPolicy.DOWNGRADE:
+            elif effect in (ActorPolicy.DOWNGRADE, ActorPolicy.INTERNAL_AGENT):
                 out.alerts_downgraded += sum(1 for sev in severities if sev != Severity.LOW)
             else:
                 out.alerts_tagged += n
