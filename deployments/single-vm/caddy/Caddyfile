@@ -1,0 +1,35 @@
+{
+	# Let's Encrypt account e-mail (expiry notices).
+	email admin@example.com
+}
+
+# Console (the real application). Keep it off the decoy host names.
+decoy.example.com {
+	encode zstd gzip
+	handle /ingest/* {
+		reverse_proxy api:8000
+	}
+	handle /taxii2/* {
+		reverse_proxy api:8000
+	}
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy ui:3000
+	}
+}
+
+# Decoy host names: the trap URL host (DECOY__PUBLIC_TRAP_URL) and the hostname of every
+# http_app / rest_api decoy. Each needs a DNS record pointing at this VM.
+portal.example.com, api.example.com, admin.example.com, jenkins.example.com, grafana.example.com {
+	reverse_proxy trap:8081
+}
+
+# Scanners hitting the bare address (or unknown host names) see one decoy: pick the
+# host of a rest_api or http_app decoy.
+:80 {
+	reverse_proxy trap:8081 {
+		header_up Host api.example.com
+	}
+}
