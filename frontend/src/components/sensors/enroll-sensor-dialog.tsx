@@ -109,6 +109,9 @@ export function EnrollSensorDialog({
                       Trap (HTTP, API, AWS, MCP, DB decoys)
                     </SelectItem>
                     <SelectItem value="ssh">SSH honeypot</SelectItem>
+                    <SelectItem value="dns">
+                      DNS (authoritative for the decoy zone)
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>

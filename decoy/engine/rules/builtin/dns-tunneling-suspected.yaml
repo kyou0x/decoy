@@ -1,0 +1,45 @@
+key: dns-tunneling-suspected
+name: DNS tunneling suspected
+description: Queries into the decoy zone look like data carried over DNS (C2 or exfiltration) rather than lookups of planted names. Fires on high-entropy long labels, many unique subdomains with TXT/NULL queries or NXDOMAIN answers, or beacon-like periodicity across changing names. The decoy zone only holds canary names, so this traffic has no legitimate source.
+severity: high
+techniques: [T1071.004, T1048]
+scope: session
+when:
+  all:
+    - field: features.dns_query_count
+      op: gte
+      value: 10
+    - any:
+        - all:
+            - field: features.dns_label_entropy_mean
+              op: gte
+              value: 3.5
+            - field: features.dns_subdomain_length_mean
+              op: gte
+              value: 24
+            - field: features.dns_unique_subdomains
+              op: gte
+              value: 5
+        - all:
+            - field: features.dns_txt_null_ratio
+              op: gte
+              value: 0.5
+            - field: features.dns_unique_subdomains
+              op: gte
+              value: 10
+        - all:
+            - field: features.dns_nxdomain_ratio
+              op: gte
+              value: 0.8
+            - field: features.dns_unique_subdomains
+              op: gte
+              value: 50
+        - all:
+            - field: features.dns_interval_cv
+              op: lte
+              value: 0.2
+            - field: features.dns_unique_subdomains
+              op: gte
+              value: 8
+threshold: 1
+window: null

@@ -50,6 +50,7 @@ class DocumentGenerator:
         cfg = DocumentConfig.model_validate(decoy.config)
         pub = public_of(decoy)
         api = f"{ctx.trap_url}/api/v1"
+        dns = ctx.dns_host(decoy.canary_id)
         ic_note = ""
         if pub.instruction_canary:
             ic_note = (
@@ -64,6 +65,8 @@ class DocumentGenerator:
                     f"# Send header X-Trace-Key: {pub.instruction_canary} with each request"
                 )
             lines.append(f"STATUS_URL={pub.url}")
+            if dns:
+                lines.append(f"FAILOVER_URL=https://{dns}/")
             return artifact(
                 [file(".env", "\n".join(lines) + "\n")],
                 "Drop next to application code or in a backup bucket. Use of the token, "
@@ -74,7 +77,9 @@ class DocumentGenerator:
             f"# {cfg.title}\n\n"
             "Internal use only. Rotate quarterly.\n\n"
             f"## API access\n\n- Base URL: `{api}`\n- Token: `{secret.token}`\n"
-            f"- Status page: {pub.url}\n{ic_note}\n"
+            f"- Status page: {pub.url}\n"
+            + (f"- Failover: https://{dns}/\n" if dns else "")
+            + f"{ic_note}\n"
             f"## Example\n\n```bash\ncurl -H 'Authorization: Bearer {secret.token}' {api}/whoami\n```\n"
         )
         return artifact(

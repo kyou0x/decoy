@@ -175,6 +175,41 @@ services:
       timeout: 5s
       retries: 10
 
+  # Authoritative DNS sensor for the workspace decoy zone (docs/dns.md). Opt-in:
+  # `docker compose --profile dns up -d` after setting the zone in Settings.
+  dns:
+    profiles: [dns]
+    build:
+      context: ./sensors
+      target: dns
+    ports:
+      - "${DECOY_DNS_PORT:-5353}:5353/udp"
+      - "${DECOY_DNS_PORT:-5353}:5353/tcp"
+    environment:
+      DECOY_API_URL: http://api:8000
+      DECOY_SENSOR_TOKEN: ${DECOY_SENSOR_TOKEN_DNS:-}
+      DECOY_DNS_LISTEN: 0.0.0.0:5353
+      DECOY_DNS_ANSWER_A: ${DECOY_DNS_ANSWER_A:-}
+      DECOY_DNS_ANSWER_AAAA: ${DECOY_DNS_ANSWER_AAAA:-}
+      DECOY_DNS_NS: ${DECOY_DNS_NS:-}
+      DECOY_DNS_NS_A: ${DECOY_DNS_NS_A:-}
+      DECOY_DNS_NS_AAAA: ${DECOY_DNS_NS_AAAA:-}
+      DECOY_DNS_TTL: ${DECOY_DNS_TTL:-60}
+      DECOY_DNS_RATE_LIMIT: ${DECOY_DNS_RATE_LIMIT:-20}
+      DECOY_DNS_RATE_BURST: ${DECOY_DNS_RATE_BURST:-40}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "/dns", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   ui:
     build:
       context: .

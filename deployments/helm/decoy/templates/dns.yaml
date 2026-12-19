@@ -1,0 +1,25 @@
+{{- if .Values.dns.enabled }}
+{{- /* Authoritative DNS sensor for the workspace decoy zone (docs/dns.md). Listens on an
+unprivileged port; the Service publishes it on 53. */}}
+{{- $d := .Values.dns }}
+{{- $env := list
+  (dict "name" "DECOY_API_URL" "value" (include "decoy.apiUrl" .))
+  (dict "name" "DECOY_DNS_LISTEN" "value" (printf "0.0.0.0:%v" $d.port))
+  (dict "name" "DECOY_DNS_ANSWER_A" "value" ($d.answerA | toString))
+  (dict "name" "DECOY_DNS_ANSWER_AAAA" "value" ($d.answerAAAA | toString))
+  (dict "name" "DECOY_DNS_NS" "value" ($d.nsName | toString))
+  (dict "name" "DECOY_DNS_NS_A" "value" ($d.nsA | toString))
+  (dict "name" "DECOY_DNS_NS_AAAA" "value" ($d.nsAAAA | toString))
+  (dict "name" "DECOY_DNS_TTL" "value" ($d.ttl | toString))
+  (dict "name" "DECOY_DNS_RATE_LIMIT" "value" ($d.rateLimit | toString))
+  (dict "name" "DECOY_DNS_RATE_BURST" "value" ($d.rateBurst | toString))
+  (dict "name" "DECOY_SENSOR_TOKEN" "valueFrom" (dict "secretKeyRef" (dict "name" (include "decoy.secretName" .) "key" "DECOY_SENSOR_TOKEN_DNS")))
+}}
+{{- $ports := list
+  (dict "name" "dns-udp" "containerPort" $d.port "protocol" "UDP")
+  (dict "name" "dns-tcp" "containerPort" $d.port "protocol" "TCP")
+}}
+{{- include "decoy.workload" (dict "root" . "component" "dns" "image" $d.imageName "uid" 65532 "replicas" $d.replicas "cfg" $d "secrets" false "ports" $ports "probe" (dict "exec" (dict "command" (list "/dns" "healthcheck")) "periodSeconds" 10) "readOnly" true "env" $env) }}
+---
+{{ include "decoy.service" (dict "root" . "component" "dns" "svc" $d.service "ports" (list (dict "name" "dns-udp" "port" $d.service.port "targetPort" "dns-udp" "protocol" "UDP") (dict "name" "dns-tcp" "port" $d.service.port "targetPort" "dns-tcp" "protocol" "TCP"))) }}
+{{- end }}

@@ -28,6 +28,9 @@ class ActorType(StrEnum):
 class SensorKind(StrEnum):
     TRAP = "trap"
     SSH = "ssh"
+    DNS = "dns"
+    """Authoritative DNS sensor for the workspace's decoy zone (`dns_zone`); serves every
+    active decoy's DNS canary, so no decoy type maps to it."""
 
 
 class SensorStatus(StrEnum):
@@ -95,7 +98,7 @@ class DecoyStatus(StrEnum):
 
 
 class Protocol(StrEnum):
-    """Protocol of an event. `dns` is reserved; no MVP sensor emits it."""
+    """Protocol of an event."""
 
     HTTP = "http"
     SSH = "ssh"
@@ -119,6 +122,7 @@ class EventAction(StrEnum):
     MCP_RESOURCE_READ = "mcp.resource_read"
     AWS_API_CALL = "aws.api_call"
     DB_CONNECT = "db.connect"
+    DNS_QUERY = "dns.query"
 
 
 class SessionStatus(StrEnum):
@@ -149,6 +153,8 @@ class UseSignal(StrEnum):
     DECOY_CREDENTIAL = "decoy_credential"
     BAIT_TOOL = "bait_tool"
     EXPLOIT_PAYLOAD = "exploit_payload"
+    DNS_CANARY = "dns_canary"
+    """A decoy's DNS canary name was resolved: someone used the planted material."""
 
 
 class ScoreName(StrEnum):

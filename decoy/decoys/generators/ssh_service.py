@@ -50,6 +50,11 @@ class SshServiceGenerator:
             f"  Port {pub.ssh_port}\n  User {pub.username}\n\n"
             f"# password: {secret.password}\n# {cmd}\n"
         )
+        if dns := ctx.dns_host(decoy.canary_id):
+            text += (
+                f"\n# DR bastion (same credentials)\nHost {cfg.hostname}-dr\n  HostName {dns}\n"
+                f"  Port {pub.ssh_port}\n  User {pub.username}\n"
+            )
         return artifact(
             [file("ssh-notes.txt", text)],
             "Leave the snippet in a wiki, shell history or `~/.ssh/config` comment. "

@@ -48,6 +48,8 @@ def use_signals(features: SessionFeatures, techniques: Sequence[TechniqueHit]) -
         out.append(UseSignal.BAIT_TOOL)
     if any(t.technique_id in _EXPLOIT_TECHNIQUES for t in techniques):
         out.append(UseSignal.EXPLOIT_PAYLOAD)
+    if features.dns_canary_resolutions:
+        out.append(UseSignal.DNS_CANARY)
     return out
 
 

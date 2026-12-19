@@ -5,6 +5,10 @@ UA families into `browser` (interactive) vs `tool` (everything programmatic:
 HTTP libraries, SDKs, MCP clients, SSH clients), so one agent that talks HTTP,
 AWS and MCP from the same IP stays one session, while a human browsing from
 the same IP is a separate actor.
+
+DNS queries come from recursive resolvers, not from the actor: their key is
+(workspace, resolver IP, zone apex), and the resolver address is never added to
+the session's `src_ips` (it must not be blocked, pushed or reported as an IOC).
 """
 
 import hashlib
@@ -18,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from decoy import config
 from decoy.db.enums import SessionStatus
 from decoy.db.models import Event, Session, new_uuid7
-from decoy.engine.context import credential_digest, sort_events
+from decoy.engine.context import credential_digest, dns_apex, is_dns_query, sort_events
 from decoy.engine.enrich import fingerprint_of
 from decoy.engine.types import EventFingerprint, UserAgentFamily
 
@@ -29,8 +33,12 @@ def client_class(fp: EventFingerprint) -> str:
     return "tool"
 
 
-def actor_key(workspace_id: uuid.UUID, src_ip: str, fp: EventFingerprint) -> str:
-    raw = f"{workspace_id}|{src_ip}|{client_class(fp)}"
+def actor_key(
+    workspace_id: uuid.UUID, src_ip: str, fp: EventFingerprint, apex: str | None = None
+) -> str:
+    """`apex` (DNS queries only) replaces the client class: one session per resolver and zone."""
+    tail = f"dns|{apex}" if apex is not None else client_class(fp)
+    raw = f"{workspace_id}|{src_ip}|{tail}"
     return hashlib.sha256(raw.encode()).hexdigest()[:40]
 
 
@@ -61,7 +69,7 @@ def group_sessions(
     out: list[list[Event]] = []
     gap = timedelta(seconds=gap_s)
     for e in sort_events(events):
-        key = actor_key(workspace_id, e.src_ip, fingerprint_of(e))
+        key = actor_key(workspace_id, e.src_ip, fingerprint_of(e), dns_apex(e))
         current = open_by_key.get(key)
         if current is None or e.occurred_at - current[-1].occurred_at > gap:
             current = []
@@ -123,7 +131,7 @@ def attach_event(session: Session, event: Event) -> None:
     session.last_seen_at = max(session.last_seen_at, event.occurred_at)
     session.event_count = (session.event_count or 0) + 1
     session.status = SessionStatus.ACTIVE
-    if event.src_ip not in (session.src_ips or []):
+    if not is_dns_query(event) and event.src_ip not in (session.src_ips or []):
         session.src_ips = [*(session.src_ips or []), event.src_ip]
     if event.decoy_id and event.decoy_id not in (session.decoy_ids or []):
         session.decoy_ids = [*(session.decoy_ids or []), event.decoy_id]

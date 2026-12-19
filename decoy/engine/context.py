@@ -81,6 +81,25 @@ def http_path(event: Event) -> str:
     return str(section(event, "http").get("path") or "")
 
 
+def is_dns_query(event: Event) -> bool:
+    return str(event.action) == EventAction.DNS_QUERY.value
+
+
+def dns_labels(event: Event) -> list[str]:
+    """Labels left of the zone apex (`dns.labels`), leftmost first."""
+    labels = section(event, "dns").get("labels")
+    return [str(x) for x in labels] if isinstance(labels, list) else []
+
+
+def dns_apex(event: Event) -> str | None:
+    """Zone apex a DNS query fell under (`qname` minus `labels`); None for other events."""
+    if not is_dns_query(event):
+        return None
+    qname = str(section(event, "dns").get("qname") or "")
+    parts = qname.split(".") if qname else []
+    return ".".join(parts[len(dns_labels(event)) :])
+
+
 def is_error(event: Event) -> bool:
     """4xx/5xx for HTTP-like protocols, `1` (failure) for SSH/DB/MCP sensors."""
     code = event.response_code

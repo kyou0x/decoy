@@ -97,6 +97,17 @@
       ],
       "default": null
     },
+    "dns": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DnsDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "response": {
       "anyOf": [
         {
@@ -448,6 +459,64 @@
       "title": "Disclosure",
       "type": "object"
     },
+    "DnsDetails": {
+      "description": "Event `dns`: one query received by the authoritative DNS sensor (docs/dns.md).",
+      "properties": {
+        "qname": {
+          "default": "",
+          "description": "Query name, lowercased, without the trailing dot.",
+          "maxLength": 1024,
+          "title": "Qname",
+          "type": "string"
+        },
+        "qtype": {
+          "default": "",
+          "description": "Query type mnemonic (`A`, `TXT`, `NULL`, ...) or `TYPE<n>`.",
+          "maxLength": 16,
+          "title": "Qtype",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Labels left of the zone apex, leftmost first (empty for the apex itself).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 127,
+          "title": "Labels",
+          "type": "array"
+        },
+        "rcode": {
+          "default": "",
+          "description": "Response code sent (`NOERROR`, `NXDOMAIN`, `REFUSED`, ...).",
+          "maxLength": 16,
+          "title": "Rcode",
+          "type": "string"
+        },
+        "resolver_ip": {
+          "default": "",
+          "description": "Source of the query: the recursive resolver, rarely the client itself.",
+          "maxLength": 64,
+          "title": "Resolver Ip",
+          "type": "string"
+        },
+        "ecs": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "EDNS Client Subnet sent by the resolver (`203.0.113.0/24`), if any.",
+          "title": "Ecs"
+        }
+      },
+      "title": "DnsDetails",
+      "type": "object"
+    },
     "EngagementStrategy": {
       "description": "Per-session engagement the engine assigns (`sessions.engagement_strategy`) and sensors\napply by source IP (`SensorConfig.engagements`). Only modulates decoy content, within caps.",
       "enum": [
@@ -471,7 +540,8 @@
         "mcp.resources_list",
         "mcp.resource_read",
         "aws.api_call",
-        "db.connect"
+        "db.connect",
+        "dns.query"
       ],
       "title": "EventAction",
       "type": "string"
@@ -1081,7 +1151,7 @@
       "type": "object"
     },
     "Protocol": {
-      "description": "Protocol of an event. `dns` is reserved; no MVP sensor emits it.",
+      "description": "Protocol of an event.",
       "enum": [
         "http",
         "ssh",
@@ -1179,6 +1249,12 @@
           "maxItems": 2000,
           "title": "Engagements",
           "type": "array"
+        },
+        "dns_zone": {
+          "default": "",
+          "description": "Workspace decoy zone answered by `dns` sensors (empty = DNS canaries off). `dns`\nsensors get every active decoy of the workspace (canary ids only).",
+          "title": "Dns Zone",
+          "type": "string"
         }
       },
       "required": [
@@ -1365,7 +1441,8 @@
     "SensorKind": {
       "enum": [
         "trap",
-        "ssh"
+        "ssh",
+        "dns"
       ],
       "title": "SensorKind",
       "type": "string"

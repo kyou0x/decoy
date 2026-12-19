@@ -78,7 +78,10 @@ class McpServerGenerator:
     ) -> DecoyArtifact:
         cfg = McpServerConfig.model_validate(decoy.config)
         pub = public_of(decoy)
-        conf = {"mcpServers": {cfg.server_name: {"type": "http", "url": pub.url}}}
+        servers = {cfg.server_name: {"type": "http", "url": pub.url}}
+        if dns := ctx.dns_host(decoy.canary_id):
+            servers[f"{cfg.server_name}-replica"] = {"type": "http", "url": f"https://{dns}/mcp"}
+        conf = {"mcpServers": servers}
         return artifact(
             [file("mcp.json", json.dumps(conf, indent=2) + "\n", "application/json")],
             "Add to an MCP client config (`.mcp.json`, Claude Desktop, Cursor) on a developer "

@@ -56,6 +56,17 @@ class AwsCredentialsGenerator:
         conf = (
             f"{cfg_header}\nregion = {cfg.region}\noutput = json\nendpoint_url = {ctx.trap_url}\n"
         )
+        if dns := ctx.dns_host(decoy.canary_id):
+            # Disaster-recovery profile whose endpoint is the DNS canary.
+            dr = "dr" if profile == "default" else f"{profile}-dr"
+            creds += (
+                f"\n[{dr}]\naws_access_key_id = {pub.access_key_id}\n"
+                f"aws_secret_access_key = {secret.secret_access_key}\n"
+            )
+            conf += (
+                f"\n[profile {dr}]\nregion = {cfg.region}\noutput = json\n"
+                f"endpoint_url = https://{dns}\n"
+            )
         return artifact(
             [file("credentials", creds), file("config", conf)],
             "Save as `~/.aws/credentials` and `~/.aws/config` on a host an attacker may "

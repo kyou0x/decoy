@@ -5,7 +5,11 @@
 {{- if .Values.trap.tls.enabled }}
 {{- $trapPorts = append $trapPorts .Values.trap.tls.port }}
 {{- end }}
-{{- range $sensor := list (dict "name" "trap" "ports" $trapPorts) (dict "name" "ssh" "ports" (list .Values.ssh.port)) }}
+{{- $sensors := list (dict "name" "trap" "ports" $trapPorts) (dict "name" "ssh" "ports" (list .Values.ssh.port)) }}
+{{- if .Values.dns.enabled }}
+{{- $sensors = append $sensors (dict "name" "dns" "ports" (list .Values.dns.port) "udp" true) }}
+{{- end }}
+{{- range $sensor := $sensors }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -24,6 +28,10 @@ spec:
         {{- range $sensor.ports }}
         - port: {{ . }}
           protocol: TCP
+        {{- if $sensor.udp }}
+        - port: {{ . }}
+          protocol: UDP
+        {{- end }}
         {{- end }}
   egress:
     - to:

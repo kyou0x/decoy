@@ -5,6 +5,7 @@ from decoy.ingest.schemas import (
     ClientFingerprint,
     DbDetails,
     Disclosure,
+    DnsDetails,
     HttpDetails,
     LureHit,
     McpDetails,
@@ -23,6 +24,8 @@ class EventRequest(Schema):
     mcp: McpDetails | None = None
     aws: AwsDetails | None = None
     db: DbDetails | None = None
+    dns: DnsDetails | None = None
+    """Query name and labels are attacker data (escaped, never resolved by the platform)."""
     response: ResponseDetails | None = None
     lure: LureHit | None = None
     disclosure: Disclosure | None = None

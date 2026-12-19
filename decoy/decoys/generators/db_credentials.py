@@ -50,6 +50,11 @@ class DbCredentialsGenerator:
             f"PGHOST={pub.db_host}\nPGPORT={pub.db_port}\nPGDATABASE={pub.database}\n"
             f"PGUSER={pub.username}\nPGPASSWORD={secret.password}\n"
         )
+        if dns := ctx.dns_host(decoy.canary_id):
+            env += (
+                f"DATABASE_REPLICA_URL=postgresql://{pub.username}:{secret.password}"
+                f"@{dns}:{pub.db_port}/{pub.database}\n"
+            )
         return artifact(
             [file(".env.database", env)],
             "Plant in an application config or CI variable. Connection attempts reach the trap.",

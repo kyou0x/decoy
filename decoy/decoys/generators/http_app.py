@@ -47,6 +47,8 @@ class HttpAppGenerator:
             f"{cfg.app_title}\nURL: {pub.url}\nUsername: {pub.username}\n"
             f"Password: {secret.password}\n"
         )
+        if dns := ctx.dns_host(decoy.canary_id):
+            text += f"Backup URL: https://{dns}/\n"
         return artifact(
             [file("admin-console.txt", text)],
             f"The trap serves this app for Host `{cfg.hostname}`. Point DNS (or an /etc/hosts "

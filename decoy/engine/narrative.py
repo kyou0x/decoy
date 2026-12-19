@@ -81,6 +81,9 @@ def _outline_entry(e: Event, start: datetime) -> dict[str, Any]:
         target = f"user={redact(str(section(e, 'ssh').get('username') or ''))}"
     elif action == EventAction.DB_CONNECT:
         target = f"database={section(e, 'db').get('database') or ''}"
+    elif action == EventAction.DNS_QUERY:
+        dns = section(e, "dns")
+        target = f"{dns.get('qtype') or ''} {dns.get('qname') or ''} -> {dns.get('rcode') or ''}"
     return {
         "t_s": round((e.occurred_at - start).total_seconds(), 1),
         "src_ip": e.src_ip,

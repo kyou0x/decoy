@@ -91,6 +91,8 @@ secrets:
   lureSeed: ""
   sensorTokenTrap: ""
   sensorTokenSsh: ""
+  # Only used when dns.enabled.
+  sensorTokenDns: ""
   anthropicApiKey: ""
   oidcClientSecret: ""
   # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
@@ -212,8 +214,39 @@ ssh:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 500m, memory: 128Mi}
 
-# Sensor NetworkPolicy: ingress from anywhere on trap/ssh ports, egress only to the API
-# pods (port 8000) and DNS.
+# Authoritative DNS sensor for the workspace decoy zone (docs/dns.md). Off by default:
+# set the zone in Settings, delegate it (NS) to this Service's external address, then
+# enable. Answers are inert; queries outside the zone are refused and not recorded.
+dns:
+  enabled: false
+  imageName: dns
+  replicas: 1
+  # Container port (unprivileged); the Service publishes it on service.port (53).
+  port: 5353
+  # A/AAAA answer for canary names. Empty (recommended) = NOERROR with no address, so
+  # nothing connects anywhere. Set only to an address you own that serves nothing.
+  answerA: ""
+  answerAAAA: ""
+  # Name server host of the zone (empty = ns1.<zone>) and its glue addresses, answered
+  # when that host is inside the zone.
+  nsName: ""
+  nsA: ""
+  nsAAAA: ""
+  ttl: 60
+  # Queries per second per source prefix (IPv4 /24, IPv6 /56); 0 turns the limit off.
+  rateLimit: 20
+  rateBurst: 40
+  service:
+    # LoadBalancer is typical: resolvers on the internet must reach UDP and TCP 53.
+    type: ClusterIP
+    port: 53
+    annotations: {}
+  resources:
+    requests: {cpu: 50m, memory: 32Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+# Sensor NetworkPolicy: ingress from anywhere on trap/ssh/dns ports, egress only to the
+# API pods (port 8000) and DNS.
 sensorNetworkPolicy:
   enabled: true
   dnsNamespace: kube-system

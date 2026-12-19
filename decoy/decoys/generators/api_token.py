@@ -44,6 +44,8 @@ class ApiTokenGenerator:
         label = decoy.config.get("service_label", "Internal API")
         base = public_of(decoy).url
         env = f"# {label}\nAPI_BASE_URL={base}\nAPI_TOKEN={secret.token}\n"
+        if dns := ctx.dns_host(decoy.canary_id):
+            env += f"API_FAILOVER_URL=https://{dns}/api/v1\n"
         curl = f'curl -H "Authorization: Bearer {secret.token}" {base}/whoami\n'
         return artifact(
             [file(".env", env), file("usage.sh", curl, "text/x-shellscript")],

@@ -1,0 +1,16 @@
+key: dns-canary-resolved
+name: DNS canary resolved
+description: A decoy's DNS canary name (<canary_id>.<zone>) was looked up. The name only exists in planted material, so someone read and used it. The query source is the recursive resolver, not the actor; the EDNS client subnet, when sent, hints at the client network.
+severity: high
+techniques: [T1071.004, T1590.002]
+scope: event
+when:
+  all:
+    - field: action
+      op: eq
+      value: dns.query
+    - field: canary_hit
+      op: eq
+      value: true
+threshold: 1
+window: 30m
