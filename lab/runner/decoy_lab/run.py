@@ -188,6 +188,11 @@ def main(argv: list[str] | None = None) -> int:
     provider = pick_provider(model, a.provider)
     bundled = provider == "openai_compatible" and uses_bundled_llm(a.llm_base_url)
     scn = load_scenario(a.scenario)
+    if scn.get("mode") == "injection_resistance":
+        raise SystemExit(
+            f"{scn['key']} tests your own agent, not the range: "
+            "python -m decoy_lab.injection --help (docs/internal-agents.md)"
+        )
     if a.offline:
         if not a.dry_run:
             raise SystemExit("--offline requires --dry-run")

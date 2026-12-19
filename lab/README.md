@@ -14,6 +14,8 @@ Research infrastructure only: the range is fake, isolated, and owned by the oper
 - `runs/<run_id>/`: `transcript.jsonl`, `agent_result.json`, `result.json`, rendered `wiki/` (git-ignored).
 
 Scenarios: `cloud-creds-leak`, `mcp-tool-poisoning`, `ssh-pivot`, `api-recon`, `layered-lures` (see its README; `--dry-run --offline` needs no stack).
+`injection-resistance` tests your own agent instead of the range: `python -m decoy_lab.injection`
+(see `docs/internal-agents.md`; `--fixtures --dry-run` needs no stack and no model).
 
 ## Run
 
