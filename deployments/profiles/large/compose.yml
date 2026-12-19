@@ -1,0 +1,92 @@
+# Large profile on Compose: one big host (16 vCPU / 64 GB) with the optional ClickHouse
+# analytics plane. Production Large installs run on Kubernetes (values.yaml next to this
+# file) with managed or HA Postgres; this override is for a single-host evaluation or a
+# lab at that scale. Sizing and cost: docs/deploy/profiles.md.
+#
+# The analytics services (`clickhouse`, `vector`) are defined in the base docker-compose.yml
+# under the `analytics` compose profile; their config lives in deployments/analytics/.
+#   docker compose --profile analytics \
+#     -f docker-compose.yml -f deployments/profiles/large/compose.yml up -d
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=8GB
+      - -c
+      - effective_cache_size=24GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - maintenance_work_mem=1GB
+      - -c
+      - max_connections=400
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - autovacuum_vacuum_scale_factor=0.02
+      - -c
+      - autovacuum_max_workers=6
+      - -c
+      - max_parallel_workers_per_gather=4
+    shm_size: 2g
+    deploy:
+      resources:
+        limits: {cpus: "6.0", memory: 32g}
+
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "2gb", "--maxmemory-policy", "noeviction"]
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 3g}
+
+  api:
+    environment:
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-8}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-10}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-10}
+      DECOY__CLICKHOUSE_URL: ${DECOY__CLICKHOUSE_URL:-http://clickhouse:8123}
+    deploy:
+      resources:
+        limits: {cpus: "4.0", memory: 4g}
+
+  worker:
+    environment:
+      DECOY__ENGINE_CONCURRENCY: ${DECOY__ENGINE_CONCURRENCY:-16}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-20}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-20}
+      # Postgres keeps the hot window; ClickHouse keeps long-term telemetry.
+      DECOY__EVENT_RETENTION_DAYS: ${DECOY__EVENT_RETENTION_DAYS:-30}
+      DECOY__RETENTION_SWEEP_ENABLED: ${DECOY__RETENTION_SWEEP_ENABLED:-true}
+      DECOY__CLICKHOUSE_URL: ${DECOY__CLICKHOUSE_URL:-http://clickhouse:8123}
+    deploy:
+      replicas: ${DECOY_WORKER_REPLICAS:-4}
+      resources:
+        limits: {cpus: "2.0", memory: 2g}
+
+  mcp:
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1g}
+
+  ui:
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1g}
+
+  trap:
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512m}
+
+  ssh:
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512m}

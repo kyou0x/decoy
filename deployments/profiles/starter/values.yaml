@@ -1,0 +1,69 @@
+# Starter profile for the Decoy Helm chart: canaries and sensors, one small node
+# (2 vCPU / 4 GB), external or bundled single Postgres. docs/deploy/profiles.md.
+#   helm upgrade --install decoy deployments/helm/decoy \
+#     -f deployments/profiles/starter/values.yaml -f my-values.yaml
+
+config:
+  dbPoolSize: 5
+  dbMaxOverflow: 5
+  webConcurrency: 1
+  engineConcurrency: 4
+  eventRetentionDays: 90
+  retentionSweepEnabled: true
+
+api:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 750m, memory: 512Mi}
+
+worker:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 750m, memory: 512Mi}
+
+mcp:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+
+ui:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+
+trap:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+
+ssh:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+
+autoscaling:
+  api: {enabled: false}
+  worker: {enabled: false}
+  ui: {enabled: false}
+
+highAvailability:
+  spreadAcrossNodes: false
+  podDisruptionBudget: false
+
+# Evaluation-grade bundled Postgres is acceptable at this size; prefer a managed one.
+postgresql:
+  storageSize: 40Gi
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+backup:
+  enabled: true
+  retentionDays: 14
+  storageSize: 20Gi

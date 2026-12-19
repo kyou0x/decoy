@@ -112,6 +112,11 @@ gate:
     pnpm -C frontend run typecheck
     pnpm -C frontend build
 
+# Load benchmark against a running install (docs/deploy/benchmark.md), e.g.
+#   just bench starter --api http://localhost:8000 --db-uri postgresql+asyncpg://...
+bench profile="starter" *args:
+    PYTHONPATH=. uv run python scripts/bench/run.py --profile {{profile}} {{args}}
+
 # Scripted AI-agent attack against the LOCAL trap, for demos and recordings
 demo-attack *args:
     uv run scripts/demo_attack.py {{args}}

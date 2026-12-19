@@ -197,6 +197,12 @@ autoscaling:
   state through a dedicated Redis (`DECOY_TARPIT_REDIS_URL`, see
   `docs/deploy/sensor-binary.md`).
 
+Sizing values (`config.dbPoolSize`, `config.dbMaxOverflow`, `config.webConcurrency`,
+`config.engineConcurrency`, `config.eventRetentionDays`, `config.retentionSweepEnabled`)
+and ready-made Starter, Medium and Large values files are described in
+[deployment profiles](profiles.md). `config.extraEnv` renders any other non-secret
+`DECOY__*` setting into the ConfigMap.
+
 ## Backups
 
 `backup.enabled=true` adds a CronJob that runs `pg_dump --format=custom` on

@@ -1,0 +1,84 @@
+# Large profile for the Decoy Helm chart: several sites or tenants, horizontal workers, HA
+# Postgres 16 behind a connection pooler, and the optional ClickHouse analytics plane for
+# long-term telemetry. docs/deploy/profiles.md.
+#   helm upgrade --install decoy deployments/helm/decoy \
+#     -f deployments/profiles/large/values.yaml -f my-values.yaml
+#
+# The analytics plane (ClickHouse, Apache-2.0, plus the Vector collector, MPL-2.0, run as a
+# separate process) is off by default in the chart and documented in deployments/analytics/
+# and docs/deploy/. Bring your own ClickHouse (managed or an operator); the chart does not
+# install one. The `analytics` keys below turn the integration on and set
+# DECOY__CLICKHOUSE_URL for the API and workers.
+
+config:
+  dbPoolSize: 10
+  dbMaxOverflow: 10
+  webConcurrency: 2
+  engineConcurrency: 16
+  # Postgres keeps the hot window; ClickHouse keeps long-term telemetry.
+  eventRetentionDays: 30
+  retentionSweepEnabled: true
+
+analytics:
+  enabled: true
+  clickhouse:
+    url: http://clickhouse.analytics.svc:8123
+    database: decoy_telemetry
+    user: decoy
+    # Secret holding the ClickHouse password.
+    existingSecret: decoy-clickhouse
+    passwordKey: password
+
+api:
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+
+worker:
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+
+mcp:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+ui:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+trap:
+  replicas: 4
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+ssh:
+  replicas: 3
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+# Size the pooler (PgBouncer, transaction mode) for: api pods x webConcurrency x 20 +
+# worker pods x 20 + mcp pods x 20 at max replicas.
+autoscaling:
+  api: {enabled: true, minReplicas: 3, maxReplicas: 12, targetCPUUtilizationPercentage: 65}
+  worker: {enabled: true, minReplicas: 4, maxReplicas: 16, targetCPUUtilizationPercentage: 65}
+  ui: {enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+
+highAvailability:
+  spreadAcrossNodes: true
+  podDisruptionBudget: true
+
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+
+# Use the managed Postgres provider's backups (PITR) at this size; the pg_dump CronJob
+# is for small installs.
+backup:
+  enabled: false

@@ -1,0 +1,75 @@
+# Starter profile: canaries and sensors on one small VM (2 vCPU, 4 GB RAM, 40 GB SSD).
+# Sizing and cost: docs/deploy/profiles.md. Use on top of the base file:
+#   docker compose -f docker-compose.yml -f deployments/profiles/starter/compose.yml up -d
+# Every value below can still be overridden in .env where it uses ${VAR:-default}.
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=60
+      - -c
+      - wal_compression=on
+      # `sessions` rows are updated on every event: vacuum them early.
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1g}
+
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 256m}
+
+  api:
+    environment:
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-5}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-5}
+    deploy:
+      resources:
+        limits: {cpus: "0.75", memory: 512m}
+
+  worker:
+    environment:
+      DECOY__ENGINE_CONCURRENCY: ${DECOY__ENGINE_CONCURRENCY:-4}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-5}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-5}
+      # Raw events: 90 days, one monthly partition at a time. Sessions, alerts and IOCs
+      # follow the per-workspace privacy settings (docs/privacy.md).
+      DECOY__EVENT_RETENTION_DAYS: ${DECOY__EVENT_RETENTION_DAYS:-90}
+      DECOY__RETENTION_SWEEP_ENABLED: ${DECOY__RETENTION_SWEEP_ENABLED:-true}
+    deploy:
+      resources:
+        limits: {cpus: "0.75", memory: 512m}
+
+  mcp:
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 256m}
+
+  ui:
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 256m}
+
+  trap:
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 128m}
+
+  ssh:
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 128m}

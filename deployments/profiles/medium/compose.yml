@@ -1,0 +1,86 @@
+# Medium profile: a production install for one organization (several sensor sites, internal
+# networks, cloud honeytokens). One 8 vCPU / 32 GB VM, or 4 vCPU / 8 GB for the app plus a
+# 4 vCPU / 16 GB Postgres host (point DECOY__DB_URI at it and drop the postgres service).
+# Sizing and cost: docs/deploy/profiles.md.
+#   docker compose -f docker-compose.yml -f deployments/profiles/medium/compose.yml up -d
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=4GB
+      - -c
+      - effective_cache_size=12GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - max_connections=200
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - random_page_cost=1.1
+      # `events` is range-partitioned by month (decoy/db/partitions.py): retention drops
+      # whole partitions. `sessions` is update-heavy: vacuum it early.
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+      - -c
+      - autovacuum_max_workers=4
+    shm_size: 1g
+    deploy:
+      resources:
+        limits: {cpus: "4.0", memory: 16g}
+
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "1gb", "--maxmemory-policy", "noeviction"]
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1536m}
+
+  api:
+    environment:
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-10}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-10}
+    deploy:
+      resources:
+        limits: {cpus: "2.0", memory: 2g}
+
+  worker:
+    environment:
+      DECOY__ENGINE_CONCURRENCY: ${DECOY__ENGINE_CONCURRENCY:-8}
+      DECOY__DB_POOL_SIZE: ${DECOY__DB_POOL_SIZE:-10}
+      DECOY__DB_MAX_OVERFLOW: ${DECOY__DB_MAX_OVERFLOW:-10}
+      DECOY__EVENT_RETENTION_DAYS: ${DECOY__EVENT_RETENTION_DAYS:-180}
+      DECOY__RETENTION_SWEEP_ENABLED: ${DECOY__RETENTION_SWEEP_ENABLED:-true}
+    deploy:
+      # Workers share the Redis consumer group; each replica gets a unique consumer name.
+      replicas: ${DECOY_WORKER_REPLICAS:-2}
+      resources:
+        limits: {cpus: "1.5", memory: 1g}
+
+  mcp:
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 512m}
+
+  ui:
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 512m}
+
+  trap:
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256m}
+
+  ssh:
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256m}
