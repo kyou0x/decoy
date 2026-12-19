@@ -14,6 +14,7 @@ import {
   KnownActorDialog,
   POLICY_META,
 } from "@/components/known-actors/known-actor-dialog";
+import { WorkspacePolicies } from "@/components/known-actors/workspace-policies";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -95,6 +96,7 @@ export default function KnownActorsPage() {
           </Button>
         }
       />
+      <WorkspacePolicies workspaceId={workspaceId} />
       {actors.isError ? (
         <ErrorState error={actors.error} onRetry={() => actors.refetch()} />
       ) : actors.isLoading ? (

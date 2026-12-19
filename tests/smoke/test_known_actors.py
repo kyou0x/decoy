@@ -13,6 +13,7 @@ from decoy.db.enums import (
     ActorPolicy,
     AlertSource,
     AlertStatus,
+    Classification,
     EventAction,
     IntentStage,
     Protocol,
@@ -20,9 +21,16 @@ from decoy.db.enums import (
     UseSignal,
 )
 from decoy.db.models import Event
-from decoy.engine.actors import ActorSpec, apply_policy, attestation_header, match_session
+from decoy.engine.actors import (
+    ActorSpec,
+    PolicySource,
+    apply_policy,
+    attestation_header,
+    match_session,
+    session_policy,
+)
 from decoy.engine.analysis import AlertDraft
-from decoy.engine.types import IntentAssessment, KnownActorMatch, TimeWindow
+from decoy.engine.types import IntentAssessment, KnownActorMatch, PrecisionSettings, TimeWindow
 
 T0 = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)  # a Wednesday
 KEY_ID, SECRET = "a1b2c3d4e5f60718", b"s3cret-attestation-key"
@@ -120,31 +128,57 @@ def _draft(severity: Severity = Severity.MEDIUM) -> AlertDraft:
     )
 
 
+def _source(policy: ActorPolicy) -> PolicySource:
+    return PolicySource.of_actor(_actor(policy))
+
+
 RECON = IntentAssessment(stage=IntentStage.RECON)
 USED = IntentAssessment(stage=IntentStage.ABUSE, use_signals=[UseSignal.DECOY_CREDENTIAL])
 
 
 def test_policies() -> None:
-    (s,) = apply_policy([_draft()], _actor(ActorPolicy.SUPPRESS), RECON)
+    (s,) = apply_policy([_draft()], _source(ActorPolicy.SUPPRESS), RECON)
     assert (s.status, s.policy, s.severity) == (
         AlertStatus.SUPPRESSED,
         ActorPolicy.SUPPRESS,
         Severity.MEDIUM,
     )
-    (d,) = apply_policy([_draft()], _actor(ActorPolicy.DOWNGRADE), RECON)
+    (d,) = apply_policy([_draft()], _source(ActorPolicy.DOWNGRADE), RECON)
     assert (d.status, d.severity, d.original_severity) == (
         AlertStatus.OPEN,
         Severity.LOW,
         Severity.MEDIUM,
     )
-    (t,) = apply_policy([_draft()], _actor(ActorPolicy.TAG), RECON)
+    (t,) = apply_policy([_draft()], _source(ActorPolicy.TAG), RECON)
     assert (t.status, t.severity, t.policy) == (AlertStatus.OPEN, Severity.MEDIUM, ActorPolicy.TAG)
     assert t.known_actor_id is not None and "Known actor: ACME scanner" in t.summary
 
 
+def _exempt(at: datetime = T0) -> Event:
+    ev = _event(at)
+    ev.request = {**(ev.request or {}), "exempt": True}
+    return ev
+
+
+def test_workspace_policies_and_priority() -> None:
+    defaults = PrecisionSettings()
+    other = Classification.SCRIPT
+    noise = Classification.BACKGROUND_NOISE
+    exempt = session_policy(None, defaults, [_exempt(), _exempt()], other)
+    assert exempt is not None and (exempt.policy, exempt.actor_id) == (ActorPolicy.TAG, None)
+    assert session_policy(None, defaults, [_exempt(), _event()], other) is None
+    by_noise = session_policy(None, defaults, [_event()], noise)
+    assert by_noise is not None and by_noise.policy == ActorPolicy.DOWNGRADE
+    off = PrecisionSettings(noise_policy=None, exempt_policy=None)
+    assert session_policy(None, off, [_exempt()], noise) is None
+    actor = _actor(ActorPolicy.SUPPRESS)
+    first = session_policy(actor, defaults, [_exempt()], noise)
+    assert first is not None and first.actor_id == actor.id
+
+
 @pytest.mark.parametrize("policy", [ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE])
 def test_decoy_use_is_never_suppressed_or_downgraded(policy: ActorPolicy) -> None:
-    (a,) = apply_policy([_draft(Severity.HIGH)], _actor(policy), USED)
+    (a,) = apply_policy([_draft(Severity.HIGH)], _source(policy), USED)
     assert (a.status, a.severity, a.policy) == (AlertStatus.OPEN, Severity.HIGH, ActorPolicy.TAG)
 
 

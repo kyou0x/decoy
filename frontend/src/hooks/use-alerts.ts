@@ -3,14 +3,31 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { alertsList, alertsUpdate } from "@/client";
+import { alertsList, alertsStats, alertsUpdate } from "@/client";
 import type {
   AlertRead,
+  AlertStats,
   AlertStatus,
   CursorPageAlertRead,
 } from "@/client/types.gen";
+
+/** Triage feedback per rule (false-positive rate) over the last `days` days. */
+export function useAlertStats(workspaceId: string, days = 30) {
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "alerts", "stats", days],
+    queryFn: async (): Promise<AlertStats> => {
+      const { data } = await alertsStats({
+        path: { workspace_id: workspaceId },
+        query: { days },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
 
 export function useAlerts(workspaceId: string, status?: AlertStatus[]) {
   const q = useInfiniteQuery({

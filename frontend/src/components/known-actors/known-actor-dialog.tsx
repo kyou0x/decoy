@@ -7,6 +7,7 @@ import type {
   KnownActorMatch,
   KnownActorRead,
   KnownActorSaved,
+  KnownActorSimulation,
 } from "@/client/types.gen";
 import {
   SecretCallout,
@@ -33,7 +34,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useSaveKnownActor } from "@/hooks/use-known-actors";
+import {
+  useSaveKnownActor,
+  useSimulateKnownActor,
+} from "@/hooks/use-known-actors";
 import { apiErrorMessage } from "@/lib/api";
 
 export const POLICY_META: Record<ActorPolicy, { label: string; hint: string }> =
@@ -84,6 +88,7 @@ export function KnownActorDialog({
   const [expires, setExpires] = useState("");
   const [saved, setSaved] = useState<KnownActorSaved | null>(null);
   const save = useSaveKnownActor(workspaceId);
+  const simulate = useSimulateKnownActor(workspaceId);
 
   useEffect(() => {
     if (!open) return;
@@ -101,16 +106,33 @@ export function KnownActorDialog({
     setEnd(m?.time_window?.end ?? "00:00");
     setExpires(actor?.expires_at ? actor.expires_at.slice(0, 10) : "");
     setSaved(null);
-  }, [open, actor]);
+    simulate.reset();
+  }, [open, actor, simulate.reset]);
 
-  function submit() {
-    const match: KnownActorMatch = {
+  function currentMatch(): KnownActorMatch {
+    return {
       cidrs: lines(cidrs),
       user_agents: lines(userAgents),
       ja4h: lines(ja4h),
       attestation,
       time_window: windowOn ? { days, start, end } : null,
     };
+  }
+
+  function preview() {
+    simulate.mutate(
+      {
+        policy,
+        match: currentMatch(),
+        actor_id: actor?.id ?? null,
+        days: 7,
+      },
+      { onError: (e) => toast.error(apiErrorMessage(e)) },
+    );
+  }
+
+  function submit() {
+    const match = currentMatch();
     const body = {
       name,
       description,
@@ -302,7 +324,17 @@ export function KnownActorDialog({
             />
           </div>
         </DialogBody>
+        {simulate.data ? <SimulationSummary result={simulate.data} /> : null}
         <DialogFooter>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mr-auto"
+            onClick={preview}
+            disabled={simulate.isPending}
+          >
+            {simulate.isPending ? "Checking..." : "Preview last 7 days"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -316,6 +348,36 @@ export function KnownActorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SimulationSummary({ result }: { result: KnownActorSimulation }) {
+  const parts = [
+    result.alerts_suppressed ? `${result.alerts_suppressed} suppressed` : null,
+    result.alerts_downgraded ? `${result.alerts_downgraded} downgraded` : null,
+    result.alerts_tagged ? `${result.alerts_tagged} tagged` : null,
+  ].filter(Boolean);
+  return (
+    <div className="mx-6 mb-2 space-y-1 rounded-md border bg-muted/30 p-3 text-xs">
+      <p className="font-medium">
+        Matches {result.sessions_matched} of {result.sessions_scanned} sessions
+        from the last 7 days{result.truncated ? " (newest only)" : ""}.
+      </p>
+      <p className="text-muted-foreground">
+        Alerts: {parts.length ? parts.join(", ") : "none affected"}.
+        {result.alerts_protected
+          ? ` ${result.alerts_protected} kept as they are because the session used a decoy.`
+          : ""}
+      </p>
+      {result.sessions.length ? (
+        <p className="font-mono text-muted-foreground">
+          {result.sessions
+            .slice(0, 5)
+            .map((s) => s.src_ips.join(","))
+            .join("  ")}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

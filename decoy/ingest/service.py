@@ -95,7 +95,12 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
         "tarpit": ev.tarpit,
         "fingerprint": ev.fingerprint,
     }
-    return {k: v.model_dump(mode="json") for k, v in sections.items() if v is not None}
+    out: dict[str, Any] = {
+        k: v.model_dump(mode="json") for k, v in sections.items() if v is not None
+    }
+    if ev.exempt:
+        out["exempt"] = True
+    return out
 
 
 class _Resolver:

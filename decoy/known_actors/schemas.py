@@ -5,11 +5,12 @@ from datetime import datetime
 
 from pydantic import Field
 
-from decoy.db.enums import ActorPolicy
+from decoy.db.enums import ActorPolicy, Classification, IntentStage
 from decoy.engine.types import KnownActorMatch
 from decoy.schemas import Schema, WorkspaceResourceRead
 
 MAX_KNOWN_ACTORS = 200
+SIMULATE_MAX_SESSIONS = 200
 
 
 class KnownActorRead(WorkspaceResourceRead):
@@ -46,6 +47,49 @@ class KnownActorUpdate(Schema):
     policy: ActorPolicy | None = None
     match: KnownActorMatch | None = None
     expires_at: datetime | None = None
+
+
+class KnownActorSimulate(Schema):
+    """A known actor definition to try against recent sessions before saving it."""
+
+    policy: ActorPolicy
+    match: KnownActorMatch
+    actor_id: uuid.UUID | None = None
+    """Saved actor whose attestation key to use (attestation cannot match without a key)."""
+    days: int = Field(default=7, ge=1, le=30)
+
+
+class SimulatedSession(Schema):
+    session_id: uuid.UUID
+    last_seen_at: datetime
+    classification: Classification
+    intent: IntentStage | None
+    src_ips: list[str]
+    alerts: int
+    effect: ActorPolicy
+    """Policy the session's alerts would get (`tag` when the session used a decoy)."""
+
+
+class KnownActorSimulation(Schema):
+    sessions_scanned: int
+    truncated: bool
+    """More sessions than `SIMULATE_MAX_SESSIONS` in the period; only the newest were checked."""
+    sessions_matched: int
+    alerts_suppressed: int
+    alerts_downgraded: int
+    """Alerts that would be lowered to low (alerts already low are not counted)."""
+    alerts_tagged: int
+    alerts_protected: int
+    """Alerts kept as they are because their session used a decoy (rule 6)."""
+    sessions: list[SimulatedSession]
+    """Up to 20 matched sessions, newest first."""
+
+
+class PrecisionSettingsUpdate(Schema):
+    """Fields to change; `null` turns a policy off."""
+
+    noise_policy: ActorPolicy | None = None
+    exempt_policy: ActorPolicy | None = None
 
 
 class KnownActorSaved(Schema):

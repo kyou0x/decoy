@@ -32,6 +32,28 @@ class AlertRead(WorkspaceResourceRead):
     """Severity before a downgrade."""
 
 
+class RuleTriageStats(Schema):
+    rule_key: str
+    total: int
+    open: int
+    acknowledged: int
+    resolved: int
+    false_positive: int
+    suppressed: int
+    false_positive_rate: float | None
+    """`false_positive / (resolved + false_positive)`; null until something was triaged."""
+
+
+class AlertStats(Schema):
+    """Triage feedback over the last `days` days (by alert creation time)."""
+
+    days: int
+    rules: list[RuleTriageStats]
+    """One row per rule key (`score:<name>` for score thresholds), most alerts first."""
+    by_policy: dict[ActorPolicy, int]
+    """Alerts a known-actor or workspace policy suppressed, downgraded or tagged."""
+
+
 class AlertUpdate(Schema):
     status: AlertStatus
 

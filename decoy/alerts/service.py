@@ -1,12 +1,13 @@
 """Alert service."""
 
 import uuid
-from datetime import UTC, datetime
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from decoy.alerts.schemas import AlertRead, AlertUpdate
+from decoy.alerts.schemas import AlertRead, AlertStats, AlertUpdate, RuleTriageStats
 from decoy.audit.service import record
 from decoy.db.enums import AlertStatus, Severity
 from decoy.db.models import Alert
@@ -39,6 +40,46 @@ class AlertService(BaseWorkspaceService):
             self.session, stmt, ts_col=Alert.created_at, id_col=Alert.id, params=params
         )
         return CursorPage(items=[AlertRead.model_validate(r) for r in rows], next_cursor=nxt)
+
+    async def stats(self, days: int) -> AlertStats:
+        since = datetime.now(UTC) - timedelta(days=days)
+        scope = (Alert.workspace_id == self.workspace_id, Alert.created_at >= since)
+        rows = (
+            await self.session.execute(
+                select(Alert.rule_key, Alert.status, func.count())
+                .where(*scope)
+                .group_by(Alert.rule_key, Alert.status)
+            )
+        ).all()
+        counts: dict[str, dict[AlertStatus, int]] = defaultdict(dict)
+        for key, st, n in rows:
+            counts[key][st] = n
+        rules: list[RuleTriageStats] = []
+        for key, by in counts.items():
+            fp, resolved = by.get(AlertStatus.FALSE_POSITIVE, 0), by.get(AlertStatus.RESOLVED, 0)
+            rules.append(
+                RuleTriageStats(
+                    rule_key=key,
+                    total=sum(by.values()),
+                    open=by.get(AlertStatus.OPEN, 0),
+                    acknowledged=by.get(AlertStatus.ACKNOWLEDGED, 0),
+                    resolved=resolved,
+                    false_positive=fp,
+                    suppressed=by.get(AlertStatus.SUPPRESSED, 0),
+                    false_positive_rate=round(fp / (fp + resolved), 3) if fp + resolved else None,
+                )
+            )
+        rules.sort(key=lambda r: (-r.total, r.rule_key))
+        policies = (
+            await self.session.execute(
+                select(Alert.policy, func.count())
+                .where(*scope, Alert.policy.is_not(None))
+                .group_by(Alert.policy)
+            )
+        ).all()
+        return AlertStats(
+            days=days, rules=rules, by_policy={p: n for p, n in policies if p is not None}
+        )
 
     async def _row(self, alert_id: uuid.UUID) -> Alert:
         row = await self.session.scalar(

@@ -58,6 +58,7 @@ func (rt *Router) base(r *nethttp.Request, c *Captured, d *contract.SensorDecoyC
 	}
 	h := c.Details
 	ev.HTTP = &h
+	ev.Exempt = c.X.Exempt
 	ev.InstructionCanary = contract.StrPtr(canary.FindInstruction(reg.InstructionTokens(),
 		r.Header.Get(canary.InstructionHeader), c.Haystack()...))
 	rt.applyExtras(&ev, r, c, reg)

@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from decoy.alerts.schemas import AlertRead, AlertUpdate
+from decoy.alerts.schemas import AlertRead, AlertStats, AlertUpdate
 from decoy.alerts.service import AlertService
 from decoy.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
@@ -26,6 +26,16 @@ async def alerts_list(
     decoy_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> CursorPage[AlertRead]:
     return await AlertService(db, role).list(page, status, severity, session_id, decoy_id)
+
+
+@router.get("/stats")
+async def alerts_stats(
+    role: WorkspaceRole,
+    db: AsyncDBSession,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> AlertStats:
+    """Triage feedback per rule (false-positive rate) and policy effect counts."""
+    return await AlertService(db, role).stats(days)
 
 
 @router.get("/{alert_id}")

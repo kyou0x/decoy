@@ -7,13 +7,20 @@ import {
   knownActorsDelete,
   knownActorsList,
   knownActorsRotateKey,
+  knownActorsSimulate,
   knownActorsUpdate,
+  precisionSettingsGet,
+  precisionSettingsUpdate,
 } from "@/client";
 import type {
   KnownActorCreate,
   KnownActorRead,
   KnownActorSaved,
+  KnownActorSimulate,
+  KnownActorSimulation,
   KnownActorUpdate,
+  PrecisionSettings,
+  PrecisionSettingsUpdate,
 } from "@/client/types.gen";
 
 function actorsKey(workspaceId: string) {
@@ -80,6 +87,54 @@ export function useRotateKnownActorKey(workspaceId: string) {
       return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: actorsKey(workspaceId) }),
+  });
+}
+
+/** Dry run of a definition against recent sessions; stores nothing. */
+export function useSimulateKnownActor(workspaceId: string) {
+  return useMutation({
+    mutationFn: async (
+      body: KnownActorSimulate,
+    ): Promise<KnownActorSimulation> => {
+      const { data } = await knownActorsSimulate({
+        path: { workspace_id: workspaceId },
+        body,
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+function precisionKey(workspaceId: string) {
+  return ["workspace", workspaceId, "precision-settings"];
+}
+
+export function usePrecisionSettings(workspaceId: string) {
+  return useQuery({
+    queryKey: precisionKey(workspaceId),
+    queryFn: async (): Promise<PrecisionSettings> => {
+      const { data } = await precisionSettingsGet({
+        path: { workspace_id: workspaceId },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+export function useUpdatePrecisionSettings(workspaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: PrecisionSettingsUpdate) => {
+      const { data } = await precisionSettingsUpdate({
+        path: { workspace_id: workspaceId },
+        body,
+        throwOnError: true,
+      });
+      return data;
+    },
+    onSuccess: (data) => qc.setQueryData(precisionKey(workspaceId), data),
   });
 }
 

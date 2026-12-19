@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Workspace policies for sessions no known actor matches: background noise
+  (default `downgrade`) and lure-exempt clients (default `tag`); sensors now
+  mark events from lure-exempt clients with `exempt` (contract field,
+  additive). A preview runs a known actor definition over the last 7 to 30
+  days without saving it. `GET .../alerts/stats` and the Rules page report
+  the false-positive rate per rule (migration `0011`).
 - Known actors (Configure > Known actors and `/known-actors` API): register
   internal scanners, attack surface tools or pentest teams by source network,
   User-Agent, JA4H, an HMAC attestation header and a weekly time window, with

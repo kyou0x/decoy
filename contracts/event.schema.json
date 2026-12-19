@@ -177,6 +177,12 @@
         }
       ],
       "default": null
+    },
+    "exempt": {
+      "default": false,
+      "description": "The client matched the lure exemptions: it got plain content, no lures or tarpit.\nThe engine applies the workspace's `exempt_policy` to sessions made only of such events.",
+      "title": "Exempt",
+      "type": "boolean"
     }
   },
   "required": [

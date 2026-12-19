@@ -6,21 +6,51 @@ from fastapi import APIRouter, status
 
 from decoy.auth.dependencies import WorkspaceAdmin, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
+from decoy.engine.types import PrecisionSettings
 from decoy.known_actors.schemas import (
     KnownActorCreate,
     KnownActorRead,
     KnownActorSaved,
+    KnownActorSimulate,
+    KnownActorSimulation,
     KnownActorUpdate,
+    PrecisionSettingsUpdate,
 )
-from decoy.known_actors.service import KnownActorService
+from decoy.known_actors.service import KnownActorService, PrecisionSettingsService
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/known-actors", tags=["known-actors"])
+precision_router = APIRouter(
+    prefix="/workspaces/{workspace_id}/precision-settings", tags=["known-actors"]
+)
+
+
+@precision_router.get("")
+async def precision_settings_get(role: WorkspaceRole, db: AsyncDBSession) -> PrecisionSettings:
+    """Workspace policies for background noise and lure-exempt clients."""
+    return await PrecisionSettingsService(db, role).get()
+
+
+@precision_router.patch("")
+async def precision_settings_update(
+    role: WorkspaceAdmin, db: AsyncDBSession, params: PrecisionSettingsUpdate
+) -> PrecisionSettings:
+    """`null` turns a policy off. Sessions that use a decoy are only ever tagged."""
+    return await PrecisionSettingsService(db, role).update(params)
 
 
 @router.get("")
 async def known_actors_list(role: WorkspaceRole, db: AsyncDBSession) -> list[KnownActorRead]:
     """Known actors in creation order (the first matching one applies to a session)."""
     return await KnownActorService(db, role).list()
+
+
+@router.post("/simulate")
+async def known_actors_simulate(
+    role: WorkspaceAdmin, db: AsyncDBSession, params: KnownActorSimulate
+) -> KnownActorSimulation:
+    """Dry run: which recent sessions this definition matches and what it would do to their
+    alerts. Changes nothing."""
+    return await KnownActorService(db, role).simulate(params)
 
 
 @router.get("/{actor_id}")
