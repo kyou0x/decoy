@@ -80,6 +80,14 @@ const RESULT_ROWS: { key: keyof ErasureResult; label: string }[] = [
   { key: "operations_redacted", label: "Operations redacted" },
 ];
 
+const TELEMETRY_STATUS: Record<ErasureResult["telemetry"] & string, string> = {
+  not_configured: "",
+  pending: "Telemetry (ClickHouse) will be searched and erased too.",
+  deleted: "Telemetry (ClickHouse) erased.",
+  failed:
+    "Telemetry (ClickHouse) erasure failed; the database erasure stands. Erase again to retry.",
+};
+
 function toDays(p: RetentionPolicy | undefined): Days {
   return {
     events: String(p?.events_days ?? 0),
@@ -507,6 +515,17 @@ function EraseDialog({
                   ))}
                 </ul>
               )}
+              {shown.telemetry && TELEMETRY_STATUS[shown.telemetry] ? (
+                <p
+                  className={
+                    shown.telemetry === "failed"
+                      ? "text-xs text-destructive"
+                      : "text-xs text-muted-foreground"
+                  }
+                >
+                  {TELEMETRY_STATUS[shown.telemetry]}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </DialogBody>

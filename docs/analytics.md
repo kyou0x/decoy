@@ -219,6 +219,11 @@ Values travel as query parameters. Deleted rows disappear from queries at once a
 disk on the next merge. Hunt hits and findings already copied to Postgres are not touched
 by these helpers.
 
+The privacy erasure API (`POST .../privacy/erasure`, [privacy.md](privacy.md)) calls
+`delete_by_ip` / `delete_by_username` for you and reports the outcome in its `telemetry`
+field. Hunts, patient zero and findings are shown pseudonymized to non-admins when the
+workspace pseudonymizes.
+
 Telemetry shows what your own users' machines did. Collect only what you need:
 
 - The schema keeps no payloads: no HTTP bodies, no DNS TXT contents beyond the answer

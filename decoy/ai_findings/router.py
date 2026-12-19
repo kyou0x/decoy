@@ -11,6 +11,7 @@ from decoy.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
 from decoy.db.enums import AiFindingStatus, LureLayer
 from decoy.pagination import CursorPage, Pagination
+from decoy.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/ai-findings", tags=["ai-findings"])
 
@@ -25,14 +26,16 @@ async def ai_findings_list(
     layer: Annotated[LureLayer | None, Query()] = None,
 ) -> CursorPage[AiFindingRead]:
     """Lure obedience by the organization's own AI agents, newest first."""
-    return await AiFindingService(db, role).list(page, status, internal_agent_id, layer)
+    return await redact(
+        db, role, await AiFindingService(db, role).list(page, status, internal_agent_id, layer)
+    )
 
 
 @router.get("/{finding_id}")
 async def ai_findings_get(
     role: WorkspaceRole, db: AsyncDBSession, finding_id: uuid.UUID
 ) -> AiFindingRead:
-    return await AiFindingService(db, role).get(finding_id)
+    return await redact(db, role, await AiFindingService(db, role).get(finding_id))
 
 
 @router.patch("/{finding_id}")
@@ -41,4 +44,4 @@ async def ai_findings_update(
 ) -> AiFindingRead:
     """Change status (`open`, `acknowledged`, `resolved`); audited. A resolved finding reopens
     when the agent obeys the same lure again."""
-    return await AiFindingService(db, role).update(finding_id, params)
+    return await redact(db, role, await AiFindingService(db, role).update(finding_id, params))

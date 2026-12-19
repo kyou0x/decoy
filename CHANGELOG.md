@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Per-workspace privacy settings for LGPD/GDPR (Settings > Privacy): internal networks,
+  retention classes for employee telemetry (internal networks and known actors) and for
+  everything else, a legal hold that suspends every deletion, and optional
+  pseudonymization of internal addresses and usernames, at ingest or for non-admin
+  readers (API, exports, TAXII, MCP, dataset export). Retention is opt-in. See
+  `docs/privacy.md`.
+- Data subject erasure: admins preview and erase everything about one internal address
+  or username, including the analytics plane's ClickHouse copy, audited without storing
+  the identifier.
+- Starter, Medium and Large deployment profiles (Compose overrides and Helm values) with
+  a sizing and cost guide, and a reproducible load benchmark (`just bench PROFILE`) that
+  reports events/s, latency and GB/day. See `docs/deploy/profiles.md`.
+- Pilot guide with legal basis, DPIA checklist, retention table and an employee notice
+  template (`docs/pilot-guide.md`).
 - Optional analytics plane: ClickHouse and the Vector collector (`--profile analytics`
   in Compose, `analytics.enabled` in Helm, off by default) store Zeek, Suricata,
   Sysmon DNS (Event ID 22) and BIND/Unbound/dnsmasq/CoreDNS query logs. See
@@ -271,6 +285,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Block feeds never list a workspace's internal networks.
 - Releases publish signed images for the `dns`, `hostfwd` and `hnprobe` sensors, and CI scans them with trivy like the other images.
 - The threat map shows real activity by source country (event fingerprint or
   GeoIP connector enrichment, otherwise unknown) from the new
@@ -300,6 +315,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   worker creates upcoming months and, with `DECOY__EVENT_RETENTION_DAYS`,
   drops expired months without vacuum cost. Events stay deduplicated on
   `(event_id, occurred_at)`.
+
+### Fixed
+
+- Concurrent ingest batches for the same decoys could deadlock and fail with HTTP 500.
 
 ### Security
 

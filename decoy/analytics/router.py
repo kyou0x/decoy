@@ -18,6 +18,7 @@ from decoy.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from decoy.db.engine import AsyncDBSession
 from decoy.db.enums import DetectorKind, HuntStatus
 from decoy.pagination import CursorPage, Pagination
+from decoy.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/analytics", tags=["analytics"])
 
@@ -38,8 +39,12 @@ async def hunts_list(
     operation_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> CursorPage[HuntRead]:
     """Retro-hunts, newest first."""
-    return await AnalyticsService(db, role).list_hunts(
-        page, st=status, session_id=session_id, operation_id=operation_id
+    return await redact(
+        db,
+        role,
+        await AnalyticsService(db, role).list_hunts(
+            page, st=status, session_id=session_id, operation_id=operation_id
+        ),
     )
 
 
@@ -47,12 +52,12 @@ async def hunts_list(
 async def hunts_create(role: WorkspaceEditor, db: AsyncDBSession, params: HuntCreate) -> HuntRead:
     """Queue the retro-hunt of a session now (re-runs a finished one). 409 when analytics is
     disabled or the hunt is running."""
-    return await AnalyticsService(db, role).create_hunt(params)
+    return await redact(db, role, await AnalyticsService(db, role).create_hunt(params))
 
 
 @router.get("/hunts/{hunt_id}")
 async def hunts_get(role: WorkspaceRole, db: AsyncDBSession, hunt_id: uuid.UUID) -> HuntDetail:
-    return await AnalyticsService(db, role).get_hunt(hunt_id)
+    return await redact(db, role, await AnalyticsService(db, role).get_hunt(hunt_id))
 
 
 @router.get("/patient-zero")
@@ -64,8 +69,12 @@ async def patient_zero_get(
 ) -> PatientZero:
     """Earliest internal hosts matching the hunts of a session, or of every session of an
     operation. Pass exactly one of `session_id`, `operation_id`."""
-    return await AnalyticsService(db, role).patient_zero(
-        session_id=session_id, operation_id=operation_id
+    return await redact(
+        db,
+        role,
+        await AnalyticsService(db, role).patient_zero(
+            session_id=session_id, operation_id=operation_id
+        ),
     )
 
 
@@ -78,4 +87,6 @@ async def findings_list(
     detector: Annotated[DetectorKind | None, Query()] = None,
 ) -> CursorPage[FindingRead]:
     """Telemetry detector findings, newest first (each also raised an `analytics` alert)."""
-    return await AnalyticsService(db, role).list_findings(page, host=host, detector=detector)
+    return await redact(
+        db, role, await AnalyticsService(db, role).list_findings(page, host=host, detector=detector)
+    )
