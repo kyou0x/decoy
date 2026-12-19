@@ -46,6 +46,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   order, and worker replicas get unique consumer names (`<hostname>-<pid>`),
   so the worker scales vertically and horizontally. Stream entries trimmed
   while pending are acknowledged instead of stalling the backlog.
+- The `events` table is partitioned by month on `occurred_at` (migration
+  `0004`, which copies existing rows and locks `events` while it runs). The
+  worker creates upcoming months and, with `DECOY__EVENT_RETENTION_DAYS`,
+  drops expired months without vacuum cost. Events stay deduplicated on
+  `(event_id, occurred_at)`.
 
 ### Security
 
