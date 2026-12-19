@@ -78,6 +78,8 @@ def ocsf_detection_finding(payload: AlertPayload) -> dict[str, Any]:
             "decoy_id": payload["decoy_id"],
             "source": payload["source"],
             "classification": payload.get("classification"),
+            "intent": payload.get("intent"),
+            "use_signals": payload.get("use_signals") or [],
             "scores": payload.get("scores") or {},
             "agent_fingerprint_id": payload.get("agent_fingerprint_id"),
         },

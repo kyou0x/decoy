@@ -131,6 +131,24 @@ class Classification(StrEnum):
     SCRIPT = "script"
     AI_AGENT = "ai_agent"
     UNKNOWN = "unknown"
+    BACKGROUND_NOISE = "background_noise"
+    """Internet research scanner that only did reconnaissance (Censys, Shodan, ...)."""
+
+
+class IntentStage(StrEnum):
+    """How far a session went: looking around, taking material, or using it."""
+
+    RECON = "recon"
+    ACCESS = "access"
+    ABUSE = "abuse"
+
+
+class UseSignal(StrEnum):
+    """Use of a decoy. These always alert, whatever an actor policy says (roadmap rule 6)."""
+
+    DECOY_CREDENTIAL = "decoy_credential"
+    BAIT_TOOL = "bait_tool"
+    EXPLOIT_PAYLOAD = "exploit_payload"
 
 
 class ScoreName(StrEnum):

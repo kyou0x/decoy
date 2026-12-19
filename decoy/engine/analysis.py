@@ -13,12 +13,19 @@ from decoy.db.models import Event
 from decoy.engine.context import DecoyInfo, decoy_map, sort_events
 from decoy.engine.deception import HandoffRef
 from decoy.engine.features import extract_features
+from decoy.engine.intent import assess_intent, final_classification
 from decoy.engine.mitre import map_techniques, technique_sequence
 from decoy.engine.predict.markov import TransitionCounts, build_prediction
 from decoy.engine.rules.dsl import ActiveRule, RuleMatch, evaluate_rules
 from decoy.engine.rules.loader import builtin_active_rules
 from decoy.engine.scoring.scorer import WeightsConfig, load_weights, score_session
-from decoy.engine.types import Prediction, SessionFeatures, SessionScoring, TechniqueHit
+from decoy.engine.types import (
+    IntentAssessment,
+    Prediction,
+    SessionFeatures,
+    SessionScoring,
+    TechniqueHit,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +35,7 @@ class SessionAnalysis:
     rule_matches: list[RuleMatch]
     techniques: list[TechniqueHit]
     prediction: Prediction
+    intent: IntentAssessment
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +75,10 @@ def analyze_session(
     active = list(rules) if rules is not None else builtin_active_rules()
     matches = evaluate_rules(active, ordered, dm, features, scoring, handoffs, session_id)
     techniques = map_techniques(ordered, dm, features, matches)
+    intent = assess_intent(features, techniques)
+    final = final_classification(scoring.classification, features, intent)
+    if final != scoring.classification:
+        scoring = scoring.model_copy(update={"classification": final})
     touched = [dm[i] for i in dict.fromkeys(e.decoy_id for e in ordered if e.decoy_id) if i in dm]
     prediction = build_prediction(
         technique_sequence(techniques),
@@ -75,7 +87,7 @@ def analyze_session(
         transition_counts,
         now,
     )
-    return SessionAnalysis(features, scoring, matches, techniques, prediction)
+    return SessionAnalysis(features, scoring, matches, techniques, prediction, intent)
 
 
 def _top_reasons(scoring: SessionScoring, name: ScoreName, n: int = 3) -> str:

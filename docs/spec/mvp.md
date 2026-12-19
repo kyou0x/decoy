@@ -93,7 +93,8 @@ All tables have `id` (UUID v7), `created_at`, `updated_at`. Tenant tables have
   instruction_canary_hit bool, session_id?)` — index on
   `(workspace_id, occurred_at desc)`, `(session_id)`.
 - `Session(workspace_id, actor_key, first_seen_at, last_seen_at, event_count,
-  status: active|closed, classification: human|script|ai_agent|unknown,
+  status: active|closed, classification: human|script|ai_agent|unknown
+  (later also background_noise), intent: recon|access|abuse (Phase 2),
   scores JSONB, score_explanations JSONB, techniques JSONB, predicted_next
   JSONB, narrative text?, narrative_model?, similar_session_ids uuid[])`
 - `Alert(workspace_id, session_id?, decoy_id?, rule_id, title, severity:

@@ -50,6 +50,7 @@
   --color-cls-script: var(--cls-script);
   --color-cls-agent: var(--cls-agent);
   --color-cls-unknown: var(--cls-unknown);
+  --color-cls-noise: var(--cls-noise);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -106,6 +107,7 @@
   --cls-script: hsl(38 92% 50%);
   --cls-agent: hsl(263 83% 58%);
   --cls-unknown: hsl(0 0% 55%);
+  --cls-noise: hsl(215 14% 70%);
 
   --chart-1: hsl(199 89% 48%);
   --chart-2: hsl(262 83% 58%);
@@ -155,6 +157,7 @@
   --cls-script: hsl(40 96% 55%);
   --cls-human: hsl(188 86% 53%);
   --cls-unknown: hsl(220 8% 55%);
+  --cls-noise: hsl(215 12% 40%);
   --chart-1: hsl(188 86% 53%);
   --chart-2: hsl(263 90% 68%);
   --chart-3: hsl(231 70% 68%);
