@@ -1,5 +1,6 @@
 """Privacy settings, read-time pseudonymization and data subject erasure (docs/privacy.md)."""
 
+import logging
 import uuid
 from typing import Any
 
@@ -9,17 +10,25 @@ from sqlalchemy import ARRAY, String, cast, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from decoy import config
+from decoy.analytics.clickhouse import get_telemetry_maintenance
 from decoy.audit.service import record
 from decoy.auth.types import Role
 from decoy.db.enums import IocType
 from decoy.db.models import Alert, Event, HandoffCredential, Ioc, Operation, Session, Workspace
 from decoy.privacy.pseudonym import Pseudonymizer, canonical_ip, networks, pseudonym
 from decoy.privacy.schemas import ErasureRequest, ErasureResult
-from decoy.privacy.types import ErasureSubjectKind, PrivacySettings, PseudonymizeMode
+from decoy.privacy.types import (
+    ErasureSubjectKind,
+    PrivacySettings,
+    PseudonymizeMode,
+    TelemetryErasure,
+)
 from decoy.service import BaseWorkspaceService
 
 ERASED = "erased"
 """Replaces a source address in rows that must survive an erasure (handoff credentials)."""
+
+log = logging.getLogger(__name__)
 
 
 async def load_settings(db: AsyncSession, workspace_id: uuid.UUID) -> PrivacySettings:
@@ -35,6 +44,15 @@ async def ingest_view(db: AsyncSession, workspace_id: uuid.UUID) -> Pseudonymize
     """Pseudonymizer applied before storage (`ingest` mode), or None."""
     settings = await load_settings(db, workspace_id)
     if settings.pseudonymize is not PseudonymizeMode.INGEST or not settings.internal_cidrs:
+        return None
+    return pseudonymizer(workspace_id, settings)
+
+
+async def export_view(db: AsyncSession, workspace_id: uuid.UUID) -> Pseudonymizer | None:
+    """Pseudonymizer for operator exports (`decoy-dataset`), or None when the workspace
+    does not pseudonymize. Exports leave Decoy, so they follow the non-admin view."""
+    settings = await load_settings(db, workspace_id)
+    if settings.pseudonymize is PseudonymizeMode.OFF or not settings.internal_cidrs:
         return None
     return pseudonymizer(workspace_id, settings)
 
@@ -205,6 +223,7 @@ class PrivacyService(BaseWorkspaceService):
                         narrative_generated_at=None,
                     )
                 )
+        out.telemetry = await self._erase_telemetry(params, values[0], dry_run=dry_run)
         if not dry_run:
             await record(
                 self.session, self.role, "privacy.erase", "workspace", wid,
@@ -212,6 +231,26 @@ class PrivacyService(BaseWorkspaceService):
             )  # fmt: skip
             await self.session.commit()
         return out
+
+    async def _erase_telemetry(
+        self, params: ErasureRequest, value: str, *, dry_run: bool
+    ) -> TelemetryErasure:
+        """Delete the identifier from the analytics plane when it is configured. The
+        telemetry holds raw values only (Vector never sees pseudonyms)."""
+        maintenance = get_telemetry_maintenance()
+        if maintenance is None:
+            return TelemetryErasure.NOT_CONFIGURED
+        if dry_run:
+            return TelemetryErasure.PENDING
+        try:
+            if params.kind is ErasureSubjectKind.IP:
+                await maintenance.delete_by_ip(value)
+            else:
+                await maintenance.delete_by_username(value)
+        except Exception:  # the Postgres erasure stands; the result reports the failure
+            log.exception("telemetry erasure failed in workspace %s", self.workspace_id)
+            return TelemetryErasure.FAILED
+        return TelemetryErasure.DELETED
 
     async def _count(self, col: Any, *where: Any) -> int:
         return int(await self.session.scalar(select(func.count(col)).where(*where)) or 0)

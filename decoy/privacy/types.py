@@ -118,3 +118,12 @@ class ErasureSubjectKind(StrEnum):
     USERNAME = "username"
     """SSH/database username or the user part of a presented `user:password`: matching
     events; narratives of the sessions that contained them are cleared."""
+
+
+class TelemetryErasure(StrEnum):
+    """Outcome of an erasure on the analytics plane's ClickHouse copy."""
+
+    NOT_CONFIGURED = "not_configured"
+    PENDING = "pending"
+    DELETED = "deleted"
+    FAILED = "failed"

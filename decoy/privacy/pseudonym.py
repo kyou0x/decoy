@@ -98,10 +98,13 @@ class Pseudonymizer:
         request: dict[str, Any],
         credential_used: str | None,
         canary_hit: bool,
+        *,
+        keep_ip: bool = False,
     ) -> tuple[str, dict[str, Any], str | None]:
         """Pseudonymize one event if its source is internal: address, SSH/DB usernames,
         typed passwords, secret headers and a presented credential that is not decoy
-        material (`canary_hit` false). External events are returned unchanged."""
+        material (`canary_hit` false). External events are returned unchanged.
+        `keep_ip`: leave the address to the caller (the dataset export has its own key)."""
         if not self.is_internal_ip(src_ip):
             return src_ip, request, credential_used
         req = dict(request)
@@ -122,7 +125,7 @@ class Pseudonymizer:
             }
         if credential_used and not canary_hit:
             credential_used = self.credential(credential_used)
-        return self.ip(src_ip), req, credential_used
+        return (src_ip if keep_ip else self.ip(src_ip)), req, credential_used
 
     def scrub(self, obj: Any) -> Any:
         """Pseudonymize a JSON-like API payload: event objects (any dict with `src_ip` and

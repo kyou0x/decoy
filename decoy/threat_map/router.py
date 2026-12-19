@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 
 from decoy.auth.dependencies import WorkspaceRole
 from decoy.db.engine import AsyncDBSession
+from decoy.privacy.service import redact
 from decoy.threat_map.schemas import ThreatMapRead
 from decoy.threat_map.service import ThreatMapService
 
@@ -23,4 +24,4 @@ async def threat_map_get(
     ] = None,
 ) -> ThreatMapRead:
     """Sessions and events of the window aggregated by source country (bounded lists)."""
-    return await ThreatMapService(db, role).get(since)
+    return await redact(db, role, await ThreatMapService(db, role).get(since))

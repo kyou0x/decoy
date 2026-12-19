@@ -143,8 +143,15 @@ never pseudonymized):
 | `read` | as received | real values | pseudonyms |
 | `ingest` | pseudonyms (data stored before the switch: as received) | pseudonyms (older data: real values) | pseudonyms |
 
-"See" covers the REST API (events, sessions, graphs, operations, overview, alerts, IOCs),
-IOC exports (CSV, STIX, MISP), TAXII, and the MCP server (API keys are never admins).
+"See" covers the REST API (events, sessions, graphs, operations, overview, alerts, IOCs,
+threat map, incidents, AI findings, honeynet cells and attribution, analytics hunts,
+patient zero and detector findings), IOC exports (CSV, STIX, MISP), TAXII, and the MCP
+server (API keys are never admins).
+
+`decoy-dataset export` applies the workspace view of non-admins whenever the workspace
+pseudonymizes: usernames, typed passwords and secret headers of internal sources are
+replaced, on top of the export's own address pseudonyms (`ip4-...`). With
+`--no-pseudonymize`, internal addresses still get their workspace pseudonym.
 
 Trade-offs:
 
@@ -189,6 +196,15 @@ identifier's pseudonym and the counts, never the value itself. Erasure is refuse
 `409` under a legal hold; the preview still works. Run it in every workspace that may
 hold the identifier. Backups keep erased data until they expire: align backup retention
 (`backup.retentionDays` in Helm) with your policy.
+
+With the [analytics plane](analytics.md) and its maintenance user configured, erasure
+also deletes the identifier from the ClickHouse telemetry (`delete_by_ip` on every table,
+`delete_by_username` on `generic_events`). The result's `telemetry` field says
+`not_configured`, `pending` (preview), `deleted` or `failed`; a ClickHouse failure never
+undoes the database erasure, so repeat the request to retry. Telemetry is not subject to
+the retention classes above: each ClickHouse table has its own TTL (30 days by default,
+`ids_alerts` 90), set with `set_retention` as described in
+[analytics.md](analytics.md#privacy), and a legal hold does not pause it.
 
 ## Settings reference
 

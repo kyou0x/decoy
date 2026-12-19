@@ -40,6 +40,7 @@ from decoy.dataset.types import SCHEMA_VERSION, EventRow, RunRow, SessionRow
 from decoy.dataset.writers import WRITERS, MissingDependency, require_pyarrow
 from decoy.db.engine import dispose_engine, get_async_session_context_manager
 from decoy.db.models import Workspace
+from decoy.privacy.service import export_view
 
 PSEUDONYM_KEY_ENV = "DECOY__DATASET_PSEUDONYM_KEY"
 
@@ -103,6 +104,7 @@ async def export(
         async with get_async_session_context_manager() as db:
             if await db.scalar(select(Workspace.id).where(Workspace.id == workspace_id)) is None:
                 raise SystemExit(f"workspace {workspace_id} not found")
+            pseudo.internal = await export_view(db, workspace_id)
             lab: LabIndex = await query_runs(db, w)
             counts = {
                 "events": await write(

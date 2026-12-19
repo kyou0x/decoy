@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from decoy.privacy.types import ErasureSubjectKind
+from decoy.privacy.types import ErasureSubjectKind, TelemetryErasure
 from decoy.schemas import Schema
 
 
@@ -27,3 +27,6 @@ class ErasureResult(Schema):
     iocs_deleted: int = 0
     handoff_credentials_redacted: int = 0
     operations_redacted: int = 0
+    telemetry: TelemetryErasure = TelemetryErasure.NOT_CONFIGURED
+    """The analytics plane's copy (ClickHouse): `pending` in a preview, then `deleted` or
+    `failed`. A failure never undoes the Postgres erasure; repeat the request to retry."""

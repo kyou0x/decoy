@@ -12,7 +12,7 @@ import uuid
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,9 @@ from decoy.dataset.types import (
     SessionRow,
 )
 from decoy.db.models import Decoy, Event, LabRun, LabScenario, Session
+
+if TYPE_CHECKING:
+    from decoy.privacy.pseudonym import Pseudonymizer as WorkspacePseudonymizer
 
 SCORE_NAMES = ("malicious", "automation", "ai_agent", "credential_exposure", "lateral_movement")
 PROVIDER_KINDS = ("local", "anthropic", "openai_compatible")
@@ -53,6 +56,26 @@ class Pseudonymizer:
     def __init__(self, key: bytes | None):
         self.key = key
         self._cache: dict[str, str] = {}
+        self.internal: WorkspacePseudonymizer | None = None
+        """The workspace's privacy view (`decoy.privacy`) when it pseudonymizes: internal
+        sources also lose usernames, typed passwords and secret headers, and keep a
+        workspace pseudonym for their address when this export key is off."""
+
+    def internal_ip(self, value: str) -> str:
+        """`ip()`, falling back to the workspace pseudonym of an internal address."""
+        if self.key is None and self.internal is not None:
+            return self.internal.text(value)
+        return self.ip(value)
+
+    def event_request(self, e: Event) -> dict[str, Any]:
+        """The event's request with the workspace privacy rules applied (before `scrub`)."""
+        request = e.request or {}
+        if self.internal is None:
+            return request
+        _, req, _ = self.internal.event(
+            e.src_ip, request, None, bool(e.canary_hit), keep_ip=self.key is not None
+        )
+        return req
 
     @property
     def enabled(self) -> bool:
@@ -186,7 +209,7 @@ def event_row(
         sensor_id=_id(e.sensor_id),
         protocol=str(e.protocol),
         action=str(e.action),
-        src_ip=p.ip(e.src_ip),
+        src_ip=p.internal_ip(e.src_ip),
         src_port=e.src_port,
         user_agent=None if e.user_agent is None else p.text(e.user_agent),
         canary_hit=bool(e.canary_hit),
@@ -194,7 +217,7 @@ def event_row(
         credential_used=bool(e.credential_used),
         response_code=e.response_code,
         latency_ms=e.latency_ms,
-        request_json=_json(p.scrub(e.request or {})),
+        request_json=_json(p.scrub(p.event_request(e))),
         fingerprint_json=_json(p.scrub(e.fingerprint or {})),
         session_classification=None if s is None else str(s.classification),
         session_intent=None if s is None or s.intent is None else str(s.intent),
@@ -207,14 +230,14 @@ def session_row(s: Session, label: RunLabel | None, p: Pseudonymizer) -> Session
     return SessionRow(
         session_id=str(s.id),
         workspace_id=str(s.workspace_id),
-        actor_key=p.text(s.actor_key),
+        actor_key=p.internal_ip(s.actor_key),
         first_seen_at=s.first_seen_at,
         last_seen_at=s.last_seen_at,
         event_count=s.event_count,
         status=str(s.status),
         classification=str(s.classification),
         intent=None if s.intent is None else str(s.intent),
-        src_ips=[p.ip(ip) for ip in s.src_ips or []],
+        src_ips=[p.internal_ip(ip) for ip in s.src_ips or []],
         decoy_ids=[str(d) for d in s.decoy_ids or []],
         techniques=sorted(
             {
