@@ -356,6 +356,9 @@ class SensorDecoyConfig(_Contract):
     lures: list[SensorLure] = Field(default_factory=list)
     """Lures for enabled layers. Empty = serve plain decoy content (lures disabled)."""
     tarpit: SensorTarpitConfig = Field(default_factory=SensorTarpitConfig)
+    bait_seed: str = ""
+    """Per-decoy seed of the rendered bait profile (hosts, account, buckets, keys; see
+    docs/bait.md). Derived from `DECOY__LURE_SEED` + decoy id, never the raw seed."""
 
 
 class SensorConfig(_Contract):

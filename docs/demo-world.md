@@ -53,6 +53,12 @@ Edge sensors: `edge-gru-01`, `edge-gru-02`, `edge-iad-01`, `edge-fra-01`,
 AWS accounts (fake 12-digit): prod `482913057716`, staging `733105298440`.
 S3 buckets: `tessiva-prod-backups`, `tessiva-pix-ledger-archive`, `tessiva-ci-artifacts`.
 
+These names are for seeded data, docs and mocks. The running SSH, AWS and MCP
+decoys render their own hosts, network, account, buckets and users for each
+install from the configured Tessiva domains. They look like the same bank but
+are not these exact values (see [bait.md](bait.md)). A decoy setting such as
+`account_id` pins a value.
+
 ## IP policy (kept on purpose)
 
 - Attacker / external IPs: **only** RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`,

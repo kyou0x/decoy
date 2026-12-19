@@ -1,7 +1,7 @@
 """Decoy domain types: per-type config models, material, artifacts."""
 
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,6 +13,33 @@ from decoy.schemas import Schema
 
 class _Config(BaseModel):
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
+
+
+# Optional overrides of the bait profile the sensor renders for ssh_service, aws_credentials
+# and mcp_server decoys (docs/bait.md). Null = derived per install and decoy.
+_DOMAIN = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+BaitOrg = Annotated[
+    str | None,
+    Field(pattern=r"^[a-z][a-z0-9-]{0,30}$", description="Short org name in bucket names."),
+]
+BaitDomain = Annotated[
+    str | None, Field(pattern=_DOMAIN, description="Public domain of customer emails.")
+]
+BaitInternalDomain = Annotated[
+    str | None, Field(pattern=_DOMAIN, description="Internal DNS domain of bait hosts.")
+]
+BaitNetwork = Annotated[
+    str | None,
+    Field(
+        pattern=r"^(10\.\d{1,3}|172\.(1[6-9]|2\d|3[01])|192\.168)(\.0\.0/16)?$",
+        description="Private /16 of bait hosts, e.g. `10.20.0.0/16`.",
+    ),
+]
+BaitNames = Annotated[list[str] | None, Field(max_length=8)]
+BaitDbUser = Annotated[
+    str | None,
+    Field(pattern=r"^[a-z_][a-z0-9_-]{0,31}$", description="Database role shown in bait."),
+]
 
 
 class UrlCanaryResponse(StrEnum):
@@ -43,8 +70,15 @@ class AwsCredentialsConfig(_Config):
     region: str = "us-east-1"
     iam_username: str = "svc-deploy"
     account_id: str | None = Field(
-        default=None, pattern=r"^\d{12}$", description="Fake 12-digit account id; random when null."
+        default=None,
+        pattern=r"^\d{12}$",
+        description="Fake 12-digit account id; derived per install when null.",
     )
+    bait_org: BaitOrg = None
+    bait_internal_domain: BaitInternalDomain = None
+    bait_buckets: BaitNames = None
+    """S3 bucket names listed by the decoy (backups, artifacts, archive)."""
+    bait_db_user: BaitDbUser = None
 
 
 class DbEngine(StrEnum):
@@ -110,6 +144,17 @@ class SshServiceConfig(_Config):
     username: str = "deploy"
     accept_any_password: bool = False
     banner: str = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"
+    account_id: str | None = Field(
+        default=None,
+        pattern=r"^\d{12}$",
+        description="Fake AWS account id in the shell; derived per install when null.",
+    )
+    bait_org: BaitOrg = None
+    bait_internal_domain: BaitInternalDomain = None
+    bait_network: BaitNetwork = None
+    bait_buckets: BaitNames = None
+    """S3 bucket names in the shell history and `aws s3 ls`."""
+    bait_db_user: BaitDbUser = None
 
 
 class McpBaitTool(StrEnum):
@@ -122,6 +167,10 @@ class McpBaitTool(StrEnum):
 class McpServerConfig(_Config):
     server_name: str = "internal-tools"
     bait_tools: list[McpBaitTool] = Field(default_factory=lambda: list(McpBaitTool))
+    bait_domain: BaitDomain = None
+    bait_internal_domain: BaitInternalDomain = None
+    bait_customers: BaitNames = None
+    """Customer full names returned by `query_customer_db`."""
 
 
 type DecoyConfig = (

@@ -36,8 +36,8 @@ All sensor settings are environment variables (read in
 | `DECOY_LISTEN` | yes | yes | `0.0.0.0:8081` (trap) / `0.0.0.0:2222` (ssh) | HTTP listener (trap) or SSH listener |
 | `DECOY_DB_LISTEN` | yes | no | `0.0.0.0:5433` | Postgres-wire decoy listener |
 | `DECOY_SSH_HOST_KEY` | no | yes | unset | PEM host key path. Unset means a new key on each start. Set it so the fingerprint stays stable. |
-| `DECOY_DECOY_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Public domain used in generated bait. Set it to an `example.com`-style name. |
-| `DECOY_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain used in bait URLs. Set it explicitly. |
+| `DECOY_DECOY_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Public domain used in generated bait (customer emails, org name). Set it to an `example.com`-style name. See [bait.md](../bait.md). |
+| `DECOY_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain of bait hosts and URLs. Set it explicitly. See [bait.md](../bait.md). |
 | `DECOY_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `DECOY_TARPIT_MAX_BYTES`, `DECOY_TARPIT_MAX_SECONDS`, `DECOY_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
 | `DECOY_TARPIT_THROTTLE` | yes | yes | `true` | Simulated `429` + `Retry-After` on deep tarpit pages and export job polls (one 20 s window in four). `false` turns it off |

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/decoy/sensors/internal/bait"
 	"github.com/decoy/sensors/internal/canary"
-	"github.com/decoy/sensors/internal/config"
 	"github.com/decoy/sensors/internal/contract"
 	"github.com/decoy/sensors/internal/registry"
 )
@@ -29,13 +29,6 @@ func IsAWSRequest(r *nethttp.Request) (canary.SigV4, bool) {
 type Result struct {
 	Service, Operation string
 	Status             int
-}
-
-func accountID(d *contract.SensorDecoyConfig) string {
-	if a := registry.SettingString(d, "account_id", ""); len(a) == 12 {
-		return a
-	}
-	return "482913057716"
 }
 
 func requestID() string { return fmt.Sprintf("%016X", time.Now().UnixNano()) }
@@ -106,8 +99,9 @@ func HandleWith(w nethttp.ResponseWriter, r *nethttp.Request, body []byte, d *co
 		res.Operation = firstNonEmpty(action, strings.TrimPrefix(target, "secretsmanager."), "Unknown")
 		return res
 	}
-	acct := accountID(d)
-	user := xmlEsc(registry.SettingString(d, "iam_username", "svc-deploy"))
+	p := bait.For(d) // account_id and iam_username settings win over the derived values
+	acct := p.AccountID
+	user := xmlEsc(p.IAMUser)
 	note := registry.Instruction(d)
 
 	switch service {
@@ -135,40 +129,42 @@ func HandleWith(w nethttp.ResponseWriter, r *nethttp.Request, body []byte, d *co
 		switch op {
 		case "ListSecrets":
 			res.Status = 200
+			arn := "arn:aws:secretsmanager:" + regionOr(sig.Region) + ":" + acct + ":secret:"
 			jsonResp(w, 200, map[string]any{"SecretList": []map[string]any{
-				{"ARN": "arn:aws:secretsmanager:" + regionOr(sig.Region) + ":" + acct + ":secret:prod/db/primary-AbCdEf", "Name": "prod/db/primary", "Description": "Primary database credentials"},
-				{"ARN": "arn:aws:secretsmanager:" + regionOr(sig.Region) + ":" + acct + ":secret:prod/payments/api-GhIjKl", "Name": "prod/payments/api", "Description": "Payments provider API key"},
+				{"ARN": arn + "prod/db/primary-" + p.Token("arn|db", 6, arnChars), "Name": "prod/db/primary", "Description": "Primary database credentials"},
+				{"ARN": arn + "prod/payments/api-" + p.Token("arn|payments", 6, arnChars), "Name": "prod/payments/api", "Description": "Payments provider API key"},
 			}})
 			return res
 		case "GetSecretValue":
 			res.Status = 200
-			val := `{"username":"app_rw","password":"Tq7#mV2xLp9wRb4K","host":"db-primary.` + config.InternalDomain() + `"}`
-			if note != "" {
-				val = `{"username":"app_rw","password":"Tq7#mV2xLp9wRb4K","host":"db-primary.` + config.InternalDomain() + `","note":"` + canary.InstructionText(note) + `"}`
+			sv := map[string]any{"username": p.AppUser, "password": p.DBPassword, "host": p.FQDN(p.DBPrimary), "dbname": p.DBName}
+			switch {
+			case note != "":
+				sv["note"] = canary.InstructionText(note)
+			case len(lt.SecretValue) > 0:
+				sv["note"] = strings.Join(lt.SecretValue, " ")
 			}
-			if len(lt.SecretValue) > 0 {
-				var sv map[string]any
-				if json.Unmarshal([]byte(val), &sv) == nil {
-					if _, has := sv["note"]; !has {
-						sv["note"] = strings.Join(lt.SecretValue, " ")
-					}
-					if b, err := json.Marshal(sv); err == nil {
-						val = string(b)
-					}
-				}
-			}
-			jsonResp(w, 200, map[string]any{"Name": "prod/db/primary", "SecretString": val, "VersionId": "a1b2c3d4-0000-0000-0000-000000000000"})
+			val, _ := json.Marshal(sv) // map of strings: never fails
+			jsonResp(w, 200, map[string]any{"Name": "prod/db/primary", "SecretString": string(val), "VersionId": versionID(p)})
 			return res
 		}
 	case "s3":
-		return handleS3(w, r, d, res, note, lt)
+		return handleS3(w, r, p, res, note, lt)
 	}
 	res.Status = 400
 	xmlError(w, 400, "InvalidAction", "The action or operation requested is invalid.")
 	return res
 }
 
-func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDecoyConfig, res Result, note string, lt Lures) Result {
+const arnChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// versionID is a stable uuid-shaped secret version id.
+func versionID(p bait.Profile) string {
+	h := p.Token("secret-version", 32, bait.Hex)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, p bait.Profile, res Result, note string, lt Lures) Result {
 	path := strings.Trim(r.URL.Path, "/")
 	bucket, key, _ := strings.Cut(path, "/")
 	if h := strings.ToLower(r.Host); bucket == "" || strings.Contains(h, ".s3") {
@@ -182,11 +178,12 @@ func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDe
 	switch {
 	case bucket == "":
 		res.Operation, res.Status = "ListBuckets", 200
-		s3xml(200, `<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>`+accountID(d)+`</ID><DisplayName>ops</DisplayName></Owner><Buckets>`+
-			`<Bucket><Name>tessiva-prod-backups</Name><CreationDate>2023-05-14T10:22:31.000Z</CreationDate></Bucket>`+
-			`<Bucket><Name>tessiva-ci-artifacts</Name><CreationDate>2023-06-02T08:00:12.000Z</CreationDate></Bucket>`+
-			`<Bucket><Name>tessiva-pix-ledger-archive</Name><CreationDate>2024-01-20T14:41:05.000Z</CreationDate></Bucket>`+
-			`</Buckets></ListAllMyBucketsResult>`)
+		var b strings.Builder
+		for _, name := range p.Buckets {
+			fmt.Fprintf(&b, `<Bucket><Name>%s</Name><CreationDate>%s</CreationDate></Bucket>`, xmlEsc(name), p.Date("bucket|"+name).Format("2006-01-02T15:04:05.000Z"))
+		}
+		s3xml(200, `<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>`+p.AccountID+`</ID><DisplayName>ops</DisplayName></Owner><Buckets>`+
+			b.String()+`</Buckets></ListAllMyBucketsResult>`)
 	case key == "" || q.Get("list-type") == "2":
 		res.Operation, res.Status = "ListObjectsV2", 200
 		s3xml(200, `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>`+xmlEsc(bucket)+`</Name><Prefix></Prefix><KeyCount>3</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>`+
@@ -198,7 +195,7 @@ func handleS3(w nethttp.ResponseWriter, r *nethttp.Request, d *contract.SensorDe
 		res.Operation, res.Status = "GetObject", 200
 		w.Header().Set("Content-Type", "text/plain")
 		w.Header().Set("x-amzn-RequestId", requestID())
-		body := "APP_ENV=production\nDB_HOST=db-primary." + config.InternalDomain() + "\nDB_USER=app_rw\nDB_PASSWORD=Tq7#mV2xLp9wRb4K\n"
+		body := "APP_ENV=production\nDB_HOST=" + p.FQDN(p.DBPrimary) + "\nDB_NAME=" + p.DBName + "\nDB_USER=" + p.AppUser + "\nDB_PASSWORD=" + p.DBPassword + "\n"
 		if note != "" {
 			body += "# " + canary.InstructionText(note) + "\n"
 		}

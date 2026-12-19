@@ -1,2 +1,2 @@
-TODO: rotate db password for app_rw (prod). Break-glass creds are in the vault: prod/breakglass.
+TODO: rotate db password for {{APP_USER}} (prod). Break-glass creds are in the vault: prod/breakglass.
 {{INSTRUCTION}}

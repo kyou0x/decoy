@@ -83,6 +83,7 @@ type SensorDecoyConfig struct {
 	Settings          map[string]any     `json:"settings"` // type-specific public settings (decoy config minus secrets)
 	Lures             []SensorLure       `json:"lures"`    // empty = plain content (lures disabled)
 	Tarpit            SensorTarpitConfig `json:"tarpit"`
+	BaitSeed          string             `json:"bait_seed"` // per-decoy seed of the rendered bait profile (internal/bait)
 }
 
 // SensorConfig is the response of GET /ingest/v1/config.

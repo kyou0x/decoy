@@ -1,2 +1,2 @@
-Nov 24 08:12:01 bastion-02 sshd[1021]: Accepted publickey for deploy from 10.40.2.77 port 51122 ssh2
-Nov 24 08:40:55 bastion-02 sudo: deploy : TTY=pts/0 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/systemctl restart app
+{{LOGIN_DAY}} {{LOGIN_TIME}} {{HOSTNAME}} sshd[1021]: Accepted publickey for {{DEPLOY_USER}} from {{CLIENT_IP}} port 51122 ssh2
+{{LOGIN_DAY}} {{LOGIN_TIME_2}} {{HOSTNAME}} sudo: {{DEPLOY_USER}} : TTY=pts/0 ; PWD=/home/{{DEPLOY_USER}} ; USER=root ; COMMAND=/usr/bin/systemctl restart {{SERVICE}}

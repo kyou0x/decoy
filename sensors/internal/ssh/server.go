@@ -15,14 +15,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/decoy/sensors/internal/bait"
 	"github.com/decoy/sensors/internal/contract"
 	"github.com/decoy/sensors/internal/emit"
 	"github.com/decoy/sensors/internal/lure"
 	"github.com/decoy/sensors/internal/registry"
 	gossh "golang.org/x/crypto/ssh"
 )
-
-const defaultBanner = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"
 
 type Server struct {
 	Reg *registry.Holder
@@ -95,13 +94,12 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 	var matched *contract.SensorDecoyConfig
 	var user, pass, clientVer string
 
-	banner := defaultBanner
-	if r := s.Reg.Get(); len(r.OfType(contract.DecoyTypeSSHService)) > 0 {
-		banner = registry.SettingString(r.OfType(contract.DecoyTypeSSHService)[0], "banner", defaultBanner)
+	// The banner is sent before auth: it is the first ssh decoy's (setting or profile).
+	var first *contract.SensorDecoyConfig
+	if all := s.Reg.Get().OfType(contract.DecoyTypeSSHService); len(all) > 0 {
+		first = all[0]
 	}
-	if !strings.HasPrefix(banner, "SSH-2.0-") {
-		banner = defaultBanner
-	}
+	banner := bait.For(first).Banner
 
 	authEvent := func(md gossh.ConnMetadata, cred, password string, decoy *contract.SensorDecoyConfig, ok bool) {
 		ev := emit.New(contract.ProtocolSSH, contract.ActionSSHAuth, src)
@@ -160,7 +158,6 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 	ev.Response = &contract.ResponseDetails{Status: 0}
 	s.Out.Emit(ev)
 
-	host := registry.SettingString(matched, "hostname", "bastion-02")
 	// Idle sessions are cut after 10 minutes.
 	timer := time.AfterFunc(10*time.Minute, func() { _ = conn.Close() })
 	defer timer.Stop()
@@ -174,7 +171,7 @@ func (s *Server) handle(nc net.Conn, key gossh.Signer) {
 		if err != nil {
 			continue
 		}
-		go s.session(ch, creqs, src, matched, user, pass, clientVer, host)
+		go s.session(ch, creqs, src, matched, user, pass, clientVer)
 	}
 }
 
@@ -210,9 +207,9 @@ func findToken(tokens []string, s string) string {
 func crlf(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
 
 func (s *Server) session(ch gossh.Channel, reqs <-chan *gossh.Request, src contract.EventSource,
-	d *contract.SensorDecoyConfig, user, pass, ver, host string) {
+	d *contract.SensorDecoyConfig, user, pass, ver string) {
 	defer ch.Close()
-	sh, motd := s.buildShell(src, d, user, ver, host)
+	sh, motd := s.buildShell(src, d, user, ver)
 	pty := false
 	for req := range reqs {
 		switch req.Type {
@@ -256,7 +253,8 @@ func sendExit(ch gossh.Channel, code uint32) {
 
 func (s *Server) interactive(ch gossh.Channel, sh *shell, pty bool, src contract.EventSource,
 	d *contract.SensorDecoyConfig, user, pass, ver, motd string) {
-	_, _ = io.WriteString(ch, crlf("Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0-45-generic x86_64)\n\nLast login: Sun Nov 24 08:12:01 2024 from 10.0.12.77\n"))
+	_, _ = io.WriteString(ch, crlf(fmt.Sprintf("Welcome to Ubuntu 24.04 LTS (GNU/Linux %s x86_64)\n\nLast login: %s from %s\n",
+		sh.p.Kernel, sh.p.LastLogin.Format("Mon Jan _2 15:04:05 2006"), sh.p.ClientIP)))
 	if motd != "" {
 		_, _ = io.WriteString(ch, crlf("\n"+motd+"\n"))
 	}
@@ -319,23 +317,24 @@ func (s *Server) limiter() *lure.Limiter {
 // get the configured lure files layered over the fake filesystem (motd,
 // README, .bash_history lines, notes) and, when allowed, the procedural
 // /srv/archive tree for the L4 `find` tarpit. Only config text is used.
-func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver, host string) (*shell, string) {
-	v := vfs{instruction: registryInstruction(d)}
+func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyConfig, user, ver string) (*shell, string) {
+	p := bait.For(d)
+	v := newVFS(p, registryInstruction(d))
 	reg := s.Reg.Get()
 	if d == nil || reg.IsExempt(src.IP, ver) {
-		return newShell(user, host, v), ""
+		return newShell(user, p, v), ""
 	}
-	vars := lure.Vars{Host: host}
+	vars := lure.Vars{Host: registry.SettingString(d, "hostname", p.Bastion)}
 	v.overlay = map[string]string{}
 	motd := strings.Join(lure.Texts(d, contract.LureChannelSSHMotd, vars), "\n")
 	if motd != "" {
 		v.overlay["/etc/motd"] = motd + "\n"
 	}
 	if ts := lure.Texts(d, contract.LureChannelSSHReadme, vars); len(ts) > 0 {
-		v.overlay["/home/deploy/README"] = strings.Join(ts, "\n\n") + "\n"
+		v.overlay[v.home+"/README"] = strings.Join(ts, "\n\n") + "\n"
 	}
 	if ts := lure.Texts(d, contract.LureChannelSSHBashHistory, vars); len(ts) > 0 {
-		v.overlay["/home/deploy/.bash_history"] = strings.Join(ts, "\n") + "\n"
+		v.overlay[v.home+"/.bash_history"] = strings.Join(ts, "\n") + "\n"
 	}
 	for i, t := range lure.Texts(d, contract.LureChannelSSHFile, vars) {
 		name := "/opt/app/NOTES.txt"
@@ -344,7 +343,7 @@ func (s *Server) buildShell(src contract.EventSource, d *contract.SensorDecoyCon
 		}
 		v.overlay[name] = t + "\n"
 	}
-	sh := newShell(user, host, v)
+	sh := newShell(user, p, v)
 	lim := s.limiter()
 	if lim.Enabled(d.Tarpit) {
 		sh.fs.archive, sh.fs.archiveSeed = true, d.Tarpit.Seed
