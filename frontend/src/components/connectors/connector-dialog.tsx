@@ -53,6 +53,7 @@ type Field = {
   secret: boolean;
   required: boolean;
   hint?: string;
+  initial: unknown;
 };
 
 /** Config fields from the connector's JSON Schema (strings, integers, booleans). */
@@ -72,6 +73,7 @@ function fieldsOf(kind: ConnectorKind): Field[] {
       secret: variant?.format === "password",
       required: (schema.required ?? []).includes(name),
       hint: p.description,
+      initial: p.default,
     };
   });
 }
@@ -107,7 +109,7 @@ export function ConnectorDialog({
     setQuota(existing?.daily_quota ?? 500);
     const init: Record<string, string | boolean> = {};
     for (const f of fieldsOf(kind)) {
-      const v = existing?.config[f.name];
+      const v = existing ? existing.config[f.name] : f.initial;
       if (f.kind === "boolean") init[f.name] = v === true;
       else init[f.name] = v === undefined || v === null ? "" : String(v);
     }

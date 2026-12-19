@@ -26,6 +26,7 @@ dependencies = [
     "anthropic==2.14.0",
     "fastmcp==4.2.6",
     "signxml==5.4.1",
+    "maxminddb==3.3.0",
 ]
 
 [dependency-groups]

@@ -76,8 +76,27 @@ def routable(value: str) -> bool:
         return True  # not an address (URL, fingerprint): the connector decides
 
 
-def http_client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=HTTP_TIMEOUT_S, headers={"User-Agent": USER_AGENT})
+def http_client(verify: bool = True) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=HTTP_TIMEOUT_S, headers={"User-Agent": USER_AGENT}, verify=verify
+    )
+
+
+class HttpPool:
+    """Shared clients for one sweep; a connector with `verify_tls: false` (self-hosted
+    MISP or LAPI with an internal CA) gets its own unverified client."""
+
+    def __init__(self) -> None:
+        self._clients: dict[bool, httpx.AsyncClient] = {}
+
+    def get(self, verify: bool) -> httpx.AsyncClient:
+        if verify not in self._clients:
+            self._clients[verify] = http_client(verify)
+        return self._clients[verify]
+
+    async def aclose(self) -> None:
+        for c in self._clients.values():
+            await c.aclose()
 
 
 def remaining_quota(row: ConnectorInstance, today: date) -> int:
@@ -101,11 +120,12 @@ def _ok(row: ConnectorInstance, now: datetime) -> None:
     row.last_status, row.last_status_at, row.last_error = DeliveryStatus.SUCCESS, now, None
 
 
-def _instance(row: ConnectorInstance, http: httpx.AsyncClient) -> Connector | None:
+def _instance(row: ConnectorInstance, pool: HttpPool) -> Connector | None:
     cls = registry.get(row.kind)
     if cls is None:
         return None
-    return cls(cfgsec.decrypt(cls.config_model, row.config), http)
+    config = cfgsec.decrypt(cls.config_model, row.config)
+    return cls(config, pool.get(getattr(config, "verify_tls", True) is not False))
 
 
 async def _enabled(db: AsyncSession, capability: Capability) -> list[ConnectorInstance]:
@@ -121,10 +141,10 @@ async def _enabled(db: AsyncSession, capability: Capability) -> list[ConnectorIn
 # --- Enrichment --------------------------------------------------------------------
 
 
-async def enrich_sweep(db: AsyncSession, http: httpx.AsyncClient, now: datetime) -> int:
+async def enrich_sweep(db: AsyncSession, pool: HttpPool, now: datetime) -> int:
     done = 0
     for row in await _enabled(db, Capability.ENRICH):
-        conn = _instance(row, http)
+        conn = _instance(row, pool)
         budget = min(ENRICH_BATCH, remaining_quota(row, now.date()))
         if conn is None or budget == 0 or not conn.enrich_types:
             continue
@@ -308,12 +328,12 @@ async def plan_actions(db: AsyncSession, now: datetime) -> int:
     return planned
 
 
-async def execute_actions(db: AsyncSession, http: httpx.AsyncClient, now: datetime) -> int:
+async def execute_actions(db: AsyncSession, pool: HttpPool, now: datetime) -> int:
     executed = 0
     rows = list(await db.scalars(select(ConnectorInstance).where(ConnectorInstance.enabled)))
     for row in rows:
         budget = min(EXECUTE_BATCH, remaining_quota(row, now.date()))
-        conn = _instance(row, http)
+        conn = _instance(row, pool)
         if conn is None or budget == 0:
             continue
         actions: Sequence[ConnectorAction] = list(
@@ -361,8 +381,11 @@ async def execute_actions(db: AsyncSession, http: httpx.AsyncClient, now: dateti
 async def run_connectors(db: AsyncSession, now: datetime | None = None) -> tuple[int, int, int]:
     """One worker sweep: (enriched, planned, executed)."""
     now = now or datetime.now(UTC)
-    async with http_client() as http:
-        enriched = await enrich_sweep(db, http, now)
+    pool = HttpPool()
+    try:
+        enriched = await enrich_sweep(db, pool, now)
         planned = await plan_actions(db, now)
-        executed = await execute_actions(db, http, now)
+        executed = await execute_actions(db, pool, now)
+    finally:
+        await pool.aclose()
     return enriched, planned, executed

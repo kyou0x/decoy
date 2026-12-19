@@ -68,7 +68,9 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[httpx.Request]]:
         return httpx.Response(200, json={"data": {"abuseConfidenceScore": 95}})
 
     monkeypatch.setattr(
-        runner, "http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        runner,
+        "http_client",
+        lambda verify=True: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     yield calls
     crypto._fernet.cache_clear()  # pyright: ignore[reportPrivateUsage]
