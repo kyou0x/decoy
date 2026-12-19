@@ -38,11 +38,44 @@ pass `state=expired`, `state=revoked` or several `state` values to include other
 The CSV carries `valid_until` and `revoked_at` columns. STIX indicators carry
 `valid_from`, `valid_until` and, once revoked, `revoked: true`.
 
+## Block feeds
+
+Firewalls, proxies and DNS filters can pull active indicators as plain-text lists
+(external dynamic lists): one entry per line, no comments.
+
+| Feed | URL | Entries |
+|---|---|---|
+| Addresses | `/api/v1/workspaces/{id}/feeds/ip` | IPv4 and IPv6 |
+| Domains | `/api/v1/workspaces/{id}/feeds/domain` | host names from URL indicators |
+| URLs | `/api/v1/workspaces/{id}/feeds/url` | `host/path` without the scheme (PAN-OS, FortiGate style) |
+
+Feeds are off until an admin enables them on the IOCs page or with
+`PUT .../feed-settings`. Enabling requires an **allowlist**: your own egress
+addresses, partners, CDNs and providers you depend on (addresses, networks or
+domains; a domain covers its subdomains). On top of it, a feed never lists:
+
+- addresses that are not globally routable (private, loopback, link-local,
+  CGNAT, documentation, multicast, reserved);
+- the hosts of this Decoy install (UI, API, public trap, SSH and database);
+- the networks of enabled known actors, and indicators last seen in a session of
+  a known actor;
+- revoked or expired indicators, and indicators below `min_confidence`
+  (default 40).
+
+Entries are deduplicated, newest first, capped at `max_entries` (default 10 000).
+Values with whitespace or control characters are dropped so one line is always one
+entry. Authenticate with a workspace API key as `Authorization: Bearer dk_...` or as
+the Basic auth password (any username), which most firewalls support. Responses
+allow caching for 5 minutes.
+
+Blocking is still your decision: review the allowlist before pointing an enforcing
+device at a feed, and start in alert-only mode if the device has one.
+
 ## TAXII 2.1
 
 A read-only TAXII 2.1 server lives at `/taxii2/`; each workspace is one collection
 (`collection_id` = workspace id), read with a workspace API key
-(`Authorization: Bearer dk_...`).
+(`Authorization: Bearer dk_...`, or the Basic auth password).
 
 Polls are incremental: an object's `date_added` is the last time its indicator
 changed (new sighting, longer validity, revocation), so a client that sends

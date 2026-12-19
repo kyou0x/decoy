@@ -169,6 +169,10 @@ class Workspace(TimestampedBase):
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
     """`decoy.engine.types.PrecisionSettings` (`{}` = defaults)."""
+    feed_settings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`decoy.feeds.types.FeedSettings` (`{}` = defaults: block feeds off)."""
 
 
 class ApiKey(TimestampedBase):

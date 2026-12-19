@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Block feeds: plain-text lists of active addresses, domains and URLs for
+  firewalls and proxies (`.../feeds/ip|domain|url`), off by default.
+  Enabling requires an allowlist; non-routable addresses, the install's own
+  hosts, known actors, and revoked or expired indicators are never listed
+  (migration `0013`). API keys are also accepted as the Basic auth
+  password (feeds and TAXII).
 - IOC lifecycle: every indicator has a `valid_until` (last sighting plus
   30 days for addresses and URLs up to 365 for tokens), a state (`active`,
   `expired`, `revoked`) and can be revoked or restored with a reason

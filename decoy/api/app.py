@@ -19,6 +19,7 @@ from decoy.db.engine import dispose_engine, get_async_session_context_manager
 from decoy.decoys.router import catalog_router as decoy_types_router
 from decoy.decoys.router import router as decoys_router
 from decoy.events.router import router as events_router
+from decoy.feeds.router import router as feeds_router
 from decoy.graph.router import router as graph_router
 from decoy.ingest.router import router as ingest_router
 from decoy.integrations.router import router as integrations_router
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
         audit_router,
         agents_router,
         iocs_router,
+        feeds_router,
         lure_settings_router,
     ):
         api.include_router(router)
