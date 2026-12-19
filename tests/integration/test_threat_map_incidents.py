@@ -239,7 +239,10 @@ async def world(db: AsyncSession, sensor: Sensor) -> World:
 async def test_threat_map_aggregates_by_country(db: AsyncSession, world: World) -> None:
     tm = await ThreatMapService(db, _role(world.sensor.workspace_id)).get(None)
 
-    assert tm.since == pytest.approx(NOW - timedelta(hours=24), abs=timedelta(minutes=1))
+    # The service clamps to its own clock; NOW is module-import time and drifts in long runs.
+    assert tm.since == pytest.approx(
+        datetime.now(UTC) - timedelta(hours=24), abs=timedelta(minutes=1)
+    )
     t = tm.totals
     assert (t.events, t.sessions, t.live_sessions, t.src_ips, t.countries, t.unknown_events) == (
         8, 4, 1, 4, 3, 1,
@@ -300,7 +303,9 @@ async def test_threat_map_since_window_and_isolation(db: AsyncSession, world: Wo
     assert [o.country for o in narrow.origins] == ["NL"]
     assert (narrow.totals.events, narrow.totals.sessions) == (4, 1)
     clamped = await svc.get(NOW - timedelta(days=100))
-    assert clamped.since == pytest.approx(NOW - timedelta(days=30), abs=timedelta(minutes=1))
+    assert clamped.since == pytest.approx(
+        datetime.now(UTC) - timedelta(days=30), abs=timedelta(minutes=1)
+    )
 
     other = await ThreatMapService(db, _role(world.other.workspace_id)).get(None)
     assert [(o.country, o.events, o.sessions) for o in other.origins] == [("JP", 1, 1)]
