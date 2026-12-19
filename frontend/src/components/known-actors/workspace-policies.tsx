@@ -105,9 +105,7 @@ export function WorkspacePolicies({ workspaceId }: { workspaceId: string }) {
         <Label htmlFor="noise-retention">Sessions without alerts</Label>
         <Select
           value={
-            NOISE_RETENTION.some((r) => r.value === retention)
-              ? retention
-              : OFF
+            NOISE_RETENTION.some((r) => r.value === retention) ? retention : OFF
           }
           disabled={data.alert_scope !== "ai_only"}
           onValueChange={(v) =>
