@@ -83,7 +83,20 @@ attack any system. No hack-back. Enforcement:
   - HTTP `/api/v2/records?page=N` (infinite pagination with `next` links);
   - deep fake directory listings;
   - MCP tool `search_knowledge_base`, which returns long docs plus "call again with page=N+1";
-  - SSH `find /srv/archive`, which returns an endless tree.
+  - SSH `find /srv/archive`, which returns an endless tree;
+  - opaque cursors on `/api/v2/records` (`next_cursor`, `?cursor=`) alongside `?page=N`;
+  - simulated rate limits: deep pages (depth ≥ 3) answer `429` with `Retry-After` in one
+    20-second window in four, derived from the seed and the clock so retries pass and
+    replicas agree (`DECOY_TARPIT_THROTTLE=false` turns it off); MCP tools return an
+    error result naming the delay;
+  - fake asynchronous exports: HTTP `POST /api/v2/exports` returns `202` and a job URL;
+    `GET /api/v2/jobs/{id}` reports progress with `Retry-After` and log lines for 3 to
+    10 minutes, then 20 to 200 CSV parts at `/api/v2/jobs/{id}/result?part=N`; MCP tools
+    `export_records` and `get_export_status` mirror it. Job ids encode their creation
+    time and a seed-bound tag, so nothing is stored. A workspace tarpit time cap shorter
+    than the job ends it as expired;
+  - verbose MCP tool descriptions: with the tarpit on, every tool description carries a
+    long deterministic field reference, so each `tools/list` costs thousands of tokens.
 - Optional slow drip (bytes per second).
 - Each response records `tarpit.bytes` and `tarpit.depth`.
 

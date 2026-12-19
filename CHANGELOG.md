@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- New L4 token-burn surfaces in the trap (Phase 4):
+  - opaque cursors on `/api/v2/records`;
+  - simulated `429` + `Retry-After` on deep tarpit pages (`DECOY_TARPIT_THROTTLE`);
+  - fake asynchronous exports to poll (`POST /api/v2/exports`, `/api/v2/jobs/{id}`, and
+    the MCP tools `export_records`/`get_export_status`);
+  - long field references in MCP tool descriptions.
+
+  All are stateless, bounded by the tarpit caps, and reported as tarpit events on the
+  new lure channels `http_tarpit_jobs` and `mcp_tarpit_jobs`.
 - Optional TLS termination in the trap sensor (`DECOY_TLS_LISTEN`, Helm
   `trap.tls`): an HTTPS listener for the same decoys whose events carry the
   client's JA4 TLS fingerprint and SNI (`fingerprint.ja4`, `tls_sni`). Bring

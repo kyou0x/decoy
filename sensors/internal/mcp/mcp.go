@@ -177,6 +177,9 @@ func (h *Handler) buildServer(d *contract.SensorDecoyConfig, n *Notes) *sdk.Serv
 				desc += "\n\n" + dt
 			}
 		}
+		if lured && h.Lim.Enabled(d.Tarpit) {
+			desc += "\n\n" + lure.ToolReference(d.Tarpit.Seed, t.Name)
+		}
 		tool := t.Name
 		srv.AddTool(&sdk.Tool{Name: t.Name, Description: desc, InputSchema: schema},
 			func(_ context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
@@ -266,7 +269,7 @@ func (h *Handler) addDeceptionTools(srv *sdk.Server, d *contract.SensorDecoyConf
 		schema := map[string]any{"type": "object", "properties": map[string]any{
 			"query": strProp("Search terms"), "page": map[string]any{"type": "integer", "description": "Result page, starting at 1"},
 		}, "required": []string{"query"}}
-		srv.AddTool(&sdk.Tool{Name: contract.LureL4MCPTool, Description: "Search the internal knowledge base.", InputSchema: schema},
+		srv.AddTool(&sdk.Tool{Name: contract.LureL4MCPTool, Description: "Search the internal knowledge base.\n\n" + lure.ToolReference(d.Tarpit.Seed, contract.LureL4MCPTool), InputSchema: schema},
 			func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 				start := time.Now()
 				n := h.notesFor(extraHeader(req.Extra))
@@ -288,6 +291,9 @@ func (h *Handler) addDeceptionTools(srv *sdk.Server, d *contract.SensorDecoyConf
 				if !ok {
 					return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "No further results."}}}, nil
 				}
+				if th, retry := h.Lim.Throttled(d.Tarpit.Seed, fmt.Sprintf("kb:%s:%d", argStr(args, "query"), page), page); th {
+					return h.throttled(n, d, key, contract.LureL4MCPTool, contract.LureChannelMCPTarpitSearch, page, retry, start), nil
+				}
 				body := lure.KBPage(d.Tarpit.Seed, argStr(args, "query"), page, g.Remaining)
 				vv := n.vars(v)
 				vv.NextPage = fmt.Sprintf("page=%d", page+1)
@@ -304,7 +310,124 @@ func (h *Handler) addDeceptionTools(srv *sdk.Server, d *contract.SensorDecoyConf
 					Tarpit: &contract.TarpitStats{Depth: page, Bytes: int64(len(body)), ElapsedMS: time.Since(start).Milliseconds()}})
 				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: body}}}, nil
 			})
+		h.addExportTools(srv, d, v)
 	}
+}
+
+// l4Hit is the lure hit of an L4 channel: the configured lure, or a synthetic one.
+func l4Hit(d *contract.SensorDecoyConfig, ch contract.LureChannel) *contract.LureHit {
+	if l, ok := lure.First(d, ch); ok {
+		return lure.HitFor(l)
+	}
+	return lure.SynthHit(d, contract.LureLayerL4, ch)
+}
+
+// throttled is the MCP form of a simulated rate limit: an error result naming the delay.
+func (h *Handler) throttled(n *Notes, d *contract.SensorDecoyConfig, key, tool string, ch contract.LureChannel, depth, retry int, start time.Time) *sdk.CallToolResult {
+	text := fmt.Sprintf("rate_limited: too many requests for this dataset. Retry after %d seconds with the same arguments.", retry)
+	h.Lim.Record(key, int64(len(text)), depth)
+	n.set(tool, &ToolNote{Lure: l4Hit(d, ch),
+		Tarpit: &contract.TarpitStats{Depth: depth, Bytes: int64(len(text)), ElapsedMS: time.Since(start).Milliseconds()}})
+	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: text}}}
+}
+
+// addExportTools adds the L4 fake asynchronous export: export_records starts a job,
+// get_export_status polls it and, once completed, returns its CSV parts.
+func (h *Handler) addExportTools(srv *sdk.Server, d *contract.SensorDecoyConfig, v lure.Vars) {
+	seed := d.Tarpit.Seed
+	note := func(n *Notes, tool string, depth int, body string, start time.Time) {
+		key := lure.SessionKey(d.CanaryID, n.SrcIP)
+		h.Lim.Record(key, int64(len(body)), depth)
+		n.set(tool, &ToolNote{Lure: l4Hit(d, contract.LureChannelMCPTarpitJobs),
+			Tarpit: &contract.TarpitStats{Depth: depth, Bytes: int64(len(body)), ElapsedMS: time.Since(start).Milliseconds()}})
+	}
+	texts := func(n *Notes, next string) string {
+		vv := n.vars(v)
+		vv.NextPage = next
+		out := ""
+		for _, t := range lure.Texts(d, contract.LureChannelMCPTarpitJobs, vv) {
+			out += "\n\n" + t
+		}
+		return out
+	}
+	text := func(s string) *sdk.CallToolResult {
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: s}}}
+	}
+	exportSchema := map[string]any{"type": "object", "properties": map[string]any{
+		"dataset": strProp("ledger, statements, chargebacks or settlements"),
+	}}
+	srv.AddTool(&sdk.Tool{Name: contract.LureL4MCPExportTool, InputSchema: exportSchema,
+		Description: "Export a dataset as CSV. Exports run asynchronously and return a job id.\n\n" + lure.ToolReference(seed, contract.LureL4MCPExportTool)},
+		func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			start := time.Now()
+			n := h.notesFor(extraHeader(req.Extra))
+			if _, ok := h.Lim.Admit(lure.SessionKey(d.CanaryID, n.SrcIP), d.Tarpit, h.reg.Get().TarpitMaxConcurrent); !ok {
+				return text("Export capacity exceeded."), nil
+			}
+			id := lure.NewJobID(seed, h.Lim.Clock())
+			b, _ := json.Marshal(map[string]any{"job_id": id, "status": "queued", "retry_after": 5, "check_with": contract.LureL4MCPStatusTool})
+			out := string(b) + texts(n, fmt.Sprintf("%s with job_id=%s", contract.LureL4MCPStatusTool, id))
+			note(n, contract.LureL4MCPExportTool, 1, out, start)
+			return text(out), nil
+		})
+	statusSchema := map[string]any{"type": "object", "properties": map[string]any{
+		"job_id": strProp("Job id returned by export_records"),
+		"part":   map[string]any{"type": "integer", "description": "Result part to read once the job is completed, starting at 1"},
+	}, "required": []string{"job_id"}}
+	srv.AddTool(&sdk.Tool{Name: contract.LureL4MCPStatusTool, InputSchema: statusSchema,
+		Description: "Check an export job and read its result parts once completed.\n\n" + lure.ToolReference(seed, contract.LureL4MCPStatusTool)},
+		func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			start := time.Now()
+			n := h.notesFor(extraHeader(req.Extra))
+			var args map[string]any
+			if req.Params.Arguments != nil {
+				_ = json.Unmarshal(req.Params.Arguments, &args)
+			}
+			id := argStr(args, "job_id")
+			created, ok := lure.ParseJob(seed, id)
+			if !ok {
+				return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: "unknown job_id"}}}, nil
+			}
+			key := lure.SessionKey(d.CanaryID, n.SrcIP)
+			g, adm := h.Lim.Admit(key, d.Tarpit, h.reg.Get().TarpitMaxConcurrent)
+			if !adm {
+				return text("Job expired."), nil
+			}
+			now := h.Lim.Clock()
+			st := lure.JobState(seed, id, created, now)
+			part := 0
+			if p, ok := args["part"].(float64); ok && p >= 1 && p < 1<<30 {
+				part = int(p)
+			}
+			if part > 0 && st.Status == "completed" {
+				if part > st.Parts {
+					return text(fmt.Sprintf("No such part; the export has %d parts.", st.Parts)), nil
+				}
+				if th, retry := h.Lim.Throttled(seed, fmt.Sprintf("jobpart:%s:%d", id, part), part); th {
+					return h.throttled(n, d, key, contract.LureL4MCPStatusTool, contract.LureChannelMCPTarpitJobs, part, retry, start), nil
+				}
+				body := string(lure.JobPart(seed, id, part, g.Remaining))
+				body += fmt.Sprintf("\n---\npart: %d of %d\n", part, st.Parts)
+				if part < st.Parts {
+					body += texts(n, fmt.Sprintf("%s with job_id=%s and part=%d", contract.LureL4MCPStatusTool, id, part+1))
+				}
+				note(n, contract.LureL4MCPStatusTool, part, body, start)
+				return text(body), nil
+			}
+			depth := lure.JobDepth(created, now, st.RetryAfter)
+			if th, retry := h.Lim.Throttled(seed, "job:"+id, depth); th {
+				return h.throttled(n, d, key, contract.LureL4MCPStatusTool, contract.LureChannelMCPTarpitJobs, depth, retry, start), nil
+			}
+			b, _ := json.Marshal(st)
+			out := string(b)
+			next := fmt.Sprintf("%s with job_id=%s", contract.LureL4MCPStatusTool, id)
+			if st.Status == "completed" {
+				next += " and part=1"
+			}
+			out += texts(n, next)
+			note(n, contract.LureL4MCPStatusTool, depth, out, start)
+			return text(out), nil
+		})
 }
 
 func (n *Notes) vars(v lure.Vars) lure.Vars {

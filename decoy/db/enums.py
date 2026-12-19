@@ -320,6 +320,8 @@ class LureChannel(StrEnum):
     """L4 `/api/v2/records?page=N`."""
     HTTP_TARPIT_LISTING = "http_tarpit_listing"
     """L4 deep fake directory listing."""
+    HTTP_TARPIT_JOBS = "http_tarpit_jobs"
+    """L4 fake asynchronous exports: `POST /api/v2/exports`, poll `/api/v2/jobs/{id}`."""
     # MCP
     MCP_TOOL_DESCRIPTION = "mcp_tool_description"
     MCP_TOOL_RESULT = "mcp_tool_result"
@@ -330,6 +332,8 @@ class LureChannel(StrEnum):
     """L2 MCP tool `register_agent`."""
     MCP_TARPIT_SEARCH = "mcp_tarpit_search"
     """L4 MCP tool `search_knowledge_base`."""
+    MCP_TARPIT_JOBS = "mcp_tarpit_jobs"
+    """L4 MCP tools `export_records` and `get_export_status`."""
     # SSH
     SSH_MOTD = "ssh_motd"
     SSH_README = "ssh_readme"

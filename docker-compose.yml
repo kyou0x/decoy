@@ -130,6 +130,7 @@ services:
       DECOY_TARPIT_MAX_BYTES: ${DECOY_TARPIT_MAX_BYTES:-52428800}
       DECOY_TARPIT_MAX_SECONDS: ${DECOY_TARPIT_MAX_SECONDS:-1800}
       DECOY_TARPIT_MAX_CONCURRENT: ${DECOY_TARPIT_MAX_CONCURRENT:-20}
+      DECOY_TARPIT_THROTTLE: ${DECOY_TARPIT_THROTTLE:-true}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -159,6 +160,7 @@ services:
       DECOY_TARPIT_MAX_BYTES: ${DECOY_TARPIT_MAX_BYTES:-52428800}
       DECOY_TARPIT_MAX_SECONDS: ${DECOY_TARPIT_MAX_SECONDS:-1800}
       DECOY_TARPIT_MAX_CONCURRENT: ${DECOY_TARPIT_MAX_CONCURRENT:-20}
+      DECOY_TARPIT_THROTTLE: ${DECOY_TARPIT_THROTTLE:-true}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

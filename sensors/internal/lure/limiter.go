@@ -16,6 +16,9 @@ type Caps struct {
 	MaxBytes      int64
 	MaxSeconds    int
 	MaxConcurrent int
+	// Throttle enables simulated 429 responses with Retry-After on deep tarpit pages
+	// (DECOY_TARPIT_THROTTLE, default on).
+	Throttle bool
 }
 
 // CapsFromEnv reads the sensor-side ceilings. Env always wins over config:
@@ -24,10 +27,15 @@ func CapsFromEnv(getenv func(string) string) Caps {
 	c := Caps{
 		Enabled: true, MaxBytes: contract.TarpitDefaultMaxBytes,
 		MaxSeconds: contract.TarpitDefaultMaxSeconds, MaxConcurrent: contract.TarpitDefaultMaxConcurrent,
+		Throttle: true,
 	}
 	switch strings.ToLower(strings.TrimSpace(getenv(contract.EnvTarpitEnabled))) {
 	case "false", "0", "no", "off":
 		c.Enabled = false
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv(contract.EnvTarpitThrottle))) {
+	case "false", "0", "no", "off":
+		c.Throttle = false
 	}
 	if v, err := strconv.ParseInt(getenv(contract.EnvTarpitMaxBytes), 10, 64); err == nil && v > 0 {
 		c.MaxBytes = v
@@ -120,6 +128,17 @@ func (l *Limiter) Stats(key string) (bytes int64, elapsedMS int64) {
 
 // SessionKey identifies a tarpit session: source IP plus decoy.
 func SessionKey(canaryID, ip string) string { return canaryID + "|" + ip }
+
+// Throttled applies the simulated rate limit (see Throttled) when Caps.Throttle is on.
+func (l *Limiter) Throttled(seed, key string, depth int) (bool, int) {
+	if !l.env.Throttle {
+		return false, 0
+	}
+	return Throttled(seed, key, depth, l.Now())
+}
+
+// Clock is the limiter's time source (fake export jobs age with it).
+func (l *Limiter) Clock() time.Time { return l.Now() }
 
 // Enabled reports whether the tarpit may run at all (kill switch and config).
 func (l *Limiter) Enabled(cfg contract.SensorTarpitConfig) bool { return l.env.Enabled && cfg.Enabled }
