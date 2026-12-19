@@ -62,7 +62,8 @@ class RetentionPolicy(_Frozen):
         return self
 
 
-EMPLOYEE_DEFAULT = RetentionPolicy(events_days=30, sessions_days=90, alerts_days=90)
+EMPLOYEE_RECOMMENDED = RetentionPolicy(events_days=30, sessions_days=90, alerts_days=90)
+"""Suggested employee telemetry retention (docs/privacy.md). Opt-in: the default keeps."""
 
 
 class PrivacySettings(_Frozen):
@@ -75,7 +76,8 @@ class PrivacySettings(_Frozen):
     """Sessions matched by a known actor (internal scanners, authorized testers, internal
     agents) are employee telemetry."""
     standard: RetentionPolicy = Field(default_factory=RetentionPolicy)
-    employee: RetentionPolicy = EMPLOYEE_DEFAULT
+    employee: RetentionPolicy = Field(default_factory=RetentionPolicy)
+    """Opt-in (default: keep). Recommended: `EMPLOYEE_RECOMMENDED` (30/90/90 days)."""
     pseudonymize: PseudonymizeMode = PseudonymizeMode.OFF
     legal_hold: bool = False
     """Suspends every deletion of this workspace's data: retention sweeps, partition drops

@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from decoy.db.enums import IocType
 from decoy.iocs.stix import build_bundle, build_csv, build_misp
 from decoy.privacy.pseudonym import IP_PREFIX, REDACTED, USER_PREFIX, Pseudonymizer, networks
-from decoy.privacy.types import EMPLOYEE_DEFAULT, PrivacySettings, RetentionPolicy
+from decoy.privacy.types import EMPLOYEE_RECOMMENDED, PrivacySettings, RetentionPolicy
 
 WS = uuid.UUID("0190a000-0000-7000-8000-000000000001")
 INTERNAL = "198.51.100.0/24"
@@ -130,7 +130,9 @@ def test_exports_respect_pseudonymization(fmt: str) -> None:
 
 def test_settings_defaults_and_validation() -> None:
     s = PrivacySettings.model_validate({})
-    assert s.employee == EMPLOYEE_DEFAULT and s.standard == RetentionPolicy()
+    # Retention is opt-in: upgrading never deletes anything.
+    assert s.employee == RetentionPolicy() and s.standard == RetentionPolicy()
+    assert PrivacySettings(employee=EMPLOYEE_RECOMMENDED).employee.events_days == 30
     assert PrivacySettings(
         internal_cidrs=["198.51.100.7/24", " ", "198.51.100.0/24"]
     ).internal_cidrs == ["198.51.100.0/24"]

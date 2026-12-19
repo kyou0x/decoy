@@ -15,6 +15,7 @@ import {
 import { TableSkeleton } from "@/components/common/table-skeleton";
 import { DnsZoneCard } from "@/components/settings/dns-zone-card";
 import { LuresTab } from "@/components/settings/lures-tab";
+import { PrivacyTab } from "@/components/settings/privacy-tab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -326,6 +327,7 @@ export default function SettingsPage() {
         <TabsList>
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="lures">Lures</TabsTrigger>
+          <TabsTrigger value="privacy">Privacy</TabsTrigger>
         </TabsList>
         <TabsContent value="general" className="space-y-8">
           <Section
@@ -366,6 +368,9 @@ export default function SettingsPage() {
         </TabsContent>
         <TabsContent value="lures">
           <LuresTab workspaceId={workspaceId} canEdit={canEdit} />
+        </TabsContent>
+        <TabsContent value="privacy">
+          <PrivacyTab workspaceId={workspaceId} canEdit={canEdit} />
         </TabsContent>
       </Tabs>
     </PageBody>
