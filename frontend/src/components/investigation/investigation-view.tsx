@@ -1,7 +1,12 @@
 "use client";
 
 import { format } from "date-fns";
-import { BotIcon, ChevronRightIcon, FlaskConicalIcon } from "lucide-react";
+import {
+  BotIcon,
+  ChevronRightIcon,
+  FlaskConicalIcon,
+  WaypointsIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Severity } from "@/client/types.gen";
@@ -409,6 +414,14 @@ export function InvestigationView({ data }: { data: InvestigationData }) {
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] text-foreground hover:bg-accent"
             >
               <BotIcon className="size-3" /> AI agent fingerprint
+            </Link>
+          ) : null}
+          {data.operation ? (
+            <Link
+              href={data.operation.href}
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] text-foreground hover:bg-accent"
+            >
+              <WaypointsIcon className="size-3" /> {data.operation.label}
             </Link>
           ) : null}
           <Link

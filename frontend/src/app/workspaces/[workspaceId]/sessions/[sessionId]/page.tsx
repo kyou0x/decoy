@@ -13,6 +13,7 @@ import type {
 import { eventSummary } from "@/components/sessions/timeline-tab";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKnownActorNames } from "@/hooks/use-known-actors";
+import { operationLabel } from "@/hooks/use-operations";
 import { useEvents, useSession, useSessionGraph } from "@/hooks/use-sessions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorStatus } from "@/lib/api";
@@ -101,6 +102,12 @@ export default function SessionDetailPage() {
       backHref: `/workspaces/${workspaceId}/sessions`,
       agentHref: s.agent_fingerprint_id
         ? `/workspaces/${workspaceId}/agents/${s.agent_fingerprint_id}`
+        : undefined,
+      operation: s.operation_id
+        ? {
+            href: `/workspaces/${workspaceId}/operations/${s.operation_id}`,
+            label: operationLabel(s.operation_id),
+          }
         : undefined,
       rawEvents: events.items,
     };

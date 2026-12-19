@@ -44,6 +44,7 @@ from decoy.engine.context import DecoyInfo
 from decoy.engine.deception import (
     HANDOFF_LINEAGE_PREFIX,
     HandoffRef,
+    dominant_ja4h,
     has_disclosure,
     lure_of,
     tarpit_of,
@@ -63,6 +64,7 @@ from decoy.engine.narrative import (
     generate_narrative,
     template_narrative,
 )
+from decoy.engine.operations import dominant_user_agent
 from decoy.engine.predict.markov import count_transitions
 from decoy.engine.rules.dsl import ActiveRule
 from decoy.engine.rules.loader import builtin_active_rules, effective_rules, load_builtin_rules
@@ -461,6 +463,8 @@ async def analyze_and_store(
         session_id=session.id,
     )
     _apply_analysis(session, analysis)
+    session.ja4h = dominant_ja4h(events) or None
+    session.user_agent = dominant_user_agent(events)
     if new_event is not None:
         # Refresh the agent profile on disclosure, and on every lure or tarpit hit of a
         # session already attributed, so tokens burned show up live, not at close.

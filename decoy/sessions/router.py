@@ -30,6 +30,7 @@ async def sessions_list(
         ScoreName, Query(description="Score that `min_score` applies to.")
     ] = ScoreName.MALICIOUS,
     decoy_id: Annotated[uuid.UUID | None, Query()] = None,
+    operation_id: Annotated[uuid.UUID | None, Query()] = None,
     since: Annotated[datetime | None, Query(description="last_seen_at >= since")] = None,
 ) -> CursorPage[SessionRead]:
     """Sessions ordered by `last_seen_at` desc; the cursor encodes `(last_seen_at, id)`."""
@@ -41,6 +42,7 @@ async def sessions_list(
         min_score=min_score,
         score=score,
         decoy_id=decoy_id,
+        operation_id=operation_id,
         since=since,
     )
 

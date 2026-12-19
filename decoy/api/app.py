@@ -32,6 +32,7 @@ from decoy.lab.router import router as lab_runs_router
 from decoy.lab.router import scenarios_router as lab_scenarios_router
 from decoy.lab.service import seed_scenarios
 from decoy.lures.router import router as lure_settings_router
+from decoy.operations.router import router as operations_router
 from decoy.organizations.router import router as organizations_router
 from decoy.overview.router import router as overview_router
 from decoy.rules.router import router as rules_router
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
         decoys_router,
         events_router,
         sessions_router,
+        operations_router,
         graph_router,
         alerts_router,
         rules_router,

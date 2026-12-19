@@ -273,6 +273,7 @@ class Session(TimestampedBase):
         Index("ix_sessions_workspace_actor_status", "workspace_id", "actor_key", "status"),
         Index("ix_sessions_workspace_lineage", "workspace_id", "credential_lineage"),
         Index("ix_sessions_agent_fingerprint", "agent_fingerprint_id"),
+        Index("ix_sessions_operation", "operation_id"),
     )
 
     workspace_id: Mapped[uuid.UUID] = workspace_fk()
@@ -343,6 +344,41 @@ class Session(TimestampedBase):
         ),
     )
     """Agent fingerprint this session was attributed to (engine, on close or disclosure)."""
+    ja4h: Mapped[str | None] = mapped_column(String(512))
+    """Most frequent sensor JA4H of the session's events (operation clustering)."""
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    """Most frequent User-Agent / SSH client version / MCP client of the session's events."""
+    operation_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("operations.id", ondelete="SET NULL", name="fk_sessions_operation_id"),
+    )
+    """Operation the engine attributed this session to (`decoy.engine.operations`)."""
+
+
+class Operation(TimestampedBase):
+    """Sessions the engine attributes to one operator across addresses and time."""
+
+    __tablename__ = "operations"
+    __table_args__ = (
+        Index("ix_operations_workspace_last_seen", "workspace_id", text("last_seen_at DESC")),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    session_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    src_ips: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, server_default=text("'{}'")
+    )
+    techniques: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[str]: distinct technique ids of the member sessions."""
+    max_malicious: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    evidence: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    """list[`decoy.engine.operations.OperationLink`]: why member sessions are linked."""
 
 
 class Event(TimestampedBase):
