@@ -171,6 +171,7 @@ export function IntegrationDialog({
   const [form, setForm] = useState<FormState>({});
   const [sendIocs, setSendIocs] = useState(false);
   const [iocConfidence, setIocConfidence] = useState(60);
+  const [sendAiFindings, setSendAiFindings] = useState(false);
   const canSendIocs = type !== "slack";
 
   useEffect(() => {
@@ -179,6 +180,7 @@ export function IntegrationDialog({
     setSeverity(existing?.min_severity ?? "high");
     setSendIocs(existing?.send_iocs ?? false);
     setIocConfidence(existing?.ioc_min_confidence ?? 60);
+    setSendAiFindings(existing?.send_ai_findings ?? false);
     const init: FormState = { verify_tls: true };
     if (existing) {
       for (const [k, v] of Object.entries(existing.config)) {
@@ -201,19 +203,22 @@ export function IntegrationDialog({
       },
       onError: (e: unknown) => toast.error(apiErrorMessage(e)),
     };
-    const iocs = canSendIocs
-      ? { send_iocs: sendIocs, ioc_min_confidence: iocConfidence }
-      : {};
+    const extras = {
+      send_ai_findings: sendAiFindings,
+      ...(canSendIocs
+        ? { send_iocs: sendIocs, ioc_min_confidence: iocConfidence }
+        : {}),
+    };
     if (existing) {
       update.mutate(
         {
           id: existing.id,
-          body: { name, config, min_severity: severity, ...iocs },
+          body: { name, config, min_severity: severity, ...extras },
         },
         done,
       );
     } else {
-      create.mutate({ name, config, min_severity: severity, ...iocs }, done);
+      create.mutate({ name, config, min_severity: severity, ...extras }, done);
     }
   }
 
@@ -321,6 +326,24 @@ export function IntegrationDialog({
               ) : null}
             </div>
           ) : null}
+          <div className="flex items-start gap-2 rounded-md border p-3">
+            <Checkbox
+              id="int-send-ai-findings"
+              checked={sendAiFindings}
+              onCheckedChange={(c) => setSendAiFindings(c === true)}
+            />
+            <Label
+              htmlFor="int-send-ai-findings"
+              className="flex-col items-start gap-0.5"
+            >
+              Also send AI findings
+              <span className="text-xs font-normal text-muted-foreground">
+                One of your internal AI agents obeyed a planted lure (event
+                ai_finding.created), for the team that owns the agent. Only
+                findings created after enabling.
+              </span>
+            </Label>
+          </div>
         </DialogBody>
         <DialogFooter>
           <Button size="sm" onClick={submit} disabled={!name || pending}>

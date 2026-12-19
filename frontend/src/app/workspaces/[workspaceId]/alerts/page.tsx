@@ -103,12 +103,20 @@ export default function AlertsPage() {
                   ))}
                   {a.known_actor_id ? (
                     <Link
-                      href={`${base}/known-actors`}
+                      href={
+                        a.policy === "internal_agent"
+                          ? `${base}/ai-findings`
+                          : `${base}/known-actors`
+                      }
                       className="rounded-sm bg-muted px-1.5 py-px hover:underline"
                     >
-                      Known actor:{" "}
-                      {actorNames.get(a.known_actor_id) ?? "deleted"}
-                      {a.policy ? ` (${a.policy})` : ""}
+                      {a.policy === "internal_agent"
+                        ? "Internal agent (AI finding)"
+                        : "Known actor"}
+                      : {actorNames.get(a.known_actor_id) ?? "deleted"}
+                      {a.policy && a.policy !== "internal_agent"
+                        ? ` (${a.policy})`
+                        : ""}
                       {a.original_severity
                         ? `, was ${a.original_severity}`
                         : ""}
