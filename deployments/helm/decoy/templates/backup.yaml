@@ -1,0 +1,91 @@
+{{- if .Values.backup.enabled }}
+{{- $name := include "decoy.componentName" (dict "root" . "component" "backup") }}
+{{- if not .Values.backup.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  annotations:
+    # Keep backups when the release is uninstalled.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backup.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.storageSize }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "decoy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "decoy.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+            # uid of the `postgres` user in the official image
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+          containers:
+            - name: pg-dump
+              image: {{ .Values.backup.image | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  uri=$(printf '%s' "$DECOY__DB_URI" | sed 's#^postgresql+asyncpg://#postgresql://#')
+                  file="/backups/decoy-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --format=custom --no-owner --file="$file.partial" "$uri"
+                  mv "$file.partial" "$file"
+                  echo "wrote $file ($(du -h "$file" | cut -f1))"
+                  find /backups -name 'decoy-*.dump' -mtime +{{ .Values.backup.retentionDays | int }} -print -delete
+              env:
+                - name: DECOY__DB_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "decoy.secretName" . }}
+                      key: DECOY__DB_URI
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.existingClaim | default $name }}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

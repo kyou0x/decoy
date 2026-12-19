@@ -251,7 +251,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/iocs/page.tsx:100 — agent filter dropdown loads only the first 50 agents; TAXII URL built from window.location.origin, not verified against Caddy route.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
-- [deploy] Helm: TLS automation, autoscaling, PodDisruptionBudgets, HA Postgres and Redis, chart repository and signing.
+- [deploy] Helm: chart repository and signing. HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups.
 - [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `DECOY__LLM_PROVIDER=openai_compatible` (default).
 - [llm] decoy/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired.   Add a provider switch. FIXED for the narrative and the lab runner (`--provider`, bundled `llm-local`).
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Tessiva-world content shared by every install (a cross-install tell); render it from DECOY_DECOY_*_DOMAIN and the lure seed.

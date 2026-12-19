@@ -5,7 +5,11 @@ metadata:
   name: {{ include "decoy.fullname" . }}
   labels:
     {{- include "decoy.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- $annotations := deepCopy (.Values.ingress.annotations | default dict) }}
+  {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.certManagerClusterIssuer }}
+  {{- $_ := set $annotations "cert-manager.io/cluster-issuer" .Values.ingress.tls.certManagerClusterIssuer }}
+  {{- end }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}

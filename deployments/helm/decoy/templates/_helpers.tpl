@@ -80,7 +80,10 @@ metadata:
     {{- include "decoy.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
+  {{- $hpa := index ($root.Values.autoscaling | default dict) $component | default dict }}
+  {{- if not $hpa.enabled }}
   replicas: {{ .replicas | default 1 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "decoy.selectorLabels" $root | nindent 6 }}
@@ -113,6 +116,18 @@ spec:
       {{- with $root.Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $root.Values.highAvailability.spreadAcrossNodes }}
+      topologySpreadConstraints:
+        {{- range $key := list "kubernetes.io/hostname" "topology.kubernetes.io/zone" }}
+        - maxSkew: 1
+          topologyKey: {{ $key }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "decoy.selectorLabels" $root | nindent 14 }}
+              app.kubernetes.io/component: {{ $component }}
+        {{- end }}
       {{- end }}
       containers:
         - name: {{ $component }}
