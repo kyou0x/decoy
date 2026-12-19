@@ -12,6 +12,7 @@ import type {
 } from "@/components/investigation/types";
 import { eventSummary } from "@/components/sessions/timeline-tab";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useKnownActorNames } from "@/hooks/use-known-actors";
 import { useEvents, useSession, useSessionGraph } from "@/hooks/use-sessions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorStatus } from "@/lib/api";
@@ -53,6 +54,7 @@ export default function SessionDetailPage() {
   const session = useSession(workspaceId, sessionId);
   const events = useEvents(workspaceId, { sessionId });
   const graph = useSessionGraph(workspaceId, sessionId);
+  const actorNames = useKnownActorNames(workspaceId);
   const s = session.data;
 
   const data = useMemo((): InvestigationData | null => {
@@ -81,6 +83,12 @@ export default function SessionDetailPage() {
       source: [
         ["Source IPs", s.src_ips.join(", ") || "n/a"],
         ["Actor key", s.actor_key],
+        [
+          "Known actor",
+          s.known_actor_id
+            ? (actorNames.get(s.known_actor_id) ?? "deleted")
+            : "none",
+        ],
         ["Credential lineage", s.credential_lineage ?? "none"],
         ["Events", String(s.event_count)],
         ["Decoys involved", String(s.decoy_ids.length)],
@@ -103,6 +111,7 @@ export default function SessionDetailPage() {
     graph.data,
     graph.isLoading,
     workspaceId,
+    actorNames,
   ]);
 
   if (session.isLoading) {

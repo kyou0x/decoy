@@ -13,6 +13,7 @@ import {
   RadarIcon,
   SettingsIcon,
   ShieldAlertIcon,
+  UserCheckIcon,
 } from "lucide-react";
 
 export type NavItem = { title: string; slug: string; icon: LucideIcon };
@@ -47,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: "Integrations", slug: "integrations", icon: BlocksIcon },
       { title: "Rules", slug: "rules", icon: ListChecksIcon },
+      { title: "Known actors", slug: "known-actors", icon: UserCheckIcon },
       { title: "Settings", slug: "settings", icon: SettingsIcon },
     ],
   },
