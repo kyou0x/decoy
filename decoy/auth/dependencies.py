@@ -57,11 +57,13 @@ def api_key_token(request: Request) -> str | None:
     header = request.headers.get("Authorization") or ""
     if header.lower().startswith("basic "):
         try:
-            _, _, password = base64.b64decode(header[6:].strip()).decode().partition(":")
+            # Only the password slot is read, and only a random `dk_` API key is accepted
+            # there (hashed with SHA-256 like any API key); user passwords never come here.
+            _, _, key = base64.b64decode(header[6:].strip()).decode().partition(":")
         except (binascii.Error, UnicodeDecodeError):
             return None
-        if password.startswith(API_KEY_PREFIX):
-            return password
+        if key.startswith(API_KEY_PREFIX):
+            return key
     return None
 
 
