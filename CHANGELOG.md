@@ -19,6 +19,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   estimates for agents claiming a calibrated family use the measured ratio
   instead of 4, and sessions and agents show which ratio was used. Estimates
   stay labeled "estimated".
+- L3 credential breadcrumb chains: using an L3 honeytoken credential on a decoy hands out
+  the next one, valid on another decoy of the same workspace (REST/MCP → AWS → SSH →
+  database), as data in REST `integrations`, an MCP vault secret, an AWS Secrets Manager
+  secret or SSH home-directory files. Depth is capped by `DECOY__HANDOFF_CHAIN_MAX_DEPTH`
+  (default 4, `0` turns chains off). See `docs/deception-chains.md`.
+- Built-in rule "Breadcrumb credential chain followed" (`honeytoken-chain-followed`,
+  critical) and session feature `handoff_chain_depth`. Operations now link the session
+  that was handed a credential with the sessions that use it, across networks, and the
+  attack graph shows breadcrumb edges.
 - Optional decoy settings to pin individual bait values: `bait_org`,
   `bait_domain`, `bait_internal_domain`, `bait_network`, `bait_buckets`,
   `bait_customers`, `bait_db_user`, and `account_id` for SSH decoys.
