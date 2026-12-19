@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from decoy.db.enums import AlertSource, ScoreName, Severity
+from decoy.db.enums import ActorPolicy, AlertSource, AlertStatus, ScoreName, Severity
 from decoy.db.models import Event
 from decoy.engine.context import DecoyInfo, decoy_map, sort_events
 from decoy.engine.deception import HandoffRef
@@ -49,6 +49,12 @@ class AlertDraft:
     techniques: list[str]
     event_ids: list[uuid.UUID]
     decoy_id: uuid.UUID | None
+    status: AlertStatus = AlertStatus.OPEN
+    known_actor_id: uuid.UUID | None = None
+    policy: ActorPolicy | None = None
+    """Known-actor policy applied (`decoy.engine.actors.apply_policy`)."""
+    original_severity: Severity | None = None
+    """Severity before a downgrade."""
 
     def dedup_key(self, session_id: uuid.UUID) -> str:
         return f"{session_id}:{self.rule_key}"
