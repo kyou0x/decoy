@@ -1,6 +1,6 @@
 # Sensor images: `trap`, `ssh`, `dns`, `hostfwd` (honeynet telemetry sensor) and `hnprobe`
 # (honeynet preflight probe) targets. Static binaries on distroless nonroot.
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
