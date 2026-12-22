@@ -6,7 +6,7 @@ WORKDIR /app
 
 # The typed API client (src/client) is generated from the control plane's OpenAPI schema
 # and not committed, so a fresh clone builds it here.
-FROM python:3.12-slim AS openapi
+FROM python:3.15-slim AS openapi
 ENV PYTHONDONTWRITEBYTECODE=1 UV_LINK_MODE=copy
 COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /usr/local/bin/uv
 WORKDIR /src
