@@ -1,5 +1,5 @@
 # Next.js standalone image for the `ui` service.
-FROM node:24-slim AS base
+FROM node:26-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
 WORKDIR /app
@@ -27,7 +27,7 @@ COPY --from=openapi /openapi.json /tmp/decoy-openapi.json
 # The app ships no static assets yet; the runtime stage copies public/ regardless.
 RUN pnpm run generate-client && mkdir -p public && pnpm run build
 
-FROM node:24-slim AS ui
+FROM node:26-slim AS ui
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 # Pick up Debian security fixes released after the base image was built, and drop the
